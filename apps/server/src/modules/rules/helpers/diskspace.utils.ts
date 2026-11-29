@@ -2,7 +2,6 @@ import {
   ArrDiskspaceResource,
   DISKSPACE_REMAINING_PERCENT_PROPERTY,
   DISKSPACE_REMAINING_PROPERTY,
-  DISKSPACE_TOTAL_PROPERTY,
   normalizeDiskPath,
 } from '@maintainerr/contracts';
 import { RuleDto } from '../dtos/rule.dto';
@@ -67,6 +66,11 @@ export function computeDiskspaceGiB(
   return parseFloat((totalSpace / GiB).toFixed(1));
 }
 
+function describeTargetPath(rule: RuleDto | undefined): string {
+  const targetPath = rule?.arrDiskPath?.trim();
+  return targetPath ? `configured path '${targetPath}'` : 'all paths';
+}
+
 /**
  * `null` means the instance answered but has no usable figure for the
  * configured path. `undefined` means the read failed, so the caller must treat
@@ -80,14 +84,10 @@ export async function evaluateArrDiskspaceGiB(
   providerName: string,
   warn: (message: string) => void,
 ): Promise<number | null | undefined> {
-  // Total space reads raw /diskspace. Remaining space and the remaining
-  // percentage also take root-folder entries, which cover network mounts
-  // Sonarr's /diskspace leaves out; a root folder without a reported total is
-  // flagged and rejected by the percentage calculation.
   const allDiskspace =
-    propertyName === DISKSPACE_TOTAL_PROPERTY
-      ? await client.getDiskspace()
-      : await client.getDiskspaceWithRootFolders();
+    propertyName === DISKSPACE_REMAINING_PROPERTY
+      ? await client.getDiskspaceWithRootFolders()
+      : await client.getDiskspace();
   if (!allDiskspace) {
     warn(`[Diskspace] Could not read disk space from ${providerName}.`);
     return undefined;
@@ -99,7 +99,7 @@ export async function evaluateArrDiskspaceGiB(
   const diskspace = filterDiskspaceByTargetPath(allDiskspace, rule);
   if (!diskspace || diskspace.length === 0) {
     warn(
-      `[Diskspace] No diskspace entry matched configured path '${rule?.arrDiskPath}' in ${providerName}.`,
+      `[Diskspace] No diskspace entry matched ${describeTargetPath(rule)} in ${providerName}.`,
     );
     return null;
   }
@@ -107,7 +107,7 @@ export async function evaluateArrDiskspaceGiB(
   const diskspaceGiB = computeDiskspaceGiB(diskspace, propertyName);
   if (diskspaceGiB == null) {
     warn(
-      `[Diskspace] Total disk space is unavailable for configured path '${rule?.arrDiskPath}' in ${providerName}.`,
+      `[Diskspace] Total disk space is unavailable for ${describeTargetPath(rule)} in ${providerName}.`,
     );
     return null;
   }

@@ -57,35 +57,34 @@ describe('evaluateArrDiskspaceGiB', () => {
   ])(
     'reports remaining space as a percentage of the total %s',
     async (label, rule, expected) => {
+      const getDiskspaceWithRootFolders = jest.fn();
       const result = await evaluate(
         {
-          getDiskspaceWithRootFolders: jest
+          getDiskspace: jest
             .fn()
             .mockResolvedValue([
               mount('/movies', 1 * GiB, 4 * GiB),
               mount('/tv', 1 * GiB, 1 * GiB),
             ]),
+          getDiskspaceWithRootFolders,
         },
         DISKSPACE_REMAINING_PERCENT_PROPERTY,
         rule,
       );
 
       expect(result).toBe(expected);
+      // Root folders carry no reliable total, so the percentage reads raw
+      // /diskspace like total space does.
+      expect(getDiskspaceWithRootFolders).not.toHaveBeenCalled();
     },
   );
 
-  // A root-folder fallback carries no reliable total, so a percentage over it
-  // would be measured against a guess.
-  it('answers null for a percentage when a mount has no reliable total', async () => {
+  // Without the guard a zero total would divide to Infinity.
+  it('answers null for a percentage when the total is 0', async () => {
     await expect(
       evaluate(
         {
-          getDiskspaceWithRootFolders: jest
-            .fn()
-            .mockResolvedValue([
-              mount('/movies', 1 * GiB, 4 * GiB),
-              mount('/nfs', 1 * GiB, 0, false),
-            ]),
+          getDiskspace: jest.fn().mockResolvedValue([mount('/movies', 0, 0)]),
         },
         DISKSPACE_REMAINING_PERCENT_PROPERTY,
       ),
