@@ -38,5 +38,5 @@ export const serviceUrlSchema = z
   .trim()
   .overwrite(stripTrailingSlashes)
   .refine((val) => val.startsWith('http://') || val.startsWith('https://'), {
-    message: 'Must start with http:// or https://',
+    error: 'Must start with http:// or https://',
   })
