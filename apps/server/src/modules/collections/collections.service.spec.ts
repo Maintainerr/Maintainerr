@@ -833,6 +833,41 @@ describe('CollectionsService', () => {
     expect(result?.dbCollection?.mediaServerId).toBe('live-collection');
   });
 
+  // Radarr server 2 and Sonarr server 2 are different servers, so a switch to
+  // Sonarr keeps only the additional servers the update itself names.
+  it.each([
+    { carried: undefined, saved: null },
+    { carried: [4], saved: [4] },
+  ])(
+    'keeps $saved as additional servers when switching *arr with $carried',
+    async ({ carried, saved }) => {
+      const dbCollection = createCollection({
+        id: 33,
+        mediaServerId: null,
+        type: 'movie',
+        radarrSettingsId: 1,
+        additionalArrSettingsIds: [2],
+      });
+      collectionRepo.findOne.mockResolvedValue(dbCollection);
+      collectionRepo.save.mockImplementation(async (c) => c as Collection);
+      jest.spyOn(service, 'addLogRecord').mockResolvedValue(undefined);
+
+      const result = await service.updateCollection({
+        id: 33,
+        title: dbCollection.title,
+        type: 'show',
+        libraryId: 'shows',
+        isActive: true,
+        arrAction: dbCollection.arrAction,
+        radarrSettingsId: null,
+        sonarrSettingsId: 1,
+        ...(carried && { additionalArrSettingsIds: carried }),
+      });
+
+      expect(result?.dbCollection?.additionalArrSettingsIds).toEqual(saved);
+    },
+  );
+
   // #3344: unlinking on a failed lookup orphans the real collection - the next
   // add creates a second one beside it, with the same title and the same media.
   it('keeps the automatic link when the collection cannot be verified', async () => {

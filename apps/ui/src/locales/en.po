@@ -493,6 +493,18 @@ msgstr "Allow users to also start a chat with your bot and configure their own n
 msgid "Allowed: {chars}"
 msgstr "Allowed: {chars}"
 
+#: src/components/Rules/RuleGroup/AddModal/AdditionalArrServers.tsx
+msgid "Also delete from other {serviceName} servers"
+msgstr "Also delete from other {serviceName} servers"
+
+#: src/components/Rules/RuleGroup/AddModal/AdditionalArrServers.tsx
+msgid "Also deletes the movie from these servers, for example one that holds a 4K copy"
+msgstr "Also deletes the movie from these servers, for example one that holds a 4K copy"
+
+#: src/components/Rules/RuleGroup/AddModal/AdditionalArrServers.tsx
+msgid "Also deletes the show from these servers, for example one that holds a 4K copy"
+msgstr "Also deletes the show from these servers, for example one that holds a 4K copy"
+
 #: src/components/Settings/Notifications/NotificationAgentCard.tsx
 msgid "Always use STARTTLS"
 msgstr "Always use STARTTLS"
