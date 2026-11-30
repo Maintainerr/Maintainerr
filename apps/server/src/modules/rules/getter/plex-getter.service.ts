@@ -69,6 +69,10 @@ export class PlexGetterService {
         );
       }
 
+      if (prop?.name === 'currentDate') {
+        return new Date();
+      }
+
       if (isFranchiseProperty(prop?.name)) {
         return await this.metadataRuleValueService.getFranchiseValue(
           prop.name,

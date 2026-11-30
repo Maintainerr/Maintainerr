@@ -213,6 +213,22 @@ describe('PlexGetterService', () => {
     });
   });
 
+  describe('currentDate (id: 55)', () => {
+    afterEach(() => {
+      jest.useRealTimers();
+    });
+
+    it('returns the clock date without reading the media server', async () => {
+      const now = new Date('2027-01-01T08:00:00Z');
+      jest.useFakeTimers({ now });
+
+      await expect(
+        service.get(55, createMediaItem(), 'movie'),
+      ).resolves.toEqual(now);
+      expect(plexApi.getMetadata).not.toHaveBeenCalled();
+    });
+  });
+
   describe('exhaustive Plex rule property getters', () => {
     it.each([
       {

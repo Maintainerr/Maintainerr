@@ -94,6 +94,22 @@ describe('EmbyGetterService', () => {
     );
   });
 
+  describe('currentDate (id: 55)', () => {
+    afterEach(() => {
+      jest.useRealTimers();
+    });
+
+    it('returns the clock date without reading the media server', async () => {
+      const now = new Date('2027-01-01T08:00:00Z');
+      jest.useFakeTimers({ now });
+
+      await expect(
+        embyGetterService.get(55, createMediaItem(), 'movie'),
+      ).resolves.toEqual(now);
+      expect(embyAdapter.getMetadata).not.toHaveBeenCalled();
+    });
+  });
+
   describe('user-backed rules', () => {
     it('maps Emby user ids to names while preserving unknown and blank-name fallbacks', async () => {
       const mediaItem = createMediaItem();

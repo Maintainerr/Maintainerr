@@ -565,6 +565,16 @@ export class RuleConstants {
           mediaType: MediaType.MOVIE,
           type: RuleType.DATE,
         },
+        {
+          // The date the rule runs, from Maintainerr's own clock - no media
+          // server call. Compare it to a specific date to switch a rule
+          // group on or off from a given day.
+          id: 55,
+          name: 'currentDate',
+          humanName: "Today's date",
+          mediaType: MediaType.BOTH,
+          type: RuleType.DATE,
+        },
       ],
     },
     {
@@ -1893,6 +1903,14 @@ export class RuleConstants {
           name: 'franchise_nextReleaseDate',
           humanName: 'Next franchise release date',
           mediaType: MediaType.MOVIE,
+          type: RuleType.DATE,
+        },
+        {
+          // Today's date: see the Plex entry.
+          id: 55,
+          name: 'currentDate',
+          humanName: "Today's date",
+          mediaType: MediaType.BOTH,
           type: RuleType.DATE,
         },
       ],
