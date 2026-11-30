@@ -8,8 +8,8 @@ msgstr ""
 "Language: it\n"
 "Project-Id-Version: \n"
 "Report-Msgid-Bugs-To: \n"
-"PO-Revision-Date: 2026-11-24 05:59+0000\n"
-"Last-Translator: r0cks7 <r0cks7@users.noreply.hosted.weblate.org>\n"
+"PO-Revision-Date: 2026-11-30 18:35+0000\n"
+"Last-Translator: Maintainerr <maintainerr@users.noreply.hosted.weblate.org>\n"
 "Language-Team: Italian <https://hosted.weblate.org/projects/maintainerr/app/it/>\n"
 "Plural-Forms: nplurals=2; plural=n != 1;\n"
 
@@ -44,7 +44,7 @@ msgstr "[Immagine]"
 
 #: src/components/StorageMetrics/index.tsx
 msgid "{accurateMountCount} of {mountCount} mounts report total capacity"
-msgstr "{accurateMountCount} di {mountCount} punti di montaggio indicano la capacità totale"
+msgstr "Punti di montaggio che indicano la capacità totale: {accurateMountCount} su {mountCount}"
 
 #: src/components/Rules/RuleGroup/AddModal/ArrAction/index.tsx
 msgid "{actionOwnerName} action"
@@ -60,7 +60,7 @@ msgstr "{clearedCollectionLogs, plural, one {# voce di registro} other {# voci d
 
 #: src/components/Settings/MediaServerSelector/index.tsx
 msgid "{clearedCollectionMedia, plural, one {# collection media item} other {# collection media items}}"
-msgstr "{clearedCollectionMedia, plural, one {# elemento multimediale della raccolta} other {# elementi multimediali della raccolta}}"
+msgstr "{clearedCollectionMedia, plural, one {# elemento multimediale delle raccolte} other {# elementi multimediali delle raccolte}}"
 
 #: src/components/Settings/MediaServerSelector/index.tsx
 msgid "{clearedCollections, plural, one {# collection will be preserved (media server references reset)} other {# collections will be preserved (media server references reset)}}"
@@ -209,7 +209,7 @@ msgstr "{itemCount, plural, one {La rimozione dalla raccolta si applica a # elem
 
 #: src/components/Settings/MediaServerSelector/index.tsx
 msgid "{migratableRules} of {totalRules} rules can be migrated."
-msgstr "È possibile migrare {migratableRules} regole su {totalRules}."
+msgstr "Regole che si possono migrare: {migratableRules} su {totalRules}."
 
 #: src/components/Settings/About/Releases/index.tsx
 msgid "{minutesAgo, plural, one {# minute ago} other {# minutes ago}}"
@@ -265,11 +265,11 @@ msgstr "{size} recuperati in totale"
 
 #: src/components/StorageMetrics/index.tsx
 msgid "{sizedCount} of {reclaimableCount} reclaimable collections sized - duplicates counted once"
-msgstr "Dimensione calcolata per {sizedCount} raccolte recuperabili su {reclaimableCount}; i duplicati sono conteggiati una sola volta"
+msgstr "Raccolte con spazio recuperabile e dimensione calcolata: {sizedCount} su {reclaimableCount}; i duplicati sono conteggiati una sola volta"
 
 #: src/components/StorageMetrics/index.tsx
 msgid "{sizedCount} of {reclaimableCount} reclaimable collections sized - duplicates not yet deduplicated, refreshes after next collection run"
-msgstr "Dimensione calcolata per {sizedCount} raccolte recuperabili su {reclaimableCount}; i duplicati non sono ancora stati eliminati dal conteggio, aggiornamento alla prossima elaborazione"
+msgstr "Raccolte con spazio recuperabile e dimensione calcolata: {sizedCount} su {reclaimableCount}; i duplicati non sono ancora stati eliminati dal conteggio, aggiornamento alla prossima elaborazione"
 
 #: src/components/Rules/RuleGroup/AddModal/index.tsx
 msgid "{skipped, plural, one {# rule was skipped - it uses a property that isn't available.} other {# rules were skipped - they use properties that aren't available.}}"
@@ -325,7 +325,7 @@ msgstr "+ Variabile"
 
 #: src/components/Calendar/index.tsx
 msgid "+{hiddenCount} more..."
-msgstr "+{hiddenCount} altri..."
+msgstr "Mostra di più (+{hiddenCount})"
 
 #: src/components/Forms/ServiceBasePathInput.tsx
 msgid "<0>Optional</0> path configured on the service."
@@ -337,7 +337,7 @@ msgstr "Testo per 1 giorno"
 
 #: src/components/Settings/Servarr/ServarrServerCard.tsx
 msgid "A tag label is required when exclusion tagging is enabled. Lowercase letters, numbers and hyphens only ({chars})."
-msgstr "È richiesta un'etichetta per il tag quando è attiva l'esclusione tramite tag. Sono consentiti solo lettere minuscole, numeri e trattini ({chars})."
+msgstr "È richiesta un'etichetta per il tag quando è attiva l'applicazione dei tag ai contenuti esclusi. Sono consentiti solo lettere minuscole, numeri e trattini ({chars})."
 
 #: src/components/Settings/index.tsx
 msgid "About"
@@ -394,7 +394,7 @@ msgstr "Aggiungi esclusione"
 
 #: src/components/Rules/RuleGroup/AddModal/index.tsx
 msgid "Add import list exclusions"
-msgstr "Aggiungi esclusioni all'elenco di importazione"
+msgstr "Aggiungi alle esclusioni degli elenchi di importazione"
 
 #: src/components/Settings/Servarr/ServarrSettings.tsx
 msgid "Add Radarr server"
@@ -459,11 +459,11 @@ msgstr "Aggregato (tutti i percorsi)"
 
 #: src/components/OverlayEditor/PropertiesPanel.tsx
 msgid "Align"
-msgstr "Allinea"
+msgstr "Allineamento orizzontale"
 
 #: src/components/Common/LibrarySwitcher/index.tsx
 msgid "All"
-msgstr "Tutti"
+msgstr "Tutte"
 
 #: src/components/Common/MediaActionModal.tsx
 msgid "All collections"
@@ -641,7 +641,7 @@ msgstr "Prima"
 
 #: src/components/Collection/CollectionDetail/CollectionInfo/index.tsx
 msgid "Below are the rule evaluation results that triggered this action. The output follows the same format as Test Media. Refer to the documentation for guidance on interpreting this output."
-msgstr "Di seguito trovi i risultati della valutazione delle regole che hanno attivato questa azione. L'output usa lo stesso formato di «Verifica contenuto». Consulta la documentazione per interpretarlo."
+msgstr "Di seguito trovi i risultati della valutazione delle regole che hanno attivato questa azione. L'output usa lo stesso formato di «Verifica contenuto multimediale». Consulta la documentazione per interpretarlo."
 
 #: src/components/Rules/Rule/RuleCreator/RuleInput/index.tsx
 msgid "Bigger"
@@ -855,7 +855,7 @@ msgstr "Regole della community"
 
 #: src/components/Rules/Rule/RuleCreator/CommunityRuleUpload/index.tsx
 msgid "Community Short Name *"
-msgstr "Nome breve della community *"
+msgstr "Nome breve della regola nella community *"
 
 #: src/components/Common/MediaCard/MediaModal/WatchStatsPanel/index.tsx
 msgid "Completion"
@@ -1169,11 +1169,11 @@ msgstr "Elimina file dell'evento"
 
 #: src/components/Common/MediaLibrarySortControl.tsx
 msgid "Delete Latest"
-msgstr "Elimina più recenti"
+msgstr "Data di eliminazione più lontana"
 
 #: src/components/Common/MediaLibrarySortControl.tsx
 msgid "Delete Soonest"
-msgstr "Elimina più imminenti"
+msgstr "Data di eliminazione più vicina"
 
 #: src/pages/OverlayTemplateListPage.tsx
 msgid "Delete template <0>“{templateName}”</0>? This action cannot be undone."
@@ -1242,7 +1242,7 @@ msgstr "Spazio su disco indicato da ogni istanza Radarr o Sonarr configurata. I 
 
 #: src/components/Rules/Rule/RuleCreator/RuleInput/index.tsx
 msgid "Disk Target"
-msgstr "Disco di destinazione"
+msgstr "Disco da controllare"
 
 #: src/components/StorageMetrics/index.tsx
 msgid "Disk usage across your Radarr and Sonarr instances, plus how much space Maintainerr can reclaim from collections with a delete rule. Items appearing in multiple collections are counted once."
@@ -1284,7 +1284,7 @@ msgstr "Fatto"
 
 #: src/components/Common/MediaSelectionActions.tsx
 msgid "Done <0>selecting</0>"
-msgstr "Selezione <0>completata</0>"
+msgstr "Fine <0>selezione</0>"
 
 #: src/components/Common/YamlImporterModal/index.tsx
 msgid "Download"
@@ -1330,11 +1330,11 @@ msgstr "Trascina per riordinare la sezione"
 
 #: src/pages/OverlayTemplateListPage.tsx
 msgid "Drawn on episodes."
-msgstr "Applicata agli episodi."
+msgstr "Applicati agli episodi."
 
 #: src/pages/OverlayTemplateListPage.tsx
 msgid "Drawn on movies, shows and seasons."
-msgstr "Applicata a film, serie e stagioni."
+msgstr "Applicati a film, serie e stagioni."
 
 #: src/pages/OverlayTemplateListPage.tsx
 msgid "Duplicate"
@@ -1811,41 +1811,41 @@ msgstr "Riempimento e contorno"
 
 #: src/components/Settings/Metadata/index.tsx
 msgid "Find it here: Dashboard → Account → API Keys"
-msgstr "Lo trovi qui: Dashboard → Account → Chiavi API"
+msgstr "La trovi qui: Dashboard → Account → Chiavi API"
 
 #: src/components/Settings/Emby/index.tsx
 #: src/components/Settings/Jellyfin/index.tsx
 msgid "Find it here: Dashboard → API Keys"
-msgstr "Lo trovi qui: Dashboard → Chiavi API"
+msgstr "La trovi qui: Dashboard → Chiavi API"
 
 #: src/components/Settings/Metadata/index.tsx
 msgid "Find it here: Settings → API"
-msgstr "Lo trovi qui: Impostazioni → API"
+msgstr "La trovi qui: Impostazioni → API"
 
 #: src/components/Settings/Tracearr/index.tsx
 msgid "Find it here: Settings → API → API Key"
-msgstr "Lo trovi qui: Impostazioni → API → Chiave API"
+msgstr "La trovi qui: Impostazioni → API → Chiave API"
 
 #: src/components/Settings/Seerr/index.tsx
 #: src/components/Settings/Servarr/ServarrServerCard.tsx
 msgid "Find it here: Settings → General → API Key"
-msgstr "Lo trovi qui: Impostazioni → Generali → Chiave API"
+msgstr "La trovi qui: Impostazioni → Generali → Chiave API"
 
 #: src/components/Settings/Ombi/index.tsx
 msgid "Find it here: Settings → Ombi → API Key"
-msgstr "Lo trovi qui: Impostazioni → Ombi → Chiave API"
+msgstr "La trovi qui: Impostazioni → Ombi → Chiave API"
 
 #: src/components/Settings/Tautulli/index.tsx
 msgid "Find it here: Settings → Web Interface"
-msgstr "Lo trovi qui: Impostazioni → Interfaccia web"
+msgstr "La trovi qui: Impostazioni → Interfaccia web"
 
 #: src/components/Common/MediaLibrarySortControl.tsx
 msgid "First Air Date Ascending"
-msgstr "Prima messa in onda crescente"
+msgstr "Data di prima messa in onda crescente"
 
 #: src/components/Common/MediaLibrarySortControl.tsx
 msgid "First Air Date Descending"
-msgstr "Prima messa in onda decrescente"
+msgstr "Data di prima messa in onda decrescente"
 
 #: src/components/Rules/Rule/RuleCreator/RuleInput/index.tsx
 msgid "First Value"
@@ -1873,7 +1873,7 @@ msgstr "Libero"
 
 #: src/components/StorageMetrics/index.tsx
 msgid "Free space only - Sonarr/Radarr do not report total size for NFS/CIFS mounts"
-msgstr "Solo spazio libero: Sonarr/Radarr non indicano la dimensione totale per i montaggi NFS/CIFS"
+msgstr "Solo spazio libero: Sonarr/Radarr non indicano la dimensione totale per i punti di montaggio NFS/CIFS"
 
 #: src/components/Rules/RuleGroup/AddModal/index.tsx
 #: src/components/Settings/index.tsx
@@ -1920,7 +1920,7 @@ msgstr "Elabora raccolte"
 
 #: src/components/Collection/CollectionItem/index.tsx
 msgid "Handled by rule: ''{ruleName}''"
-msgstr "Gestito dalla regola: ''{ruleName}''"
+msgstr "Gestita dalla regola: ''{ruleName}''"
 
 #: src/components/Collection/CollectionDetail/CollectionInfo/index.tsx
 msgid "Handled media items"
@@ -2762,7 +2762,7 @@ msgstr "Non aggiunto manualmente ad alcuna raccolta."
 
 #: src/components/Rules/RuleGroup/index.tsx
 msgid "Not set"
-msgstr "Non impostato"
+msgstr "Non impostata"
 
 #: src/components/Services/useServices.tsx
 msgid "Not set up"
@@ -3241,7 +3241,7 @@ msgstr "Sostituisci poster"
 
 #: src/api/bulkMediaAction.ts
 msgid "request error"
-msgstr "Errore della richiesta"
+msgstr "errore della richiesta"
 
 #: src/components/Rules/RuleGroup/index.tsx
 msgid "Request stop execution"
@@ -3313,7 +3313,7 @@ msgstr "Gestione regole"
 
 #: src/components/Rules/RuleGroup/AddModal/index.tsx
 msgid "Rule handler schedule override"
-msgstr "Sovrascrivi pianificazione delle regole"
+msgstr "Pianificazione personalizzata della gestione regole"
 
 #: src/components/Collection/CollectionDetail/CollectionInfo/collectionLogLabels.ts
 #: src/components/Layout/NavBar/index.tsx
@@ -3419,7 +3419,7 @@ msgstr "Azione programmata"
 
 #: src/components/Settings/Logs/index.tsx
 msgid "Scroll to bottom on new message"
-msgstr "Scorri in fondo ai nuovi messaggi"
+msgstr "Scorri in fondo all'arrivo di un nuovo messaggio"
 
 #: src/components/Common/SearchBar/index.tsx
 msgid "Search"
@@ -3649,11 +3649,11 @@ msgstr "Forma"
 
 #: src/utils/mediaTypeUtils.ts
 msgid "show"
-msgstr "mostra"
+msgstr "serie"
 
 #: src/components/Calendar/index.tsx
 msgid "Show"
-msgstr "Mostra"
+msgstr "Serie"
 
 #: src/components/OverlayEditor/LayerPanel.tsx
 msgctxt "Toggle layer visibility"
@@ -3686,7 +3686,7 @@ msgstr "Mostra tra i consigliati della libreria di {mediaServerName}"
 
 #: src/components/Rules/RuleGroup/AddModal/index.tsx
 msgid "Show only"
-msgstr "Mostra soltanto"
+msgstr "Solo serie"
 
 #: src/components/Rules/RuleGroup/AddModal/index.tsx
 msgid "Show the collection on the {mediaServerName} home screen"
@@ -3751,11 +3751,11 @@ msgstr "Impostazioni Sonarr - Maintainerr"
 
 #: src/components/Collection/CollectionDetail/Exclusions/index.tsx
 msgid "Sort collection exclusions"
-msgstr "Ordina le esclusioni delle raccolte"
+msgstr "Ordina le esclusioni della raccolta"
 
 #: src/pages/CollectionMediaPage.tsx
 msgid "Sort collection items"
-msgstr "Ordina gli elementi delle raccolte"
+msgstr "Ordina gli elementi della raccolta"
 
 #: src/components/Overview/index.tsx
 msgid "Sort overview items"
@@ -3971,7 +3971,7 @@ msgstr "Impossibile aggiornare le impostazioni di Tautulli"
 
 #: src/components/Rules/RuleGroup/AddModal/index.tsx
 msgid "Tautulli watched percent override"
-msgstr "Sovrascrittura percentuale di visione di Tautulli"
+msgstr "Percentuale di visione personalizzata di Tautulli"
 
 #: src/components/Rules/RuleGroup/AddModal/index.tsx
 msgid "Tautulli watched percent override must be a whole number"
@@ -4212,7 +4212,7 @@ msgstr "Modelli delle schede dei titoli"
 
 #: src/components/Rules/RuleGroup/AddModal/index.tsx
 msgid "To clear them first, edit the rule's criteria so it matches nothing, run the rule, and then disable it."
-msgstr "Per svuotarli, modifica prima i criteri della regola in modo che non corrisponda ad alcun elemento, eseguila e poi disabilitala."
+msgstr "Per rimuoverli prima, modifica i criteri della regola in modo che non corrisponda ad alcun elemento, eseguila e poi disabilitala."
 
 #: src/components/Settings/Overlays/index.tsx
 msgid "To run them automatically, set a schedule in Job Settings."
@@ -4252,7 +4252,7 @@ msgstr "Capacità totale"
 
 #: src/components/Rules/Rule/RuleCreator/RuleInput/index.tsx
 msgid "Total disk space only works for paths reported by ARR disk space. Root-folder fallback paths can still be used for remaining space, but they do not expose a reliable total size."
-msgstr "Lo spazio totale su disco funziona solo per i percorsi riportati dalle applicazioni ARR. I percorsi alternativi delle cartelle radice possono comunque indicare lo spazio rimanente, ma non una dimensione totale affidabile."
+msgstr "Lo spazio totale su disco funziona solo per i percorsi inclusi nei dati sullo spazio su disco delle applicazioni ARR. I percorsi alternativi delle cartelle radice possono comunque indicare lo spazio rimanente, ma non una dimensione totale affidabile."
 
 #: src/components/Settings/About/index.tsx
 msgid "Total Media in Collections"
@@ -4276,7 +4276,7 @@ msgstr "Impossibile aggiornare le impostazioni di Tracearr"
 
 #: src/components/OverlayEditor/PropertiesPanel.tsx
 msgid "Transform"
-msgstr "Trasforma"
+msgstr "Trasformazione"
 
 #: src/components/Collection/CollectionDetail/TriggerRuleActionButton/index.tsx
 msgid "Trigger now"
@@ -4660,7 +4660,7 @@ msgstr "Sarà anche il nome della raccolta in {mediaServerName}."
 
 #: src/components/Rules/RuleGroup/AddModal/index.tsx
 msgid "Will this rule be included in rule runs"
-msgstr "Questa regola sarà inclusa nelle esecuzioni delle regole"
+msgstr "Se attiva, la regola viene inclusa nelle esecuzioni delle regole"
 
 #: src/components/Settings/Notifications/NotificationAgentCard.tsx
 msgid "Without it, mail goes out unencrypted when the server does not offer STARTTLS. With it, the email is not sent instead."
