@@ -1,5 +1,6 @@
 import {
   ArrDiskspaceResource,
+  DISKSPACE_REMAINING_PERCENT_PROPERTY,
   DISKSPACE_REMAINING_PROPERTY,
   normalizeDiskPath,
 } from '@maintainerr/contracts';
@@ -34,7 +35,8 @@ export function filterDiskspaceByTargetPath(
 }
 
 /**
- * Computes remaining or total disk space in GiB from an array of disk space entries.
+ * Computes remaining or total disk space in GiB, or the remaining share of the
+ * total as a percentage, from an array of disk space entries.
  */
 export function computeDiskspaceGiB(
   diskspace: ArrDiskspaceResource[],
@@ -52,7 +54,21 @@ export function computeDiskspaceGiB(
   }
 
   const totalSpace = diskspace.reduce((acc, d) => acc + (d.totalSpace ?? 0), 0);
+
+  if (propertyName === DISKSPACE_REMAINING_PERCENT_PROPERTY) {
+    if (totalSpace <= 0) {
+      return null;
+    }
+    const totalFree = diskspace.reduce((acc, d) => acc + (d.freeSpace ?? 0), 0);
+    return parseFloat(((totalFree / totalSpace) * 100).toFixed(1));
+  }
+
   return parseFloat((totalSpace / GiB).toFixed(1));
+}
+
+function describeTargetPath(rule: RuleDto | undefined): string {
+  const targetPath = rule?.arrDiskPath?.trim();
+  return targetPath ? `configured path '${targetPath}'` : 'all paths';
 }
 
 /**
@@ -83,7 +99,7 @@ export async function evaluateArrDiskspaceGiB(
   const diskspace = filterDiskspaceByTargetPath(allDiskspace, rule);
   if (!diskspace || diskspace.length === 0) {
     warn(
-      `[Diskspace] No diskspace entry matched configured path '${rule?.arrDiskPath}' in ${providerName}.`,
+      `[Diskspace] No diskspace entry matched ${describeTargetPath(rule)} in ${providerName}.`,
     );
     return null;
   }
@@ -91,7 +107,7 @@ export async function evaluateArrDiskspaceGiB(
   const diskspaceGiB = computeDiskspaceGiB(diskspace, propertyName);
   if (diskspaceGiB == null) {
     warn(
-      `[Diskspace] Total disk space is unavailable for configured path '${rule?.arrDiskPath}' in ${providerName}.`,
+      `[Diskspace] Total disk space is unavailable for ${describeTargetPath(rule)} in ${providerName}.`,
     );
     return null;
   }
