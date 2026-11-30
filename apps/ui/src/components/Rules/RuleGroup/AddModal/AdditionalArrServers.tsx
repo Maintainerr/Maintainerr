@@ -9,9 +9,6 @@ interface AdditionalArrServersProps {
   onChange: (ids: number[]) => void
 }
 
-// The other servers of the collection's own *arr that repeat its delete, for a
-// second copy (a 4K version, say) the media server merges into the same item.
-// Hidden while there is no other server to pick.
 const AdditionalArrServers = (props: AdditionalArrServersProps) => {
   // Named so the message carries {serviceName} rather than an opaque {0}.
   const serviceName = props.type
@@ -36,17 +33,17 @@ const AdditionalArrServers = (props: AdditionalArrServersProps) => {
   return (
     <div className="form-row">
       <label className="text-label">
-        <Trans>Also Delete from Other {serviceName} Servers</Trans>
+        <Trans>Also delete from other {serviceName} servers</Trans>
         <p className="text-xs font-normal">
           {props.type === 'Radarr' ? (
             <Trans>
-              Removes the same movie, matched by its TMDB ID, from these servers
-              as well, such as one holding a 4K copy
+              Also deletes the movie from these servers, for example one that
+              holds a 4K copy
             </Trans>
           ) : (
             <Trans>
-              Removes the same show, matched by its TVDB ID, from these servers
-              as well, such as one holding a 4K copy
+              Also deletes the show from these servers, for example one that
+              holds a 4K copy
             </Trans>
           )}
         </p>

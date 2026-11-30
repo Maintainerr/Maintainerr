@@ -2064,8 +2064,6 @@ describe('SonarrActionHandler', () => {
     });
   });
 
-  // The Sonarr side of the merged 1080p/4K item: a whole-show delete repeats on
-  // the additional instances, matched there by TVDB ID.
   describe('additional Sonarr instances', () => {
     const arrangeInstances = () => {
       const primary = mockSonarrApi(servarrService, logger);
@@ -2117,6 +2115,31 @@ describe('SonarrActionHandler', () => {
       expect(primary.deleteShow).toHaveBeenCalledWith(5, true, true);
       expect(second.getSeriesByTvdbId).toHaveBeenCalledWith(70);
       expect(second.deleteShow).toHaveBeenCalledWith(50, true, true);
+    });
+
+    // A movie-typed collection in a TV library still reaches this handler, and
+    // its ids were saved for Radarr: Radarr server 2 is not Sonarr server 2.
+    it('does not repeat the delete with ids saved for Radarr', async () => {
+      const collection = createMirroringCollection({
+        type: 'movie',
+        radarrSettingsId: 1,
+        additionalArrSettingsIds: [2],
+      });
+      const collectionMedia = createCollectionMediaWithMetadata(collection, {
+        tvdbId: 70,
+      });
+      const { primary, second } = arrangeInstances();
+      jest
+        .spyOn(primary, 'getSeriesByTvdbId')
+        .mockResolvedValue(createSonarrSeries({ id: 5, tvdbId: 70 }));
+      jest
+        .spyOn(second, 'getSeriesByTvdbId')
+        .mockResolvedValue(createSonarrSeries({ id: 50, tvdbId: 70 }));
+
+      await sonarrActionHandler.handleAction(collection, collectionMedia);
+
+      expect(primary.deleteShow).toHaveBeenCalledWith(5, true, true);
+      expect(second.deleteShow).not.toHaveBeenCalled();
     });
 
     it('keeps the primary delete when an additional instance is unreachable or fails', async () => {

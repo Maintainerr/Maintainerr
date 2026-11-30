@@ -494,8 +494,16 @@ msgid "Allowed: {chars}"
 msgstr "Allowed: {chars}"
 
 #: src/components/Rules/RuleGroup/AddModal/AdditionalArrServers.tsx
-msgid "Also Delete from Other {serviceName} Servers"
-msgstr "Also Delete from Other {serviceName} Servers"
+msgid "Also delete from other {serviceName} servers"
+msgstr "Also delete from other {serviceName} servers"
+
+#: src/components/Rules/RuleGroup/AddModal/AdditionalArrServers.tsx
+msgid "Also deletes the movie from these servers, for example one that holds a 4K copy"
+msgstr "Also deletes the movie from these servers, for example one that holds a 4K copy"
+
+#: src/components/Rules/RuleGroup/AddModal/AdditionalArrServers.tsx
+msgid "Also deletes the show from these servers, for example one that holds a 4K copy"
+msgstr "Also deletes the show from these servers, for example one that holds a 4K copy"
 
 #: src/components/Settings/Notifications/NotificationAgentCard.tsx
 msgid "Always use STARTTLS"
@@ -3234,14 +3242,6 @@ msgstr "Removes the related Ombi request immediately. Otherwise, Ombi keeps list
 #: src/components/Rules/RuleGroup/AddModal/index.tsx
 msgid "Removes the related Seerr request immediately. Otherwise, Maintainerr waits for Seerr availability sync."
 msgstr "Removes the related Seerr request immediately. Otherwise, Maintainerr waits for Seerr availability sync."
-
-#: src/components/Rules/RuleGroup/AddModal/AdditionalArrServers.tsx
-msgid "Removes the same movie, matched by its TMDB ID, from these servers as well, such as one holding a 4K copy"
-msgstr "Removes the same movie, matched by its TMDB ID, from these servers as well, such as one holding a 4K copy"
-
-#: src/components/Rules/RuleGroup/AddModal/AdditionalArrServers.tsx
-msgid "Removes the same show, matched by its TVDB ID, from these servers as well, such as one holding a 4K copy"
-msgstr "Removes the same show, matched by its TVDB ID, from these servers as well, such as one holding a 4K copy"
 
 #: src/components/Collection/CollectionDetail/RemoveFromCollectionButton/index.tsx
 msgid "Removing..."

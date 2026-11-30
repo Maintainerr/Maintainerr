@@ -602,12 +602,9 @@ export class SonarrActionHandler {
 
   /**
    * Repeats a show delete on the collection's additional Sonarr instances,
-   * which hold another copy of what the media server shows as this one item (a
-   * 4K instance, say). The show is matched there by TVDB ID, never by the
-   * primary instance's series id, and removed with the primary call's
-   * arguments. Best-effort: the primary delete has already run, so a show an
-   * instance does not track, or an instance that fails, is logged and never
-   * fails it.
+   * matched there by TVDB ID, never by the primary instance's series id, and
+   * removed with the primary call's arguments. Best-effort: the primary delete
+   * has already run, so a failing instance is logged and never fails it.
    */
   private async deleteFromAdditionalInstances(
     collection: Collection,
@@ -639,7 +636,7 @@ export class SonarrActionHandler {
         }
 
         if (!series?.id) {
-          this.logger.log(
+          this.logger.debug(
             `[Sonarr] Show with TVDB ID ${tvdbId} isn't in additional Sonarr server ${settingsId}; nothing to remove there`,
           );
           continue;

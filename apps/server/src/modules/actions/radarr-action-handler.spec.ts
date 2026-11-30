@@ -535,9 +535,6 @@ describe('RadarrActionHandler', () => {
     });
   });
 
-  // A media server can merge two copies of a movie (1080p and 4K, say) into one
-  // item while each copy lives in its own Radarr instance. The collection's
-  // delete repeats on the additional instances, matched there by TMDB ID.
   describe('additional Radarr instances', () => {
     const arrangeInstances = () => {
       const primary = mockRadarrApi(servarrService, logger);
@@ -610,6 +607,29 @@ describe('RadarrActionHandler', () => {
       expect(result).toBe(true);
       expect(mediaServer.deleteFromDisk).toHaveBeenCalled();
       expect(second.deleteMovie).toHaveBeenCalledWith(40, true, true);
+    });
+
+    // A show-typed collection in a movie library still reaches this handler,
+    // and its ids were saved for Sonarr: Sonarr server 2 is not Radarr server 2.
+    it('does not repeat the delete with ids saved for Sonarr', async () => {
+      const collection = createMirroringCollection({
+        type: 'show',
+        sonarrSettingsId: 1,
+        additionalArrSettingsIds: [2],
+      });
+      const collectionMedia = createCollectionMedia(collection, { tmdbId: 77 });
+      const { primary, second } = arrangeInstances();
+      jest
+        .spyOn(primary, 'getMovieByTmdbId')
+        .mockResolvedValue(createRadarrMovie({ id: 5, tmdbId: 77 }));
+      jest
+        .spyOn(second, 'getMovieByTmdbId')
+        .mockResolvedValue(createRadarrMovie({ id: 40, tmdbId: 77 }));
+
+      await radarrActionHandler.handleAction(collection, collectionMedia);
+
+      expect(primary.deleteMovie).toHaveBeenCalledWith(5, true, true);
+      expect(second.deleteMovie).not.toHaveBeenCalled();
     });
 
     it('keeps the primary delete when an additional instance lacks the movie or fails', async () => {

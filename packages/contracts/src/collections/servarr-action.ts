@@ -126,8 +126,37 @@ export const supportsAdditionalArrInstances = (
     (manager === 'sonarr' && type === 'show'))
 
 /**
- * The additional instances a collection's action is repeated on: none when
- * its action does not support them, and never its primary instance, which
+ * The *arr whose additional instances a collection's action is repeated on,
+ * or undefined: when its action does not support them, or when it names more
+ * than one *arr. Only the API can name several, and then the library picks
+ * the *arr that acts, not the type the ids were chosen for.
+ */
+export const additionalArrInstanceManager = (collection: {
+  type: MediaItemType
+  arrAction?: ServarrAction
+  radarrSettingsId?: number | null
+  sonarrSettingsId?: number | null
+  sportarrSettingsId?: number | null
+}): ServarrActionManager | undefined => {
+  const arrIds = [
+    collection.radarrSettingsId,
+    collection.sonarrSettingsId,
+    collection.sportarrSettingsId,
+  ].filter((id) => id != null)
+  const manager = servarrActionManager(collection.type, collection)
+  return arrIds.length === 1 &&
+    supportsAdditionalArrInstances(
+      collection.type,
+      collection.arrAction,
+      manager,
+    )
+    ? manager
+    : undefined
+}
+
+/**
+ * The additional instances a collection's action is repeated on: none without
+ * an additionalArrInstanceManager, and never its primary instance, which
  * takes the action itself.
  */
 export const additionalArrInstanceIds = (collection: {
@@ -138,14 +167,8 @@ export const additionalArrInstanceIds = (collection: {
   sportarrSettingsId?: number | null
   additionalArrSettingsIds?: readonly number[] | null
 }): number[] => {
-  const manager = servarrActionManager(collection.type, collection)
-  if (
-    !supportsAdditionalArrInstances(
-      collection.type,
-      collection.arrAction,
-      manager,
-    )
-  ) {
+  const manager = additionalArrInstanceManager(collection)
+  if (!manager) {
     return []
   }
   const primaryId =

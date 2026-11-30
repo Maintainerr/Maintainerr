@@ -272,11 +272,9 @@ export class RadarrActionHandler {
 
   /**
    * Repeats a movie delete on the collection's additional Radarr instances,
-   * which hold another copy of what the media server shows as this one item (a
-   * 4K instance, say). The movie is matched there by TMDB ID, never by the
-   * primary instance's movie id, and removed with the primary call's arguments.
-   * Best-effort: the primary delete has already run, so a movie an instance
-   * does not track, or an instance that fails, is logged and never fails it.
+   * matched there by TMDB ID, never by the primary instance's movie id, and
+   * removed with the primary call's arguments. Best-effort: the primary delete
+   * has already run, so a failing instance is logged and never fails it.
    */
   private async deleteFromAdditionalInstances(
     collection: Collection,
@@ -308,7 +306,7 @@ export class RadarrActionHandler {
         }
 
         if (!movie?.id) {
-          this.logger.log(
+          this.logger.debug(
             `Movie with TMDB ID ${tmdbId} isn't in additional Radarr server ${settingsId}; nothing to remove there`,
           );
           continue;

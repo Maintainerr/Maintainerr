@@ -21,6 +21,7 @@ import {
   MediaServerType,
   MediaSortOrder,
   parseCollectionSortKey,
+  servarrActionManager,
 } from '@maintainerr/contracts';
 import {
   BadGatewayException,
@@ -2421,11 +2422,23 @@ export class CollectionsService {
         }
       }
 
-      const dbResp: ICollection = await this.saveCollection({
+      const updated = {
         ...dbCollection,
         ...collection,
         sortTitle: sanitizedSortTitle,
-      });
+      };
+      // Additional *arr server ids name servers of the collection's own *arr.
+      // The standalone endpoint can switch that *arr but cannot reselect them,
+      // so the old *arr's ids must not carry over to the new one's servers.
+      if (
+        collection.additionalArrSettingsIds === undefined &&
+        servarrActionManager(updated.type, updated) !==
+          servarrActionManager(dbCollection?.type, dbCollection ?? {})
+      ) {
+        updated.additionalArrSettingsIds = null;
+      }
+
+      const dbResp: ICollection = await this.saveCollection(updated);
 
       await this.addLogRecord(
         { id: dbResp.id } as Collection,

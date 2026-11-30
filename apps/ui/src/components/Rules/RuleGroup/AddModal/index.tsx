@@ -13,6 +13,7 @@ import {
 import { zodResolver } from '@hookform/resolvers/zod'
 import {
   additionalArrInstanceIds,
+  additionalArrInstanceManager,
   Application,
   DEFAULT_OVERLAY_SCOPE,
   DELETE_AFTER_MAX_DAYS,
@@ -30,7 +31,6 @@ import {
   ServarrAction,
   servarrActionManager,
   supportedServarrActions,
-  supportsAdditionalArrInstances,
   supportsFeature,
 } from '@maintainerr/contracts'
 import { isValidCron } from 'cron-validator'
@@ -613,34 +613,30 @@ const AddModal = (props: AddModal) => {
     control,
     name: 'additionalArrSettingsIds',
   })
-  // Which *arr repeats its delete on further servers, or undefined when the
-  // action does not. supportsAdditionalArrInstances is shared with the server,
-  // and the submit drops the selection whenever this is undefined.
+  // Which *arr repeats its delete on further servers, or undefined when it
+  // does not. Shared with the server, and the submit drops the selection
+  // whenever this is undefined.
   const additionalArrManager = isValidMediaItemType(selectedType)
-    ? servarrActionManager(selectedType, {
+    ? additionalArrInstanceManager({
+        type: selectedType,
+        arrAction: arrActionValue,
         radarrSettingsId,
         sonarrSettingsId,
         sportarrSettingsId,
       })
     : undefined
-  const additionalArrServers =
-    isValidMediaItemType(selectedType) &&
-    supportsAdditionalArrInstances(
-      selectedType,
-      arrActionValue,
-      additionalArrManager,
-    ) ? (
-      <AdditionalArrServers
-        type={additionalArrManager === 'radarr' ? 'Radarr' : 'Sonarr'}
-        primarySettingId={
-          (additionalArrManager === 'radarr'
-            ? radarrSettingsId
-            : sonarrSettingsId) as number
-        }
-        selectedIds={additionalArrSettingsIds ?? []}
-        onChange={(ids) => setValue('additionalArrSettingsIds', ids)}
-      />
-    ) : null
+  const additionalArrServers = additionalArrManager ? (
+    <AdditionalArrServers
+      type={additionalArrManager === 'radarr' ? 'Radarr' : 'Sonarr'}
+      primarySettingId={
+        (additionalArrManager === 'radarr'
+          ? radarrSettingsId
+          : sonarrSettingsId) as number
+      }
+      selectedIds={additionalArrSettingsIds ?? []}
+      onChange={(ids) => setValue('additionalArrSettingsIds', ids)}
+    />
+  ) : null
   // Which folder the chosen action strands, or undefined when it strands none.
   // leftoverCleanupScope is shared with the server, so the checkbox is offered
   // for exactly the actions the handlers act on.
@@ -803,6 +799,7 @@ const AddModal = (props: AddModal) => {
     setValue('sportarrQualityProfileId', undefined)
     setValue('tagInArr', false)
     setValue('cleanupLeftoverFolders', false)
+    setValue('additionalArrSettingsIds', [])
     setShowLibraryManager('Sonarr')
     updateArrOption(ServarrAction.DELETE)
 

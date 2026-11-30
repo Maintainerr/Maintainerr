@@ -365,8 +365,6 @@ describe('RulesService.setRules', () => {
     );
   });
 
-  // The delete repeated on further instances of the collection's own *arr,
-  // for a second copy (4K, say) the media server merges into the same item.
   describe('additional *arr servers', () => {
     const saveWithAdditional = async (
       payload: Record<string, unknown>,
