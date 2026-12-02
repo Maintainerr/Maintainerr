@@ -476,6 +476,28 @@ describe('JellyfinAdapterService', () => {
       );
     });
 
+    it('skips missing-episode placeholders in episode listings and counts', async () => {
+      jellyfinApiMocks.getItems.mockResolvedValue({
+        data: { Items: [], TotalRecordCount: 0 },
+      });
+
+      await service.getLibraryContents('library-1', {
+        offset: 0,
+        limit: 50,
+        type: 'episode',
+      });
+      await service.getLibraryContentCount('library-1', 'episode');
+
+      const skipsPlaceholders = expect.objectContaining({
+        includeItemTypes: ['Episode'],
+        excludeLocationTypes: ['Virtual'],
+      });
+      expect(jellyfinApiMocks.getItems.mock.calls.slice(-2)).toEqual([
+        [skipsPlaceholders],
+        [skipsPlaceholders],
+      ]);
+    });
+
     it('retries once after a transient library-content failure', async () => {
       jellyfinApiMocks.getItems
         .mockRejectedValueOnce(createRetryableError('EAI_AGAIN'))

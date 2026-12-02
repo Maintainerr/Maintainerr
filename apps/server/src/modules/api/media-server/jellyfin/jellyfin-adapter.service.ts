@@ -837,6 +837,10 @@ export class JellyfinAdapterService implements IMediaServerService {
             // Keep library listings lean. Full metadata is fetched lazily via /meta/:id.
             fields: [...JELLYFIN_LIBRARY_LIST_FIELDS],
             includeItemTypes,
+            // Missing-episode placeholders have no file, so rules would act on
+            // episodes that are not there.
+            excludeLocationTypes:
+              options?.type === 'episode' ? [LocationType.Virtual] : undefined,
             enableUserData: true,
             sortBy: [toJellyfinSortBy(options?.sort)],
             sortOrder: [
@@ -884,6 +888,8 @@ export class JellyfinAdapterService implements IMediaServerService {
         includeItemTypes: JellyfinMapper.toBaseItemKinds(
           type ? [type] : undefined,
         ),
+        excludeLocationTypes:
+          type === 'episode' ? [LocationType.Virtual] : undefined,
       });
 
       return response.data.TotalRecordCount || 0;
