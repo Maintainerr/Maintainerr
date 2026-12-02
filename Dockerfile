@@ -116,9 +116,13 @@ ENV GIT_SHA=$GIT_SHA
 
 ENV DATA_DIR=/opt/data
 
-# container version type. develop, stable, edge,.. a release=stable
+# Release channel: latest, main, development, or a dev image's branch
 ARG VERSION_TAG=develop
 ENV VERSION_TAG=$VERSION_TAG
+
+# Some platforms copy an image's ENV into the container's own settings, where
+# it overrides every later image's ENV, so start.sh exports this copy instead.
+RUN printf '%s\n%s\n' "$VERSION_TAG" "$GIT_SHA" > /opt/app/build-info
 
 ARG BASE_PATH
 ENV BASE_PATH=${BASE_PATH}
