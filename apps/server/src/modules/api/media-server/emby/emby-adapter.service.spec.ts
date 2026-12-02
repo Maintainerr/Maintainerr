@@ -843,27 +843,6 @@ describe('EmbyAdapterService', () => {
       ).toContain('Path');
     });
 
-    it('skips missing-episode placeholders in episode listings and counts', async () => {
-      http.get.mockResolvedValue({ data: { Items: [], TotalRecordCount: 0 } });
-
-      await service.getLibraryContents('library-1', {
-        offset: 0,
-        limit: 50,
-        type: 'episode',
-      });
-      await service.getLibraryContentCount('library-1', 'episode');
-
-      const skipsPlaceholders = expect.objectContaining({
-        IncludeItemTypes: 'Episode',
-        ExcludeLocationTypes: 'Virtual',
-      });
-      expect(
-        http.get.mock.calls
-          .filter(([path]) => path === '/Items')
-          .map(([, config]) => config?.params),
-      ).toEqual([skipsPlaceholders, skipsPlaceholders]);
-    });
-
     it('re-throws page read failures so callers never mistake a failed read for an empty library', async () => {
       http.get.mockRejectedValueOnce(new Error('boom'));
 

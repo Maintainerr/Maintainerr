@@ -837,8 +837,8 @@ export class JellyfinAdapterService implements IMediaServerService {
             // Keep library listings lean. Full metadata is fetched lazily via /meta/:id.
             fields: [...JELLYFIN_LIBRARY_LIST_FIELDS],
             includeItemTypes,
-            // A missing-episode placeholder keeps the deleted file's watched
-            // state, so a watched rule would re-add it every run.
+            // Missing-episode placeholders have no file, so rules would act on
+            // episodes that are not there.
             excludeLocationTypes:
               options?.type === 'episode' ? [LocationType.Virtual] : undefined,
             enableUserData: true,

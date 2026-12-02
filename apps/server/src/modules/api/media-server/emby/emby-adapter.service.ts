@@ -382,9 +382,6 @@ export class EmbyAdapterService implements IMediaServerService {
           ParentId: libraryId,
           Recursive: true,
           IncludeItemTypes: includeItemTypes,
-          // Same missing-episode placeholder filter as the Jellyfin adapter.
-          ExcludeLocationTypes:
-            options?.type === 'episode' ? 'Virtual' : undefined,
           // Path lets a rule run identify an episode by its file in Sonarr,
           // as the action does from a single read (#3896).
           Fields: 'ProviderIds,DateCreated,Overview,Tags,Path',
@@ -427,7 +424,6 @@ export class EmbyAdapterService implements IMediaServerService {
           IncludeItemTypes: type
             ? EmbyMapper.toEmbyItemKind(type)
             : 'Movie,Series',
-          ExcludeLocationTypes: type === 'episode' ? 'Virtual' : undefined,
           Limit: 0,
           EnableTotalRecordCount: true,
           ...this.libraryQueryDefaults(),
