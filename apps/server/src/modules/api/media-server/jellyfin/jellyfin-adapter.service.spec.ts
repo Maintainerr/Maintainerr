@@ -498,6 +498,40 @@ describe('JellyfinAdapterService', () => {
       ]);
     });
 
+    it('skips missing-episode placeholders in episode searches (#4196)', async () => {
+      const items = [
+        { Id: 'movie-v', Type: 'Movie', LocationType: 'Virtual' },
+        { Id: 'series-v', Type: 'Series', LocationType: 'Virtual' },
+        { Id: 'episode-5', Type: 'Episode', LocationType: 'FileSystem' },
+        { Id: 'episode-7', Type: 'Episode', LocationType: 'Virtual' },
+      ];
+      // Like Jellyfin, a location filter applies to every kind in the query.
+      jellyfinApiMocks.getItems.mockImplementation(
+        async (params: { excludeLocationTypes?: string[] }) => ({
+          data: {
+            Items: items.filter(
+              (item) =>
+                !params.excludeLocationTypes?.includes(item.LocationType),
+            ),
+          },
+        }),
+      );
+
+      const found = await service.searchContent('query');
+      const episodes = await service.searchLibraryContents(
+        'library-1',
+        'query',
+        'episode',
+      );
+
+      expect(found.map((item) => item.id)).toEqual([
+        'movie-v',
+        'series-v',
+        'episode-5',
+      ]);
+      expect(episodes.map((item) => item.id)).toEqual(['episode-5']);
+    });
+
     it('retries once after a transient library-content failure', async () => {
       jellyfinApiMocks.getItems
         .mockRejectedValueOnce(createRetryableError('EAI_AGAIN'))
@@ -819,6 +853,40 @@ describe('JellyfinAdapterService', () => {
           excludeLocationTypes: ['Virtual'],
         }),
       );
+    });
+
+    it('keeps missing-episode placeholders out of untyped child reads (#4196)', async () => {
+      jellyfinApiMocks.getItems.mockResolvedValue({
+        data: {
+          Items: [
+            {
+              Id: 'season-2',
+              Type: 'Season',
+              LocationType: 'Virtual',
+              UserData: {},
+            },
+            {
+              Id: 'episode-5',
+              Type: 'Episode',
+              LocationType: 'FileSystem',
+              UserData: {},
+            },
+            {
+              Id: 'episode-7',
+              Type: 'Episode',
+              LocationType: 'Virtual',
+              UserData: {},
+            },
+          ],
+        },
+      });
+
+      const children = await service.getChildrenMetadata('untyped-parent');
+
+      expect(children.map((child) => child.id)).toEqual([
+        'season-2',
+        'episode-5',
+      ]);
     });
   });
 

@@ -120,6 +120,13 @@ const toJellyfinSortBy = (sort?: MediaLibrarySortField): ItemSortBy => {
   }
 };
 
+// A missing-episode placeholder has no file and no rule run evaluates it
+// (#4196), so the pickers and the Overview search must not offer it either.
+// Episodes only: other virtual kinds stay as they are.
+const isMissingEpisodePlaceholder = (item: BaseItemDto): boolean =>
+  item.Type === BaseItemKind.Episode &&
+  item.LocationType === LocationType.Virtual;
+
 // Overview/search library lists intentionally keep the Jellyfin payload lean.
 // If cards ever start rendering richer metadata such as genres, actors,
 // ratings, media sources, or tags directly in the list view, either add the
@@ -926,6 +933,8 @@ export class JellyfinAdapterService implements IMediaServerService {
           ItemFields.MediaSources,
         ],
         includeItemTypes,
+        excludeLocationTypes:
+          type === 'episode' ? [LocationType.Virtual] : undefined,
         enableUserData: true,
       });
 
@@ -1199,7 +1208,9 @@ export class JellyfinAdapterService implements IMediaServerService {
 
       return this.cacheChildren(
         cacheKey,
-        (response.data.Items || []).map(JellyfinMapper.toMediaItem),
+        (response.data.Items || [])
+          .filter((item) => !isMissingEpisodePlaceholder(item))
+          .map(JellyfinMapper.toMediaItem),
       );
     } catch (error) {
       if (throwOnError) {
@@ -1286,9 +1297,9 @@ export class JellyfinAdapterService implements IMediaServerService {
         enableUserData: true,
       });
 
-      return onlyRequestedItemKinds(response.data.Items, includeItemTypes).map(
-        JellyfinMapper.toMediaItem,
-      );
+      return onlyRequestedItemKinds(response.data.Items, includeItemTypes)
+        .filter((item) => !isMissingEpisodePlaceholder(item))
+        .map(JellyfinMapper.toMediaItem);
     } catch (error) {
       this.logger.error('Failed to search Jellyfin content');
       this.logger.debug(error);
