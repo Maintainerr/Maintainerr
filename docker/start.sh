@@ -55,4 +55,14 @@ cd /opt/app/apps/server || exit 1
 npm_package_version="$(node -p "require('./package.json').version" 2>/dev/null)"
 export npm_package_version
 
+# The channel and commit this image was built with. A container created from an
+# older image can carry that image's values in its own environment instead.
+if [ -r /opt/app/build-info ]; then
+	{
+		read -r VERSION_TAG
+		read -r GIT_SHA
+	} </opt/app/build-info
+	export VERSION_TAG GIT_SHA
+fi
+
 exec node dist/main
