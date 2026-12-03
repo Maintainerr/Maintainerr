@@ -555,6 +555,7 @@ export class SonarrApi extends ServarrApi<{
       // reports failure and is retried next run.
       let deletedFileCount = 0;
       if (deleteFiles && success) {
+        const attemptedFileIds = new Set<number>();
         for (const e of episodes) {
           if (!e.episodeFileId) {
             continue;
@@ -562,6 +563,12 @@ export class SonarrApi extends ServarrApi<{
           if (typeof type === 'number' && e.seasonNumber !== type) {
             continue;
           }
+          // Multiple episodes can share one file. Deleting its id again fails
+          // after the first deletion and prevents the show from being unmonitored.
+          if (attemptedFileIds.has(e.episodeFileId)) {
+            continue;
+          }
+          attemptedFileIds.add(e.episodeFileId);
           if (await this.runDelete(`episodefile/${e.episodeFileId}`)) {
             deletedFileCount++;
           } else {
