@@ -207,7 +207,9 @@ Important runtime environment variables include:
   descriptions from sportarr.net for a league none of the configured Sportarr
   connections tracks. Off by default, so an install without Sportarr never
   calls it.
-- `VERSION_TAG` and `GIT_SHA`: release metadata surfaced by the app.
+- `VERSION_TAG` and `GIT_SHA`: release channel and commit surfaced by the app.
+  The image records them in `/opt/app/build-info` at build time, and
+  `docker/start.sh` exports those over any value in the container's environment.
 - `LOG_LEVEL`: optional process-local log level override; recognised values
   take precedence over the saved setting without writing the database.
 - `DEBUG`: influences default log level during migration seeding.
