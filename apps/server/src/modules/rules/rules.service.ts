@@ -2573,6 +2573,14 @@ export class RulesService {
 
     const mediaResp = await mediaServer.getMetadata(mediaId);
 
+    if (mediaResp?.trashed) {
+      return {
+        code: 0,
+        result:
+          'This item is unavailable (in the media server trash) and is not evaluated',
+      };
+    }
+
     if (mediaResp) {
       group.rules = await this.getRules(group.id);
       const ruleComparator = this.ruleComparatorServiceFactory.create();

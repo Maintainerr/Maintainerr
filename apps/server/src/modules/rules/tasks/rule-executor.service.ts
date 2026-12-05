@@ -636,6 +636,15 @@ export class RuleExecutorService {
                   continue;
                 }
 
+                // A trashed child is left to the rule, which matches it or lets
+                // it be adopted once its file is back: adopted now, it would
+                // stay manual and the rule could never remove it. Skipped here
+                // only, as the removal sweep below must still see it or a held
+                // member would be dropped.
+                if (rulegroup.useRules && child.trashed) {
+                  continue;
+                }
+
                 if (!collectionMediaIds.has(childId)) {
                   collectionMediaIds.add(childId);
                   missingManualChildren.push({

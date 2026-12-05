@@ -1152,6 +1152,70 @@ describe('RuleExecutorService', () => {
     );
   });
 
+  it.each([
+    {
+      name: 'neither adopts nor drops a child while it is in the media server trash',
+      useRules: true,
+      imported: ['m-on-disk'],
+    },
+    {
+      name: 'still imports a trashed child for a group that does not use rules',
+      useRules: false,
+      imported: ['m-trashed', 'm-on-disk'],
+    },
+  ])('$name', async ({ useRules, imported }) => {
+    const { service, mediaServer, collectionService } = createService(
+      MediaServerType.PLEX,
+    );
+
+    collectionService.getCollectionMedia.mockResolvedValue([
+      {
+        mediaServerId: 'm-held',
+        includedByRule: true,
+        manualMembershipSource: null,
+      },
+    ] as never);
+    mediaServer.getCollectionChildren.mockResolvedValue([
+      { id: 'm-held', type: 'episode', trashed: true },
+      { id: 'm-trashed', type: 'episode', trashed: true },
+      { id: 'm-on-disk', type: 'episode' },
+    ]);
+
+    await (
+      service as unknown as {
+        syncManualMediaServerToCollectionDB: (
+          ruleGroup: {
+            id: number;
+            collectionId: number;
+            dataType: string;
+            useRules: boolean;
+          },
+          collectionSyncChanges: {
+            addedMediaServerIds: Set<string>;
+            removedMediaServerIds: Set<string>;
+          },
+        ) => Promise<void>;
+      }
+    ).syncManualMediaServerToCollectionDB(
+      { id: 10, collectionId: 1, dataType: 'episode', useRules },
+      {
+        addedMediaServerIds: new Set(),
+        removedMediaServerIds: new Set(),
+      },
+    );
+
+    expect(
+      collectionService.syncMediaServerChildrenToCollection,
+    ).toHaveBeenCalledWith(
+      expect.anything(),
+      imported.map((mediaServerId) =>
+        expect.objectContaining({ mediaServerId }),
+      ),
+      'local',
+    );
+    expect(collectionService.removeFromCollection).not.toHaveBeenCalled();
+  });
+
   it('does not re-run addToCollection with no additions after resyncing a stale link', async () => {
     const { service, collectionService } = createService(
       MediaServerType.JELLYFIN,
