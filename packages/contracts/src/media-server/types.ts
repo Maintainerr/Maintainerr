@@ -84,6 +84,12 @@ export interface MediaItem {
    * carries it only for movies and episodes.
    */
   path?: string
+  /**
+   * Every file of this movie or episode is gone, but the server still lists
+   * it: Plex keeps it in its trash until the trash is emptied. Jellyfin and
+   * Emby drop such an item, so they never set this.
+   */
+  trashed?: boolean
   library: {
     id: string
     title: string
