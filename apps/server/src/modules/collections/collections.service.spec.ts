@@ -2446,6 +2446,99 @@ describe('CollectionsService', () => {
     ).toEqual(['38 item-trashed']);
   });
 
+  // Plex reads a show's episodes for its trash state: only the reads that
+  // decide on it ask, not the ones that look for ids before a write.
+  it('reads a shared custom collection before an add without its trash state', async () => {
+    const collection = createCollection({
+      id: 41,
+      mediaServerId: 'shared-collection',
+      manualCollection: true,
+      manualCollectionName: 'Shared Collection',
+    });
+    const siblingCollection = createCollection({
+      id: 42,
+      mediaServerId: 'shared-collection',
+      manualCollection: true,
+      manualCollectionName: 'Shared Collection',
+    });
+    collectionRepo.findOne.mockResolvedValue(collection);
+    collectionRepo.count.mockResolvedValue(1);
+    collectionRepo.find.mockResolvedValue([collection, siblingCollection]);
+    collectionMediaRepo.find.mockResolvedValue([]);
+    ruleGroupRepo.find.mockResolvedValue([]);
+    exclusionRepo.find.mockResolvedValue([]);
+    mediaServer.getCollectionChildren.mockResolvedValue([]);
+    mediaServer.addBatchToCollection.mockResolvedValue({
+      refused: [],
+      unknown: [],
+    });
+    jest
+      .spyOn(service as any, 'checkAutomaticMediaServerLink')
+      .mockResolvedValue(collection);
+    jest
+      .spyOn(service as any, 'resolveCollectionMediaArtwork')
+      .mockResolvedValue({});
+    jest.spyOn(service, 'clearRuleRemovedMarker').mockResolvedValue(undefined);
+
+    await service.addToCollection(
+      collection.id,
+      [{ mediaServerId: 'item' }],
+      true,
+    );
+
+    expect(mediaServer.getCollectionChildren).toHaveBeenNthCalledWith(
+      1,
+      'shared-collection',
+    );
+  });
+
+  it('reads a collection for a link check without its trash state', async () => {
+    const collection = createCollection({
+      id: 12,
+      mediaServerId: 'remote-collection',
+      manualCollection: false,
+      title: 'Linked',
+    });
+    mediaServer.getCollectionChildren.mockResolvedValue([]);
+
+    await (service as any).getConfirmedCollectionChildren(
+      collection,
+      mediaServer,
+      'remote-collection',
+    );
+
+    expect(mediaServer.getCollectionChildren).toHaveBeenCalledWith(
+      'remote-collection',
+    );
+  });
+
+  it('asks for the trash state when the shared reconcile reads the children itself', async () => {
+    const collection = createCollection({
+      id: 43,
+      mediaServerId: 'shared-collection',
+      manualCollection: true,
+      manualCollectionName: 'Shared Collection',
+    });
+    const siblingCollection = createCollection({
+      id: 44,
+      mediaServerId: 'shared-collection',
+      manualCollection: true,
+      manualCollectionName: 'Shared Collection',
+    });
+    collectionRepo.find.mockResolvedValue([collection, siblingCollection]);
+    collectionMediaRepo.find.mockResolvedValue([]);
+    ruleGroupRepo.find.mockResolvedValue([]);
+    exclusionRepo.find.mockResolvedValue([]);
+    mediaServer.getCollectionChildren.mockResolvedValue([]);
+
+    await service.reconcileSharedManualCollectionState(collection);
+
+    expect(mediaServer.getCollectionChildren).toHaveBeenCalledWith(
+      'shared-collection',
+      { trashState: true },
+    );
+  });
+
   it.each([
     {
       name: 'one the media server already lists',

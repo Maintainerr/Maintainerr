@@ -356,7 +356,7 @@ export class RuleExecutorService {
         // Run rules data chunks of 50
         while (!this.mediaData.finished) {
           abortSignal.throwIfAborted();
-          await this.getMediaData(ruleGroup.libraryId);
+          await this.getMediaData(ruleGroup.libraryId, abortSignal);
 
           const ruleResult = await comparator.executeRulesWithData(
             ruleGroup,
@@ -394,6 +394,7 @@ export class RuleExecutorService {
         await this.rulesService.getRuleGroupById(ruleGroup.id), // refetch to get latest changes
         collectionSyncChanges,
         collectionLinkedBeforeRun,
+        abortSignal,
       );
     } catch (error) {
       const executionBeingAborted =
@@ -444,6 +445,7 @@ export class RuleExecutorService {
     rulegroup: RuleGroup,
     collectionSyncChanges: CollectionMembershipSyncChanges,
     collectionLinkedBeforeRun?: boolean,
+    abortSignal?: AbortSignal,
   ) {
     if (rulegroup && rulegroup.collectionId) {
       const syncContext = await this.getCollectionForMediaServerSync(
@@ -454,11 +456,15 @@ export class RuleExecutorService {
 
       if (collection) {
         if (syncContext.sharedManualCollection) {
-          const children = await this.getCollectionChildrenForSync(collection);
+          const children = await this.getCollectionChildrenForSync(
+            collection,
+            abortSignal,
+          );
 
           if (children === undefined) {
             return;
           }
+          abortSignal?.throwIfAborted();
 
           await this.collectionService.reconcileSharedManualCollectionState(
             collection,
@@ -480,11 +486,15 @@ export class RuleExecutorService {
           rulegroup.collectionId,
         );
 
-        const children = await this.getCollectionChildrenForSync(collection);
+        const children = await this.getCollectionChildrenForSync(
+          collection,
+          abortSignal,
+        );
 
         if (children === undefined) {
           return;
         }
+        abortSignal?.throwIfAborted();
 
         // Whether an empty child list means "this collection is empty" or only
         // "the server answered with nothing this time". Asked as a capability
@@ -839,11 +849,21 @@ export class RuleExecutorService {
 
   private async getCollectionChildrenForSync(
     collection: Collection,
+    abortSignal?: AbortSignal,
   ): Promise<MediaItem[] | undefined> {
     try {
       const mediaServer = await this.getMediaServer();
-      return await mediaServer.getCollectionChildren(collection.mediaServerId);
+      // Every run passes its stop: the read stops with it, and brings the
+      // trash state the adoption guards need.
+      return await (abortSignal
+        ? mediaServer.getCollectionChildren(collection.mediaServerId, {
+            abortSignal,
+            trashState: true,
+          })
+        : mediaServer.getCollectionChildren(collection.mediaServerId));
     } catch (error) {
+      // A stopped run, not a collection that could not be enumerated.
+      abortSignal?.throwIfAborted();
       this.logger.warn(
         `Skipping media server child sync for collection '${collection.title}' because the linked media server collection could not be enumerated.`,
       );
@@ -1274,14 +1294,22 @@ export class RuleExecutorService {
     await this.collectionService.saveCollection(collection);
   }
 
-  private async getMediaData(libraryId: string): Promise<void> {
+  private async getMediaData(
+    libraryId: string,
+    abortSignal: AbortSignal,
+  ): Promise<void> {
     const size = 50;
     const mediaServer = await this.getMediaServer();
-    const response = await mediaServer.getLibraryContents(libraryId, {
-      offset: +this.mediaData.page * size,
-      limit: size,
-      type: this.mediaDataType,
-    });
+    const response = await mediaServer.getLibraryContents(
+      libraryId,
+      {
+        offset: +this.mediaData.page * size,
+        limit: size,
+        type: this.mediaDataType,
+      },
+      // The comparator holds a show or season wholly in the trash.
+      { abortSignal, trashState: true },
+    );
 
     if (response) {
       this.mediaData.data = response.items ? response.items : [];

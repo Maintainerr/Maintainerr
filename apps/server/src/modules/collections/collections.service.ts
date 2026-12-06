@@ -920,8 +920,10 @@ export class CollectionsService {
     if (serverChildren === undefined) {
       try {
         serverChildren =
-          (await mediaServer.getCollectionChildren(collection.mediaServerId)) ??
-          [];
+          (await mediaServer.getCollectionChildren(collection.mediaServerId, {
+            // The insert below holds back a child wholly in the trash.
+            trashState: true,
+          })) ?? [];
       } catch (error) {
         this.logger.warn(
           `Skipping shared manual collection reconciliation for '${collection.manualCollectionName ?? collection.title}' because the linked media server collection could not be enumerated.`,

@@ -238,6 +238,63 @@ describe('PlexApiService.getMetadata', () => {
     );
   });
 
+  it('reads a child list through the cache, or uncached when asked', async () => {
+    const queryAll = jest.fn().mockResolvedValue({
+      MediaContainer: { Metadata: [{ ratingKey: '1' }] },
+    });
+
+    (service as any).plexClient = { queryAll };
+
+    await service.getChildrenMetadata('season-1');
+    await service.getChildrenMetadata('season-1', false);
+
+    expect(queryAll.mock.calls).toEqual([
+      [{ uri: '/library/metadata/season-1/children' }, true],
+      [{ uri: '/library/metadata/season-1/children' }, false],
+    ]);
+  });
+
+  it('stops a collection read with the run and passes the stop on', async () => {
+    const run = new AbortController();
+    // As axios answers a request cancelled in flight.
+    const queryAll = jest.fn().mockImplementation(async () => {
+      run.abort();
+      throw new Error('canceled');
+    });
+
+    (service as any).plexClient = { queryAll };
+
+    await expect(
+      service.getCollectionChildren('col-1', true, run.signal),
+    ).rejects.toMatchObject({ name: 'AbortError' });
+    expect(queryAll).toHaveBeenCalledWith(
+      {
+        uri: '/library/collections/col-1/children?includeGuids=1',
+        signal: run.signal,
+      },
+      true,
+    );
+  });
+
+  it('passes a stopped run on instead of answering a failed read', async () => {
+    const run = new AbortController();
+    const queryAll = jest.fn().mockImplementation(async () => {
+      run.abort();
+      run.signal.throwIfAborted();
+    });
+
+    (service as any).plexClient = { queryAll };
+
+    await expect(
+      service.getChildrenMetadata('season-1', true, run.signal),
+    ).rejects.toMatchObject({ name: 'AbortError' });
+    expect(queryAll).toHaveBeenCalledWith(
+      { uri: '/library/metadata/season-1/children' },
+      true,
+      run.signal,
+    );
+  });
+
   it('reads a batch of ids in one guid-carrying metadata request', async () => {
     const query = jest.fn().mockResolvedValue({
       MediaContainer: { Metadata: [{ ratingKey: '1' }, { ratingKey: '2' }] },

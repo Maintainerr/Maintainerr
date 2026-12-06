@@ -196,7 +196,8 @@ export class PlexMapper {
 
   /**
    * Plex marks a movie or episode deleted once every version of it is in the
-   * trash, but a show or season as soon as anything below it is.
+   * trash, but a show or season as soon as anything below it is: the adapter
+   * flags those from their episodes.
    */
   private static isTrashed(plex: {
     type: PlexLibraryItem['type'];

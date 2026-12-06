@@ -85,11 +85,17 @@ export interface MediaItem {
    */
   path?: string
   /**
-   * Every file of this movie or episode is gone, but the server still lists
-   * it: Plex keeps it in its trash until the trash is emptied. Jellyfin and
-   * Emby drop such an item, so they never set this.
+   * Every file of this item is gone (of a show or season: of every episode
+   * below it), but the server still lists it: Plex keeps it in its trash until
+   * the trash is emptied. Jellyfin and Emby drop such an item, so they never
+   * set this.
    */
   trashed?: boolean
+  /**
+   * Set with `trashed` on a show or season the server marks deleted whose
+   * episodes could not be read: held the same way, but not confirmed.
+   */
+  trashedUnconfirmed?: boolean
   library: {
     id: string
     title: string
