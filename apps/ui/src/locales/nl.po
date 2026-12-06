@@ -8,7 +8,7 @@ msgstr ""
 "Language: nl\n"
 "Project-Id-Version: \n"
 "Report-Msgid-Bugs-To: \n"
-"PO-Revision-Date: 2026-11-27 14:56+0000\n"
+"PO-Revision-Date: 2026-12-06 21:03+0000\n"
 "Last-Translator: COTMO <cotmo@users.noreply.hosted.weblate.org>\n"
 "Language-Team: Dutch <https://hosted.weblate.org/projects/maintainerr/app/nl/>\n"
 "Plural-Forms: nplurals=2; plural=n != 1;\n"
@@ -495,15 +495,15 @@ msgstr "Toegestaan: {chars}"
 
 #: src/components/Rules/RuleGroup/AddModal/AdditionalArrServers.tsx
 msgid "Also delete from other {serviceName} servers"
-msgstr ""
+msgstr "Ook verwijderen van andere {serviceName}-servers"
 
 #: src/components/Rules/RuleGroup/AddModal/AdditionalArrServers.tsx
 msgid "Also deletes the movie from these servers, for example one that holds a 4K copy"
-msgstr ""
+msgstr "Verwijdert de film ook van deze servers, bijvoorbeeld eentje met een 4K-kopie"
 
 #: src/components/Rules/RuleGroup/AddModal/AdditionalArrServers.tsx
 msgid "Also deletes the show from these servers, for example one that holds a 4K copy"
-msgstr ""
+msgstr "Verwijdert de serie ook van deze servers, bijvoorbeeld eentje met een 4K-kopie"
 
 #: src/components/Settings/Notifications/NotificationAgentCard.tsx
 msgid "Always use STARTTLS"
