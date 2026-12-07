@@ -45,6 +45,7 @@ export interface PlexMetadata {
   // /library/metadata/{id} and /search carry these; a child listing does not.
   librarySectionID?: number;
   librarySectionTitle?: string;
+  deletedAt?: number;
 }
 
 export interface PlexMediaPart {

@@ -839,14 +839,24 @@ export class PlexApiService {
    * no children answers without a Metadata node, so an empty array is a
    * confirmed "no children" rather than a swallowed failure.
    */
-  public async getChildrenMetadata(key: string): Promise<PlexMetadata[]> {
+  public async getChildrenMetadata(
+    key: string,
+    useCache: boolean = true,
+    signal?: AbortSignal,
+  ): Promise<PlexMetadata[]> {
     try {
-      const response = await this.plexClient.queryAll<PlexMetadataResponse>({
-        uri: `/library/metadata/${key}/children`,
-      });
+      const response = await this.plexClient.queryAll<PlexMetadataResponse>(
+        {
+          uri: `/library/metadata/${key}/children`,
+        },
+        useCache,
+        signal,
+      );
 
       return response.MediaContainer.Metadata ?? [];
     } catch (error) {
+      // A stopped run, not a failed read.
+      signal?.throwIfAborted();
       this.logger.error(
         'Plex api communication failure.. Is the application running?',
       );
@@ -1522,6 +1532,7 @@ export class PlexApiService {
   public async getCollectionChildren(
     collectionId: string,
     useCache: boolean = true,
+    signal?: AbortSignal,
   ): Promise<PlexLibraryItem[]> {
     try {
       const response: PlexLibraryResponse =
@@ -1531,6 +1542,7 @@ export class PlexApiService {
             // no imdb/tmdb/tvdb id. Undocumented on this endpoint but honoured,
             // verified on PMS 1.43.3.
             uri: `/library/collections/${collectionId}/children?includeGuids=1`,
+            ...(signal ? { signal } : {}),
           },
           useCache,
         );
@@ -1542,6 +1554,8 @@ export class PlexApiService {
 
       return response.MediaContainer.Metadata as PlexLibraryItem[];
     } catch (error) {
+      // A stopped run, not a failed read.
+      signal?.throwIfAborted();
       this.logger.error(
         'Plex api communication failure.. Is the application running?',
       );
