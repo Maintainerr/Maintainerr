@@ -9,8 +9,13 @@ import { EventEmitter2 } from '@nestjs/event-emitter';
 import {
   createMockLogger,
   createMockServarrTagService,
+  createPlexLibraryItem,
+  createPlexMetadata,
 } from '../../../../test/utils/data';
 import { MediaServerFactory } from '../../api/media-server/media-server.factory';
+import { PlexAdapterService } from '../../api/media-server/plex/plex-adapter.service';
+import PlexApi from '../../api/lib/plexApi';
+import { PlexApiService } from '../../api/plex-api/plex-api.service';
 import { TracearrApiService } from '../../api/tracearr-api/tracearr-api.service';
 import { CollectionsService } from '../../collections/collections.service';
 import { RecentlyHandledMediaService } from '../../collections/recently-handled-media.service';
@@ -2184,4 +2189,149 @@ describe('RuleExecutorService', () => {
       expect.stringContaining('could not be enumerated'),
     );
   });
+
+  // Plex reads a show's or season's episode lists to tell whether all of it is
+  // in the trash, which only an import that holds trashed children back
+  // needs: a group without rules takes the children in whatever their state,
+  // while a shared collection's reconcile takes them in for every linked
+  // group, so it always reads them.
+  it.each([
+    { name: 'without rules', shared: false, episodeLists: [] },
+    {
+      name: 'without rules, sharing its collection',
+      shared: true,
+      episodeLists: [
+        '/library/metadata/101/children',
+        '/library/metadata/102/children',
+      ],
+    },
+  ])(
+    'reads Plex episode lists to sync the collection of a group $name',
+    async ({ shared, episodeLists }) => {
+      const { service, rulesService, mediaServer, collectionService, logger } =
+        createService(MediaServerType.PLEX);
+      const ruleGroup = {
+        id: 10,
+        name: 'Test Rule',
+        isActive: true,
+        libraryId: 'library-1',
+        dataType: 'show',
+        useRules: false,
+        rules: [],
+        collectionId: 1,
+        collection: { id: 1, title: 'Test Collection' },
+      };
+      rulesService.getRuleGroup.mockResolvedValue(ruleGroup as any);
+      rulesService.getRuleGroupById.mockResolvedValue(ruleGroup as any);
+      collectionService.getCollection.mockResolvedValue({
+        id: 1,
+        title: 'Test Collection',
+        mediaServerId: 'coll-1',
+        manualCollection: true,
+        manualCollectionName: 'Test Collection',
+      } as any);
+      collectionService.isMediaServerCollectionShared.mockResolvedValue(shared);
+      collectionService.getCollectionMedia.mockResolvedValue([]);
+      // The real Plex adapter on a stubbed transport: the collection holds a
+      // show Plex marks deleted, whose only season and episode are trashed.
+      const plexApi = new PlexApiService(
+        {} as any,
+        logger as any,
+        undefined as any,
+      );
+      const plexClient = new PlexApi({
+        hostname: 'plex.invalid',
+        port: 32400,
+        token: 'test',
+      });
+      (plexApi as any).plexClient = plexClient;
+      const plex = new PlexAdapterService(plexApi, logger as any);
+      mediaServer.getCollectionChildren.mockImplementation(
+        plex.getCollectionChildren.bind(plex),
+      );
+      const responses = new Map<string, unknown[]>([
+        [
+          '/library/collections/coll-1/children',
+          [
+            createPlexLibraryItem('show', {
+              ratingKey: '101',
+              Guid: [{ id: 'tmdb://1' }],
+              deletedAt: 123,
+              leafCount: 1,
+            }),
+          ],
+        ],
+        [
+          '/library/metadata/101/children',
+          [
+            createPlexMetadata({
+              ratingKey: '102',
+              type: 'season',
+              deletedAt: 123,
+              leafCount: 1,
+            }),
+          ],
+        ],
+        [
+          '/library/metadata/102/children',
+          [
+            createPlexMetadata({
+              ratingKey: '103',
+              type: 'episode',
+              deletedAt: 123,
+            }),
+          ],
+        ],
+      ]);
+      const requested: string[] = [];
+      (plexClient as any).axios.defaults.adapter = async (config: any) => {
+        const path = config.url.split('?')[0];
+        requested.push(path);
+        const Metadata = responses.get(path);
+        if (!Metadata) {
+          throw new Error(`Unexpected request: ${config.url}`);
+        }
+        return {
+          data: {
+            MediaContainer: {
+              Metadata,
+              size: Metadata.length,
+              totalSize: Metadata.length,
+            },
+          },
+          status: 200,
+          statusText: 'OK',
+          headers: {},
+          config,
+        };
+      };
+
+      await expect(
+        service.executeForRuleGroups(10, new AbortController().signal),
+      ).resolves.toEqual({ status: 'success' });
+
+      expect(
+        requested.filter((path) => path.startsWith('/library/metadata/')),
+      ).toEqual(episodeLists);
+      // The show is taken in either way.
+      if (shared) {
+        expect(
+          collectionService.reconcileSharedManualCollectionState,
+        ).toHaveBeenCalledWith(
+          expect.objectContaining({ id: 1 }),
+          expect.objectContaining({
+            serverChildren: [expect.objectContaining({ id: '101' })],
+          }),
+        );
+      } else {
+        expect(
+          collectionService.syncMediaServerChildrenToCollection,
+        ).toHaveBeenCalledWith(
+          expect.objectContaining({ id: 1 }),
+          [expect.objectContaining({ mediaServerId: '101' })],
+          'local',
+        );
+      }
+    },
+  );
 });
