@@ -2049,6 +2049,7 @@
     "POST /api/v3/system/shutdown",
     "POST /api/v3/tag",
     "POST /login",
+    "POST /logout/backchannel",
     "POST /reset-password",
     "POST /reset-password/request",
     "PUT /api/v3/autotagging/{id}",
