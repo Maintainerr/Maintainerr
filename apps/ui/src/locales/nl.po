@@ -8,8 +8,8 @@ msgstr ""
 "Language: nl\n"
 "Project-Id-Version: \n"
 "Report-Msgid-Bugs-To: \n"
-"PO-Revision-Date: 2026-10-05 20:51+0000\n"
-"Last-Translator: COTMO <moermantom1@gmail.com>\n"
+"PO-Revision-Date: 2026-12-06 21:03+0000\n"
+"Last-Translator: COTMO <cotmo@users.noreply.hosted.weblate.org>\n"
 "Language-Team: Dutch <https://hosted.weblate.org/projects/maintainerr/app/nl/>\n"
 "Plural-Forms: nplurals=2; plural=n != 1;\n"
 
@@ -493,6 +493,18 @@ msgstr "Sta gebruikers toe een chat te starten met je bot en hun eigen meldingen
 msgid "Allowed: {chars}"
 msgstr "Toegestaan: {chars}"
 
+#: src/components/Rules/RuleGroup/AddModal/AdditionalArrServers.tsx
+msgid "Also delete from other {serviceName} servers"
+msgstr "Ook verwijderen van andere {serviceName}-servers"
+
+#: src/components/Rules/RuleGroup/AddModal/AdditionalArrServers.tsx
+msgid "Also deletes the movie from these servers, for example one that holds a 4K copy"
+msgstr "Verwijdert de film ook van deze servers, bijvoorbeeld eentje met een 4K-kopie"
+
+#: src/components/Rules/RuleGroup/AddModal/AdditionalArrServers.tsx
+msgid "Also deletes the show from these servers, for example one that holds a 4K copy"
+msgstr "Verwijdert de serie ook van deze servers, bijvoorbeeld eentje met een 4K-kopie"
+
 #: src/components/Settings/Notifications/NotificationAgentCard.tsx
 msgid "Always use STARTTLS"
 msgstr "Altijd STARTTLS gebruiken"
@@ -547,7 +559,7 @@ msgstr "Weet u het zeker?"
 
 #: src/components/Rules/RuleGroup/AddModal/index.tsx
 msgid "Artwork left out is restored on the next overlay run"
-msgstr ""
+msgstr "Overgeslagen artwork wordt hersteld bij de volgende overlay-run"
 
 #: src/components/Collection/CollectionDetail/CollectionInfo/index.tsx
 msgid "Ascending"
@@ -724,6 +736,10 @@ msgstr "Selecteer kleur"
 #: src/components/OverlayEditor/PropertiesPanel.tsx
 msgid "Choose a color for {fieldLabel}"
 msgstr "Kies een kleur voor {fieldLabel}"
+
+#: src/components/Rules/RuleGroup/AddModal/index.tsx
+msgid "Choose a supported action"
+msgstr "Kies een ondersteunde actie"
 
 #: src/components/Settings/Main/DatabaseBackupModal.tsx
 msgid "Choose the filename for your database backup."
@@ -2875,7 +2891,7 @@ msgstr "Overlay afhandeling"
 
 #: src/components/Rules/RuleGroup/AddModal/index.tsx
 msgid "Overlay scope"
-msgstr ""
+msgstr "Overlay-bereik"
 
 #: src/components/Settings/Overlays/index.tsx
 msgid "Overlay Settings"
@@ -3658,11 +3674,11 @@ msgstr "Tonen"
 
 #: src/components/Rules/RuleGroup/AddModal/index.tsx
 msgid "Show + seasons"
-msgstr ""
+msgstr "Serie + seizoenen"
 
 #: src/components/Rules/RuleGroup/AddModal/index.tsx
 msgid "Show + seasons + episodes"
-msgstr ""
+msgstr "Serie + seizoenen + afleveringen"
 
 #: src/components/Settings/MediaServerSelector/index.tsx
 msgid "Show incompatible rules ({skippedRules})"
@@ -3682,7 +3698,7 @@ msgstr "Weergeven op {mediaServerName}-bibliotheek aanbevolen"
 
 #: src/components/Rules/RuleGroup/AddModal/index.tsx
 msgid "Show only"
-msgstr ""
+msgstr "Enkel serie"
 
 #: src/components/Rules/RuleGroup/AddModal/index.tsx
 msgid "Show the collection on the {mediaServerName} home screen"
@@ -3818,6 +3834,10 @@ msgstr "Opslagstatistieken - Maintainerr"
 #: src/components/StorageMetrics/index.tsx
 msgid "Storage metrics are unavailable."
 msgstr "Opslagstatistieken zijn niet beschikbaar."
+
+#: src/components/Rules/RuleGroup/AddModal/ArrAction/index.tsx
+msgid "Stored action (unsupported)"
+msgstr "Opgeslagen actie (niet ondersteund)"
 
 #: src/components/Rules/RuleGroup/AddModal/index.tsx
 msgid "Stored library (unavailable)"

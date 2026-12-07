@@ -138,6 +138,52 @@ describe('RulesService.updateRules', () => {
     expect(mediaServer.cleanupCollectionForLibrary).not.toHaveBeenCalled();
   });
 
+  // An action the handler refuses on every run (#4137) is rejected before a
+  // type change wipes the collection's members.
+  it('rejects an action Sonarr cannot take on episodes without wiping the collection first', async () => {
+    const collectionMediaRepository = { delete: jest.fn() };
+    const service = createRulesService({
+      ruleGroupRepository: {
+        findOne: jest
+          .fn()
+          .mockResolvedValue({ id: 5, collectionId: 42, dataType: 'season' }),
+      },
+      collectionMediaRepository,
+      exclusionRepo: { delete: jest.fn() },
+      collectionService: {
+        getCollection: jest.fn().mockResolvedValue({ id: 42, libraryId: '2' }),
+        releaseMediaServerCollectionForReset: jest.fn().mockResolvedValue(true),
+        saveCollection: jest.fn(),
+        addLogRecord: jest.fn(),
+      },
+      mediaServerFactory: {
+        getService: jest.fn().mockReturnValue({
+          getLibraries: jest
+            .fn()
+            .mockResolvedValue([{ id: '2', title: 'TV Shows', type: 'show' }]),
+        }),
+      },
+    });
+
+    await expect(
+      service.updateRules({
+        id: 5,
+        libraryId: '2',
+        dataType: 'episode',
+        name: 'Episodes',
+        description: '',
+        rules: [],
+        arrAction: ServarrAction.UNMONITOR_DELETE_EXISTING,
+        sonarrSettingsId: 1,
+      } as any),
+    ).rejects.toMatchObject({
+      status: 400,
+      message:
+        'UNMONITOR_DELETE_EXISTING is not supported for episode collections managed by Sonarr. Supported: DELETE, UNMONITOR, DO_NOTHING',
+    });
+    expect(collectionMediaRepository.delete).not.toHaveBeenCalled();
+  });
+
   it('continues past validation for date rules using custom_days values', async () => {
     const ruleGroupRepository = {
       findOne: jest.fn().mockResolvedValue(null),
@@ -524,6 +570,7 @@ describe('RulesService.updateRules', () => {
         useRules: true,
         isActive: true,
         arrAction,
+        radarrSettingsId: 1,
         cleanupLeftoverFolders: true,
       } as any);
 
@@ -1099,5 +1146,64 @@ describe('RulesService.updateRules', () => {
       );
       expect(collectionService.stopMediaServerSync).not.toHaveBeenCalled();
     });
+  });
+
+  // Deleting a Radarr server leaves its id in the saved list, and the editor
+  // only lists servers that still exist, so the user cannot untick it. The save
+  // must go through and drop it, not fail on an id the user cannot see.
+  it('drops a saved additional server that has since been deleted', async () => {
+    const group = { id: 5, collectionId: 42, dataType: 'movie' };
+    const collectionService = {
+      getCollection: jest.fn().mockResolvedValue({
+        id: 42,
+        libraryId: 'lib-1',
+        additionalArrSettingsIds: [2, 3],
+      }),
+      saveCollection: jest.fn().mockResolvedValue(undefined),
+      addLogRecord: jest.fn().mockResolvedValue(undefined),
+      updateCollection: jest
+        .fn()
+        .mockResolvedValue({ dbCollection: { id: 42 } }),
+    };
+
+    const service = createRulesService({
+      rulesRepository: { delete: jest.fn(), save: jest.fn() },
+      ruleGroupRepository: { findOne: jest.fn().mockResolvedValue(group) },
+      collectionMediaRepository: { delete: jest.fn() },
+      exclusionRepo: { delete: jest.fn() },
+      radarrSettingsRepo: { find: jest.fn().mockResolvedValue([{ id: 3 }]) },
+      collectionService,
+      mediaServerFactory: {
+        getService: jest.fn().mockReturnValue({
+          getLibraries: jest
+            .fn()
+            .mockResolvedValue([
+              { id: 'lib-1', title: 'Movies', type: 'movie' },
+            ]),
+        }),
+      },
+    });
+    jest
+      .spyOn(service as any, 'createOrUpdateGroup')
+      .mockResolvedValue(group.id);
+
+    await service.updateRules({
+      id: group.id,
+      libraryId: 'lib-1',
+      dataType: 'movie',
+      name: 'Merged copies',
+      description: '',
+      rules: [],
+      useRules: true,
+      isActive: true,
+      arrAction: ServarrAction.DELETE,
+      radarrSettingsId: 1,
+      additionalArrSettingsIds: [2, 3],
+      collection: { keepLogsForMonths: 6 },
+    } as any);
+
+    expect(collectionService.updateCollection).toHaveBeenCalledWith(
+      expect.objectContaining({ additionalArrSettingsIds: [3] }),
+    );
   });
 });

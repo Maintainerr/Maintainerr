@@ -57,6 +57,7 @@ import {
   ExecutionLockService,
   RULES_COLLECTIONS_EXECUTION_LOCK_KEY,
 } from '../tasks/execution-lock.service';
+import { assertSupportedArrAction } from './arr-action-support';
 import { CollectionHandler } from './collection-handler';
 import {
   CollectionPosterService,
@@ -185,6 +186,7 @@ const collectionBaseShape = {
   tagInArr: z.boolean().optional(),
   // keepInMaintainerrOnly is deliberately absent: it is a rule-group option, and
   // a collection created here has no rule group to turn it back off with.
+  // additionalArrSettingsIds is absent too: the rule-group save validates it.
   sortTitle: z.string().optional().nullable(),
   mediaServerSort: collectionMediaSortKeySchema.optional().nullable(),
   overlayEnabled: z.boolean().optional(),
@@ -299,6 +301,7 @@ export class CollectionsController {
     @Body(new ZodValidationPipe(createCollectionBodySchema))
     request: CreateCollectionBody,
   ) {
+    assertSupportedArrAction(request.collection);
     await this.collectionService.createCollectionWithChildren(
       request.collection,
       request.media,
@@ -334,10 +337,15 @@ export class CollectionsController {
   }
 
   @Put()
-  updateCollection(
+  async updateCollection(
     @Body(new ZodValidationPipe(collectionBodySchema))
     request: UpdateCollectionBody,
   ) {
+    // An *arr server left out of the body keeps its stored value.
+    assertSupportedArrAction({
+      ...(await this.collectionService.getCollectionRecord(request.id)),
+      ...request,
+    });
     return this.collectionService.updateCollection(request);
   }
 

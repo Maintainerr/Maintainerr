@@ -129,6 +129,11 @@ export class Collection {
   @JoinColumn({ name: 'sportarrSettingsId', referencedColumnName: 'id' })
   sportarrSettings: Relation<SportarrSettings>;
 
+  // Radarr ids for a movie collection, Sonarr ids for a show collection; only
+  // set for the actions supportsAdditionalArrInstances allows.
+  @Column('simple-json', { nullable: true, default: null })
+  additionalArrSettingsIds: number[] | null;
+
   @Column({ nullable: true })
   sortTitle: string;
 

@@ -1,6 +1,43 @@
-import { ServarrAction } from '@maintainerr/contracts'
-import { describe, expect, it } from 'vitest'
-import { getStoredLibraryFallbackState, ruleGroupFormSchema } from './index'
+import { type MediaLibrary, ServarrAction } from '@maintainerr/contracts'
+import { MemoryRouter } from 'react-router-dom'
+import { describe, expect, it, vi } from 'vitest'
+import { useMediaServerLibraries } from '../../../../api/media-server'
+import { useRuleConstants } from '../../../../api/rules'
+import {
+  type IServarrSetting,
+  useServarrSettings,
+} from '../../../../api/settings'
+import type { IConstants } from '../../../../contexts/constants-context'
+import { buildQuerySuccessResult } from '../../../../test-utils/queryResults'
+import { fireEvent, render, screen } from '../../../../test-utils/render'
+import AddModal, {
+  getStoredLibraryFallbackState,
+  ruleGroupFormSchema,
+} from './index'
+
+vi.mock('../../../../api/media-server', () => ({
+  useMediaServerLibraries: vi.fn(),
+}))
+
+vi.mock('../../../../api/settings', () => ({
+  useServarrSettings: vi.fn(),
+}))
+
+vi.mock('../../../../api/rules', () => ({
+  useCreateRuleGroup: () => ({ mutateAsync: vi.fn() }),
+  useUpdateRuleGroup: () => ({ mutateAsync: vi.fn() }),
+  useRuleConstants: vi.fn(),
+}))
+
+vi.mock('../../../../api/overlays', () => ({
+  getOverlayTemplates: () => Promise.resolve([]),
+}))
+
+vi.mock('../../../../hooks/useMediaServerType', () => ({
+  useMediaServerType: () => ({ isPlex: true, mediaServerType: 'plex' }),
+}))
+
+vi.mock('../../Rule/RuleCreator', () => ({ default: () => null }))
 
 describe('ruleGroupFormSchema', () => {
   it('allows missing arr server selection for fallback media server delete actions', () => {
@@ -129,6 +166,37 @@ describe('ruleGroupFormSchema', () => {
     expect(provided.success).toBe(true)
   })
 
+  it('rejects an action the chosen *arr cannot take for the media type', () => {
+    const result = ruleGroupFormSchema.safeParse({
+      name: 'Rule group',
+      description: '',
+      libraryId: '2',
+      dataType: 'episode',
+      arrAction: ServarrAction.UNMONITOR_DELETE_EXISTING,
+      deleteAfterDays: 30,
+      keepLogsForMonths: 6,
+      showRecommended: true,
+      showHome: true,
+      overlayEnabled: false,
+      overlayTemplateId: null,
+      listExclusions: false,
+      cleanupLeftoverFolders: false,
+      forceSeerr: false,
+      forceOmbi: false,
+      manualCollection: false,
+      manualCollectionName: '',
+      sortTitle: '',
+      active: true,
+      useRules: true,
+      sonarrSettingsId: 1,
+      ruleHandlerCronSchedule: null,
+    })
+
+    expect(
+      result.success ? undefined : result.error.flatten().fieldErrors.arrAction,
+    ).toEqual(['Choose a supported action'])
+  })
+
   it('shows the stored-library fallback when loading finished without the stored id or the query errored', () => {
     expect(
       getStoredLibraryFallbackState('library-1', undefined, false, true),
@@ -150,5 +218,53 @@ describe('ruleGroupFormSchema', () => {
       storedLibraryMissing: true,
       showStoredLibraryFallback: true,
     })
+  })
+})
+
+describe('AddModal', () => {
+  // Radarr server 2 and Sonarr server 2 are different servers.
+  it('drops the additional servers ticked for the previous library', () => {
+    vi.mocked(useMediaServerLibraries).mockReturnValue(
+      buildQuerySuccessResult<MediaLibrary[]>([
+        { id: 'movies', title: 'Movies', type: 'movie' },
+        { id: 'shows', title: 'Shows', type: 'show' },
+      ]),
+    )
+    vi.mocked(useRuleConstants).mockReturnValue(
+      buildQuerySuccessResult<IConstants>({ applications: [] }),
+    )
+    vi.mocked(useServarrSettings).mockImplementation((type) =>
+      buildQuerySuccessResult<IServarrSetting[]>(
+        type === 'sportarr'
+          ? []
+          : [1, 2].map((id) => ({
+              id,
+              serverName: `${type} ${id}`,
+              url: '',
+              apiKey: '',
+            })),
+      ),
+    )
+
+    render(
+      <MemoryRouter>
+        <AddModal onCancel={vi.fn()} onSuccess={vi.fn()} />
+      </MemoryRouter>,
+    )
+
+    const library = screen.getByLabelText('Library *')
+    fireEvent.change(library, { target: { value: 'movies' } })
+    fireEvent.change(screen.getByLabelText('Radarr server *'), {
+      target: { value: '1' },
+    })
+    fireEvent.click(screen.getByLabelText('radarr 2'))
+    fireEvent.change(library, { target: { value: 'shows' } })
+    fireEvent.change(screen.getByLabelText('Sonarr server *'), {
+      target: { value: '1' },
+    })
+
+    expect(screen.getByLabelText<HTMLInputElement>('sonarr 2').checked).toBe(
+      false,
+    )
   })
 })

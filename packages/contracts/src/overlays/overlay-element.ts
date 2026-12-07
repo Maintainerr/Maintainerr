@@ -21,7 +21,7 @@ const safeFilenameMessage =
   'Must be a filename containing only letters, numbers, dot, dash, or underscore'
 
 export const safeFilenameField = () =>
-  z.string().refine(isSafeFilename, { message: safeFilenameMessage })
+  z.string().refine(isSafeFilename, { error: safeFilenameMessage })
 
 /**
  * Like `safeFilenameField`, but also accepts an empty string (meaning
@@ -30,7 +30,7 @@ export const safeFilenameField = () =>
  */
 export const optionalSafeFilenameField = () =>
   z.string().refine((v) => v === '' || isSafeFilename(v), {
-    message: safeFilenameMessage,
+    error: safeFilenameMessage,
   })
 
 // ── Enums ─────────────────────────────────────────────────────────────────

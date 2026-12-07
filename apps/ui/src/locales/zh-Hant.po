@@ -491,6 +491,18 @@ msgstr "允許使用者主動與機器人對話，並設定自己的通知"
 msgid "Allowed: {chars}"
 msgstr "允許的字元：{chars}"
 
+#: src/components/Rules/RuleGroup/AddModal/AdditionalArrServers.tsx
+msgid "Also delete from other {serviceName} servers"
+msgstr ""
+
+#: src/components/Rules/RuleGroup/AddModal/AdditionalArrServers.tsx
+msgid "Also deletes the movie from these servers, for example one that holds a 4K copy"
+msgstr ""
+
+#: src/components/Rules/RuleGroup/AddModal/AdditionalArrServers.tsx
+msgid "Also deletes the show from these servers, for example one that holds a 4K copy"
+msgstr ""
+
 #: src/components/Settings/Notifications/NotificationAgentCard.tsx
 msgid "Always use STARTTLS"
 msgstr "一律使用 STARTTLS"
@@ -722,6 +734,10 @@ msgstr "選擇顏色"
 #: src/components/OverlayEditor/PropertiesPanel.tsx
 msgid "Choose a color for {fieldLabel}"
 msgstr "選擇 {fieldLabel} 的顏色"
+
+#: src/components/Rules/RuleGroup/AddModal/index.tsx
+msgid "Choose a supported action"
+msgstr ""
 
 #: src/components/Settings/Main/DatabaseBackupModal.tsx
 msgid "Choose the filename for your database backup."
@@ -3816,6 +3832,10 @@ msgstr "儲存空間統計 - Maintainerr"
 #: src/components/StorageMetrics/index.tsx
 msgid "Storage metrics are unavailable."
 msgstr "無法取得儲存空間統計資料。"
+
+#: src/components/Rules/RuleGroup/AddModal/ArrAction/index.tsx
+msgid "Stored action (unsupported)"
+msgstr ""
 
 #: src/components/Rules/RuleGroup/AddModal/index.tsx
 msgid "Stored library (unavailable)"

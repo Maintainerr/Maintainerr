@@ -323,6 +323,7 @@ describe('RulesService.setRules', () => {
       isActive: true,
       rules: validRules,
       arrAction: ServarrAction.UNMONITOR_DELETE_ALL,
+      radarrSettingsId: 1,
       cleanupLeftoverFolders: true,
     } as any);
 
@@ -364,6 +365,112 @@ describe('RulesService.setRules', () => {
     );
   });
 
+  describe('additional *arr servers', () => {
+    const saveWithAdditional = async (
+      payload: Record<string, unknown>,
+      known: { radarr?: number[]; sonarr?: number[] } = {},
+    ) => {
+      const createCollection = jest
+        .fn()
+        .mockResolvedValue({ dbCollection: { id: 99 } });
+      const repoKnowing = (ids: number[] = []) => ({
+        find: jest.fn().mockResolvedValue(ids.map((id) => ({ id }))),
+      });
+      const service = createRulesService({
+        rulesRepository: { save: jest.fn().mockResolvedValue(undefined) },
+        collectionService: { createCollection },
+        radarrSettingsRepo: repoKnowing(known.radarr),
+        sonarrSettingsRepo: repoKnowing(known.sonarr),
+        mediaServerFactory: createMediaServerFactory([
+          { id: '1', title: 'Movies', type: 'movie' },
+          { id: '2', title: 'TV Shows', type: 'show' },
+        ]),
+      });
+      jest.spyOn(service as any, 'createOrUpdateGroup').mockResolvedValue(7);
+
+      const result = service.setRules({
+        libraryId: '1',
+        name: 'Merged copies',
+        description: '',
+        useRules: true,
+        isActive: true,
+        rules: validRules,
+        arrAction: ServarrAction.DELETE,
+        radarrSettingsId: 1,
+        ...payload,
+      } as any);
+      return { result, createCollection };
+    };
+
+    it('stores the other instances of the same *arr, without the primary', async () => {
+      const { result, createCollection } = await saveWithAdditional(
+        { additionalArrSettingsIds: [1, 2, 2, 3] },
+        { radarr: [2, 3] },
+      );
+
+      await result;
+      expect(createCollection).toHaveBeenCalledWith(
+        expect.objectContaining({ additionalArrSettingsIds: [2, 3] }),
+      );
+    });
+
+    // Hidden in the editor for any other action, so a value left over from
+    // switching action must not stay enabled unseen.
+    it.each([
+      {
+        title: 'an unmonitor',
+        payload: { arrAction: ServarrAction.UNMONITOR },
+      },
+      {
+        title: 'a season delete',
+        payload: {
+          libraryId: '2',
+          dataType: 'season',
+          radarrSettingsId: undefined,
+          sonarrSettingsId: 1,
+        },
+      },
+    ])('clears them for $title', async ({ payload }) => {
+      const { result, createCollection } = await saveWithAdditional(
+        { additionalArrSettingsIds: [2], ...payload },
+        { radarr: [2], sonarr: [2] },
+      );
+
+      await result;
+      expect(createCollection).toHaveBeenCalledWith(
+        expect.objectContaining({ additionalArrSettingsIds: null }),
+      );
+    });
+
+    // Ids are read in the table of the collection's own *arr: a Sonarr
+    // collection naming a Radarr instance names nothing.
+    it.each([
+      {
+        title: 'an id no instance of its own *arr has',
+        payload: {
+          libraryId: '2',
+          dataType: 'show',
+          radarrSettingsId: undefined,
+          sonarrSettingsId: 1,
+          additionalArrSettingsIds: [2],
+        },
+        message: 'Additional Sonarr server 2 does not exist',
+      },
+      {
+        title: 'something other than a list of ids',
+        payload: { additionalArrSettingsIds: ['2'] },
+        message: 'Additional *arr servers must be a list of server ids',
+      },
+    ])('rejects $title', async ({ payload, message }) => {
+      const { result, createCollection } = await saveWithAdditional(payload, {
+        radarr: [2],
+      });
+
+      await expect(result).rejects.toMatchObject({ status: 400, message });
+      expect(createCollection).not.toHaveBeenCalled();
+    });
+  });
+
   it('rejects a payload that binds both Sonarr and Sportarr', async () => {
     // A show-library collection is managed by exactly one arr; the UI
     // enforces this, so the guard exists for raw API payloads.
@@ -387,6 +494,63 @@ describe('RulesService.setRules', () => {
 
     expect(result.code).toBe(0);
     expect(result.result).toContain('either Sonarr or Sportarr');
+    expect(createCollection).not.toHaveBeenCalled();
+  });
+
+  // Saved, it is refused on every run (#4137).
+  it('rejects an action Sonarr cannot take on episodes', async () => {
+    const createCollection = jest.fn();
+    const service = createRulesService({
+      collectionService: { createCollection },
+      mediaServerFactory: createMediaServerFactory([
+        { id: '2', title: 'TV Shows', type: 'show' },
+      ]),
+    });
+
+    await expect(
+      service.setRules({
+        libraryId: '2',
+        dataType: 'episode',
+        name: 'Episodes',
+        description: '',
+        useRules: true,
+        isActive: true,
+        rules: validRules,
+        arrAction: ServarrAction.UNMONITOR_DELETE_EXISTING,
+        sonarrSettingsId: 1,
+      } as any),
+    ).rejects.toMatchObject({
+      status: 400,
+      message:
+        'UNMONITOR_DELETE_EXISTING is not supported for episode collections managed by Sonarr. Supported: DELETE, UNMONITOR, DO_NOTHING',
+    });
+    expect(createCollection).not.toHaveBeenCalled();
+  });
+
+  // The handler cannot hand a movie to Sonarr, so no action can run.
+  it('rejects a Sonarr server on a movie library', async () => {
+    const createCollection = jest.fn();
+    const service = createRulesService({
+      collectionService: { createCollection },
+      mediaServerFactory: createMediaServerFactory(),
+    });
+
+    await expect(
+      service.setRules({
+        libraryId: '1',
+        name: 'Movies',
+        description: '',
+        useRules: true,
+        isActive: true,
+        rules: validRules,
+        arrAction: ServarrAction.DELETE,
+        sonarrSettingsId: 1,
+      } as any),
+    ).rejects.toMatchObject({
+      status: 400,
+      message:
+        'DELETE is not supported for movie collections managed by Sonarr. Supported: none',
+    });
     expect(createCollection).not.toHaveBeenCalled();
   });
 

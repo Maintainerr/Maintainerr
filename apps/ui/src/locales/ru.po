@@ -493,6 +493,18 @@ msgstr ""
 msgid "Allowed: {chars}"
 msgstr "Разрешено: {chars}"
 
+#: src/components/Rules/RuleGroup/AddModal/AdditionalArrServers.tsx
+msgid "Also delete from other {serviceName} servers"
+msgstr ""
+
+#: src/components/Rules/RuleGroup/AddModal/AdditionalArrServers.tsx
+msgid "Also deletes the movie from these servers, for example one that holds a 4K copy"
+msgstr ""
+
+#: src/components/Rules/RuleGroup/AddModal/AdditionalArrServers.tsx
+msgid "Also deletes the show from these servers, for example one that holds a 4K copy"
+msgstr ""
+
 #: src/components/Settings/Notifications/NotificationAgentCard.tsx
 msgid "Always use STARTTLS"
 msgstr ""
@@ -724,6 +736,10 @@ msgstr "Выберите цвет"
 #: src/components/OverlayEditor/PropertiesPanel.tsx
 msgid "Choose a color for {fieldLabel}"
 msgstr "Выберите цвет для {fieldLabel}"
+
+#: src/components/Rules/RuleGroup/AddModal/index.tsx
+msgid "Choose a supported action"
+msgstr ""
 
 #: src/components/Settings/Main/DatabaseBackupModal.tsx
 msgid "Choose the filename for your database backup."
@@ -3818,6 +3834,10 @@ msgstr "Метрики хранилища - Maintainerr"
 #: src/components/StorageMetrics/index.tsx
 msgid "Storage metrics are unavailable."
 msgstr "Метрики хранилища недоступны."
+
+#: src/components/Rules/RuleGroup/AddModal/ArrAction/index.tsx
+msgid "Stored action (unsupported)"
+msgstr ""
 
 #: src/components/Rules/RuleGroup/AddModal/index.tsx
 msgid "Stored library (unavailable)"

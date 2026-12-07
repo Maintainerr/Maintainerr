@@ -15,7 +15,8 @@
 <!-- Issues Closed -->  <picture><img alt="GitHub Issues or Pull Requests" src="https://img.shields.io/github/issues-closed/maintainerr/maintainerr?style=flat&logo=github&logoColor=white"></picture>
 <!-- Issues Open -->  <picture><img alt="GitHub Issues or Pull Requests" src="https://img.shields.io/github/issues/maintainerr/maintainerr?style=flat&logo=github&logoColor=white"></picture>
 <!-- Open Collective Donate -->  <a href="https://opencollective.com/maintainerr"><img alt="Static Badge" src="https://img.shields.io/badge/DONATE-opencollective-red?style=flat&logo=opencollective&logoColor=white"></a>
-<!-- Docs -->  <a href="https://docs.maintainerr.info"><img alt="Documentation" src="https://img.shields.io/badge/Material_for_MkDocs-%3A)-blue?style=flat&logo=materialformkdocs&logoColor=white"></a>
+<!-- Website -->  <a href="https://maintainerr.info/"><img alt="Website" src="https://img.shields.io/badge/Website-maintainerr.info-blue?style=flat"></a>
+<!-- Docs -->  <a href="https://docs.maintainerr.info/"><img alt="Documentation" src="https://img.shields.io/badge/Docs-docs.maintainerr.info-blue?style=flat&logo=docusaurus&logoColor=white"></a>
 <!-- License -->  <picture><img alt="GitHub License" src="https://img.shields.io/github/license/maintainerr/maintainerr?style=flat"></picture>
 </p>
 
@@ -24,6 +25,8 @@
 Libraries fill up. Users request a movie, watch it once, and never touch it again. Half-finished shows sit around for years. And somehow you're the one who has to decide what to delete.
 
 Maintainerr does the deciding for you. Write rules for the stuff that's just taking up space - unwatched, unrequested, gathering dust - and it gathers those titles into a collection, gives everyone a grace period to catch up, then clears them from your media server, the \*arrs and Seerr or Ombi. **Set it up once and forget it. Everything is automated!**
+
+See [maintainerr.info](https://maintainerr.info/) for screenshots and the feature list, and the [documentation](https://docs.maintainerr.info/) for setup.
 
 # Installation
 
@@ -39,7 +42,7 @@ Docker images for amd64 & arm64 are available from:
 
 > If you set `BASE_PATH`, add it to the start of the paths too (e.g. `/maintainerr/api/health/ready`).
 
-For more information, visit the [installation guide](https://docs.maintainerr.info/installation).
+For more information, visit the [installation guide](https://docs.maintainerr.info/installation/).
 
 <details>
 <summary><b>Docker run</b></summary>
@@ -307,7 +310,7 @@ The exact shape of a report is one TypeScript interface, [`TelemetryPing`](packa
 
 Want the full picture? Every feature, setting, and gotcha, documented in detail:
 
-[![Documentation](https://img.shields.io/badge/Documentation-78350f?style=for-the-badge&logo=materialformkdocs&logoColor=white)](https://docs.maintainerr.info/)
+[![Documentation](https://img.shields.io/badge/Documentation-78350f?style=for-the-badge&logo=docusaurus&logoColor=white)](https://docs.maintainerr.info/)
 
 # Feature requests
 

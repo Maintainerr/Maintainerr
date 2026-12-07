@@ -493,6 +493,18 @@ msgstr "Allow users to also start a chat with your bot and configure their own n
 msgid "Allowed: {chars}"
 msgstr "Allowed: {chars}"
 
+#: src/components/Rules/RuleGroup/AddModal/AdditionalArrServers.tsx
+msgid "Also delete from other {serviceName} servers"
+msgstr "Also delete from other {serviceName} servers"
+
+#: src/components/Rules/RuleGroup/AddModal/AdditionalArrServers.tsx
+msgid "Also deletes the movie from these servers, for example one that holds a 4K copy"
+msgstr "Also deletes the movie from these servers, for example one that holds a 4K copy"
+
+#: src/components/Rules/RuleGroup/AddModal/AdditionalArrServers.tsx
+msgid "Also deletes the show from these servers, for example one that holds a 4K copy"
+msgstr "Also deletes the show from these servers, for example one that holds a 4K copy"
+
 #: src/components/Settings/Notifications/NotificationAgentCard.tsx
 msgid "Always use STARTTLS"
 msgstr "Always use STARTTLS"
@@ -724,6 +736,10 @@ msgstr "Choose a color"
 #: src/components/OverlayEditor/PropertiesPanel.tsx
 msgid "Choose a color for {fieldLabel}"
 msgstr "Choose a color for {fieldLabel}"
+
+#: src/components/Rules/RuleGroup/AddModal/index.tsx
+msgid "Choose a supported action"
+msgstr "Choose a supported action"
 
 #: src/components/Settings/Main/DatabaseBackupModal.tsx
 msgid "Choose the filename for your database backup."
@@ -3818,6 +3834,10 @@ msgstr "Storage Metrics - Maintainerr"
 #: src/components/StorageMetrics/index.tsx
 msgid "Storage metrics are unavailable."
 msgstr "Storage metrics are unavailable."
+
+#: src/components/Rules/RuleGroup/AddModal/ArrAction/index.tsx
+msgid "Stored action (unsupported)"
+msgstr "Stored action (unsupported)"
 
 #: src/components/Rules/RuleGroup/AddModal/index.tsx
 msgid "Stored library (unavailable)"
