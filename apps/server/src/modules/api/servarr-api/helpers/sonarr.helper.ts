@@ -563,8 +563,7 @@ export class SonarrApi extends ServarrApi<{
           if (typeof type === 'number' && e.seasonNumber !== type) {
             continue;
           }
-          // Multiple episodes can share one file. Deleting its id again fails
-          // after the first deletion and prevents the show from being unmonitored.
+          // A file can hold several episodes: delete it once.
           if (attemptedFileIds.has(e.episodeFileId)) {
             continue;
           }

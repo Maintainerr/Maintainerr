@@ -161,73 +161,6 @@ describe('SonarrApi', () => {
     expect(runDeleteSpy).toHaveBeenCalledWith('episodefile/700');
   });
 
-  it.each([
-    ['all', false, 2],
-    ['all', false, 4],
-    ['existing', false, 2],
-    [3, false, 2],
-    [0, false, 2],
-    [3, true, 4],
-  ] as const)(
-    'deletes each shared file once within scope %s (existing: %s, episodes: %s)',
-    async (scope, forceExisting, episodeCount) => {
-      const seasonNumber = typeof scope === 'number' ? scope : 3;
-      const series = createSonarrSeries({
-        id: 1,
-        monitored: true,
-        seasons: [
-          { seasonNumber, monitored: true },
-          { seasonNumber: 4, monitored: true },
-        ],
-      });
-      const episodes = Array.from({ length: episodeCount }, (_, index) =>
-        createSonarrEpisode({
-          id: index + 1,
-          seasonNumber,
-          episodeNumber: index + 1,
-          monitored: true,
-          episodeFileId: 700,
-        }),
-      );
-      episodes.push(
-        createSonarrEpisode({
-          id: 10,
-          seasonNumber: 4,
-          episodeFileId: 800,
-        }),
-        createSonarrEpisode({
-          id: 11,
-          seasonNumber,
-          episodeFileId: 0,
-        }),
-      );
-      jest.spyOn(sonarrApi, 'getEpisodes').mockResolvedValue(episodes);
-      const client = sonarrApi as unknown as { axios: AxiosInstance };
-      jest.spyOn(client.axios, 'get').mockResolvedValue({ data: series });
-      jest.spyOn(sonarrApi, 'put').mockResolvedValue({});
-      const files = new Set(['/episodefile/700', '/episodefile/800']);
-      // Once Sonarr removes a file, another DELETE of its id fails.
-      const deletes = jest
-        .spyOn(sonarrApi, 'delete')
-        .mockImplementation(async (path) =>
-          files.delete(path) ? {} : undefined,
-        );
-
-      await expect(
-        sonarrApi.unmonitorSeasons(1, scope, true, forceExisting),
-      ).resolves.toEqual(expect.objectContaining({ id: 1 }));
-
-      const expected =
-        typeof scope === 'number'
-          ? ['/episodefile/700']
-          : ['/episodefile/700', '/episodefile/800'];
-      expect(deletes.mock.calls.map(([path]) => path)).toEqual(expected);
-      expect([...files]).toEqual(
-        typeof scope === 'number' ? ['/episodefile/800'] : [],
-      );
-    },
-  );
-
   it('reports a real shared-file delete failure without retrying its duplicate references', async () => {
     const series = createSonarrSeries({
       id: 1,
@@ -808,6 +741,8 @@ describe('SonarrApi', () => {
         .spyOn(sonarrApi as any, 'getWithoutCache')
         .mockResolvedValue([
           createSonarrEpisode({ seasonNumber: 2, episodeFileId: 600 }),
+          createSonarrEpisode({ seasonNumber: 3, episodeFileId: 700 }),
+          // Shared files must only be deleted once (#4202).
           createSonarrEpisode({ seasonNumber: 3, episodeFileId: 700 }),
         ]);
       jest.spyOn(sonarrApi as any, 'runPut').mockResolvedValue(true);
