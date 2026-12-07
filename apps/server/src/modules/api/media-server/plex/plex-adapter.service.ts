@@ -33,6 +33,7 @@ import { readMetadataInBatches } from '../metadata-batch.util';
 import {
   IMediaServerService,
   type CollectionMutationOutcome,
+  type MediaServerReadOptions,
   type MediaWatchState,
 } from '../media-server.interface';
 import {
@@ -49,6 +50,18 @@ import { PlexMapper } from './plex.mapper';
  * - Translates MediaItem/MediaLibrary types to/from Plex-specific types
  * - Provides feature detection for Plex-specific capabilities
  */
+interface TrashCheckItem {
+  type?: string;
+  ratingKey?: string;
+  deletedAt?: number;
+  leafCount?: number;
+}
+
+interface TrashReadOptions {
+  // A rule run's: stops further reads once the run is stopped.
+  abortSignal?: AbortSignal;
+}
+
 @Injectable()
 export class PlexAdapterService implements IMediaServerService {
   constructor(
@@ -125,6 +138,7 @@ export class PlexAdapterService implements IMediaServerService {
   async getLibraryContents(
     libraryId: string,
     options?: LibraryQueryOptions,
+    readOptions: MediaServerReadOptions = {},
   ): Promise<PagedResult<MediaItem>> {
     if (isForeignServerId(MediaServerType.PLEX, libraryId)) {
       this.logger.warn(
@@ -142,20 +156,26 @@ export class PlexAdapterService implements IMediaServerService {
       ? PlexMapper.toPlexDataType(options.type)
       : undefined;
 
-    const response = await this.plexApi.getLibraryContents(
-      libraryId,
-      {
-        offset: options?.offset ?? 0,
-        size: options?.limit ?? PLEX_PAGE_SIZE.DEFAULT,
-        sort: toPlexSort(options?.sort, options?.sortOrder),
-      },
-      plexType,
-    );
+    const page = {
+      offset: options?.offset ?? 0,
+      size: options?.limit ?? PLEX_PAGE_SIZE.DEFAULT,
+      sort: toPlexSort(options?.sort, options?.sortOrder),
+    };
+    // A read that decides on the trash state reads Plex, not a page another
+    // read cached, such as a browse that finished after a run flushed it.
+    const response = await (readOptions.trashState
+      ? this.plexApi.getLibraryContents(libraryId, page, plexType, false)
+      : this.plexApi.getLibraryContents(libraryId, page, plexType));
 
     // plexApi.getLibraryContents throws on a failed read; a fabricated empty
     // page here would truncate rule evaluation and mass-remove the
     // unevaluated tail from collections (#3307).
     const items = response.items.map(PlexMapper.toMediaItem);
+    if (readOptions.trashState) {
+      await this.flagTrashedShowsAndSeasons(response.items, items, {
+        abortSignal: readOptions.abortSignal,
+      });
+    }
 
     return {
       items,
@@ -194,10 +214,21 @@ export class PlexAdapterService implements IMediaServerService {
     return results.map(PlexMapper.toMediaItem);
   }
 
-  async getMetadata(itemId: string): Promise<MediaItem | undefined> {
-    const metadata = await this.plexApi.getMetadata(itemId);
+  async getMetadata(
+    itemId: string,
+    readOptions: MediaServerReadOptions = {},
+  ): Promise<MediaItem | undefined> {
+    const metadata = await (readOptions.trashState
+      ? this.plexApi.getMetadata(itemId, false)
+      : this.plexApi.getMetadata(itemId));
     if (!metadata) return undefined;
-    return PlexMapper.metadataToMediaItem(metadata);
+    const item = PlexMapper.metadataToMediaItem(metadata);
+    if (readOptions.trashState) {
+      await this.flagTrashedShowsAndSeasons([metadata], [item], {
+        abortSignal: readOptions.abortSignal,
+      });
+    }
+    return item;
   }
 
   async getMetadataBatch(itemIds: string[]): Promise<MediaItem[]> {
@@ -520,12 +551,108 @@ export class PlexAdapterService implements IMediaServerService {
     );
   }
 
-  async getCollectionChildren(collectionId: string): Promise<MediaItem[]> {
+  /**
+   * Plex marks a show or season deleted as soon as one episode below it is in
+   * the trash, so only its episodes tell whether all of it is. Read only for
+   * the ones Plex marks. An episode list that cannot be read leaves it
+   * unknown, unless another season has an episode on disk; an empty one does
+   * not count as in the trash.
+   */
+  private async checkEpisodesInTrash(
+    plex: TrashCheckItem,
+    options: TrashReadOptions,
+  ): Promise<'all' | 'unknown' | 'none'> {
+    if (
+      (plex.type !== 'show' && plex.type !== 'season') ||
+      plex.deletedAt == null ||
+      !plex.ratingKey
+    ) {
+      return 'none';
+    }
+
+    options.abortSignal?.throwIfAborted();
+    // Uncached, like the read that asked for it.
+    const children = await this.plexApi.getChildrenMetadata(
+      plex.ratingKey,
+      false,
+      options.abortSignal,
+    );
+    if (children === undefined) {
+      return 'unknown';
+    }
+    if (children.length === 0) {
+      return 'none';
+    }
+
+    if (plex.type === 'season') {
+      if (children.some((episode) => episode.deletedAt == null)) {
+        return 'none';
+      }
+      // A list that changed while it was read: rows repeat, or there are not
+      // as many as Plex counts.
+      const read = new Set(children.map((episode) => episode.ratingKey)).size;
+      const changed =
+        read !== children.length ||
+        (plex.leafCount !== undefined && read !== plex.leafCount);
+      return changed ? 'unknown' : 'all';
+    }
+
+    // A show's children are its seasons: one Plex does not mark, or one with
+    // an episode on disk, settles it.
+    let unknown = false;
+    for (const season of children) {
+      const seasonCheck = await this.checkEpisodesInTrash(season, options);
+      if (seasonCheck === 'none') {
+        return 'none';
+      }
+      unknown ||= seasonCheck === 'unknown';
+    }
+    return unknown ? 'unknown' : 'all';
+  }
+
+  /**
+   * Flags the shows and seasons wholly in the trash. One whose episodes could
+   * not be read is held the same way, like a rule that could not be read, so a
+   * failed read neither collects it nor drops it as a member.
+   */
+  private async flagTrashedShowsAndSeasons(
+    plexItems: TrashCheckItem[],
+    items: MediaItem[],
+    options: TrashReadOptions = {},
+  ): Promise<void> {
+    // One at a time: a burst of reads is what a Plex host answers with 503s.
+    for (const [index, plexItem] of plexItems.entries()) {
+      const check = await this.checkEpisodesInTrash(plexItem, options);
+      if (check !== 'none') {
+        items[index].trashed = true;
+      }
+      if (check === 'unknown') {
+        items[index].trashedUnconfirmed = true;
+      }
+    }
+  }
+
+  async getCollectionChildren(
+    collectionId: string,
+    readOptions: MediaServerReadOptions = {},
+  ): Promise<MediaItem[]> {
+    const { abortSignal, trashState } = readOptions;
     // Throws on enumeration failure (plexApi rethrows) - [] would read as a
     // confirmed-empty collection downstream.
-    const children = await this.plexApi.getCollectionChildren(collectionId);
+    const children = await (trashState || abortSignal
+      ? this.plexApi.getCollectionChildren(
+          collectionId,
+          !trashState,
+          abortSignal,
+        )
+      : this.plexApi.getCollectionChildren(collectionId));
 
     const mappedChildren = children.map(PlexMapper.toMediaItem);
+    if (trashState) {
+      await this.flagTrashedShowsAndSeasons(children, mappedChildren, {
+        abortSignal,
+      });
+    }
     const idsWithoutProviderIds = mappedChildren
       .filter((child) => !this.hasUsableProviderIds(child.providerIds))
       .map((child) => child.id)

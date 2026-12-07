@@ -85,7 +85,10 @@ export class RuleComparatorService {
   ): Promise<IComparatorReturnValue> {
     try {
       // prepare
-      this.plexData = plexData;
+      // A trashed item's files are gone and may come back with a missing
+      // drive: never match it, and hold it where it is a member, as for a
+      // value that could not be read.
+      this.plexData = plexData.filter((mediaItem) => !mediaItem.trashed);
       this.plexDataType = rulegroup.dataType ? rulegroup.dataType : undefined;
       this.workerData = [];
       this.resultData = [];
@@ -97,7 +100,11 @@ export class RuleComparatorService {
       this.workerIds = new Set<string>();
       this.resultIds = new Set<string>();
       this.statsById = new Map<string, IComparisonStatistics>();
-      this.transientFailureIds = new Set<string>();
+      this.transientFailureIds = new Set<string>(
+        plexData
+          .filter((mediaItem) => mediaItem.trashed)
+          .map((mediaItem) => mediaItem.id),
+      );
       this.configuredServerType =
         await this.valueGetter.getConfiguredServerType();
 
