@@ -807,6 +807,34 @@ describe('RuleComparatorService.executeRulesWithData', () => {
 
       expect(result.transientFailureMediaIds.has('media-1')).toBe(true);
     });
+
+    it('never matches a trashed item and holds it as transient', async () => {
+      const rules = [
+        createStoredRule(1, {
+          operator: null,
+          action: RulePossibility.SMALLER,
+          firstVal: [Application.PLEX, 31],
+          customVal: { ruleTypeId: +RuleType.NUMBER, value: '6' },
+          section: 0,
+        }),
+      ];
+
+      valueGetterService.get.mockResolvedValue(5 as never);
+
+      const result = await ruleComparatorService.executeRulesWithData(
+        createRuleGroupDto({ dataType: 'movie', rules }),
+        [
+          createMediaItem({ id: 'trashed', type: 'movie', trashed: true }),
+          createMediaItem({ id: 'on-disk', type: 'movie' }),
+        ],
+      );
+
+      expect(result.data.map((item) => item.id)).toEqual(['on-disk']);
+      expect([...result.transientFailureMediaIds]).toEqual(['trashed']);
+      expect(
+        valueGetterService.get.mock.calls.map(([, item]) => item.id),
+      ).toEqual(['on-disk']);
+    });
   });
 
   describe('rule evaluation batching', () => {

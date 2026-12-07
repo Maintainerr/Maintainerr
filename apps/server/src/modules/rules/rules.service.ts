@@ -2571,7 +2571,18 @@ export class RulesService {
       .getCachesByType('sportarr')
       .forEach((cache) => cache.data.flushAll());
 
-    const mediaResp = await mediaServer.getMetadata(mediaId);
+    const mediaResp = await mediaServer.getMetadata(mediaId, {
+      trashState: true,
+    });
+
+    if (mediaResp?.trashed) {
+      return {
+        code: 0,
+        result: mediaResp.trashedUnconfirmed
+          ? 'The episodes of this item could not be read, so it is not evaluated'
+          : 'This item is unavailable (in the media server trash) and is not evaluated',
+      };
+    }
 
     if (mediaResp) {
       group.rules = await this.getRules(group.id);
