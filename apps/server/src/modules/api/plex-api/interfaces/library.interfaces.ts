@@ -41,6 +41,7 @@ export interface PlexLibraryItem {
   Collection?: { tag: string }[];
   Label?: { tag: string }[];
   contentRating?: string;
+  deletedAt?: number;
 }
 
 export interface PlexLibraryResponse {

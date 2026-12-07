@@ -301,6 +301,27 @@ describe('PlexMapper', () => {
     });
   });
 
+  // With "Empty trash automatically after every scan" off, Plex keeps a
+  // deleted file's item, and marks its show and season deleted too.
+  it.each([
+    ['listing', 'episode', 1796468657, true],
+    ['listing', 'movie', undefined, undefined],
+    ['listing', 'season', 1796468657, undefined],
+    ['single read', 'movie', 1796468657, true],
+    ['single read', 'show', 1796468657, undefined],
+  ] as const)(
+    'maps a %s %s with deletedAt %s to trashed %s',
+    (read, type, deletedAt, trashed) => {
+      const plex = { ratingKey: '1', type, deletedAt, addedAt: 0, Guid: [] };
+      const item =
+        read === 'listing'
+          ? PlexMapper.toMediaItem(plex as unknown as PlexLibraryItem)
+          : PlexMapper.metadataToMediaItem(plex as unknown as PlexMetadata);
+
+      expect(item.trashed).toBe(trashed);
+    },
+  );
+
   describe('toMediaLibrary', () => {
     it('should convert movie library correctly', () => {
       const plexLibrary: PlexLibrary & { type: 'movie' } = {
