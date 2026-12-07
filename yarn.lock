@@ -1280,9 +1280,9 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@hookform/resolvers@npm:^7.0.9":
-  version: 7.0.9
-  resolution: "@hookform/resolvers@npm:7.0.9"
+"@hookform/resolvers@npm:^7.0.10":
+  version: 7.0.10
+  resolution: "@hookform/resolvers@npm:7.0.10"
   dependencies:
     "@standard-schema/utils": "npm:^0.3.0"
   peerDependencies:
@@ -1357,7 +1357,7 @@ __metadata:
       optional: true
     zod:
       optional: true
-  checksum: 10c0/d6ed1b2432259fd35436cd3d5d9f92be4c628e23c347319ed11762ed1b2940133bbefc9f0fa028f6956c2fc0d9d1b7efe7b75c1e8a6099ac8ae0c49226bb0e8e
+  checksum: 10c0/4aa057fdf35d4b555d12bb57840d008f01b8a2b19b88688d979c18db90a26e90cf0407369856083b56019d1201454c37ebe3a48d8b8ac7652f0f0c33d434ffc7
   languageName: node
   linkType: hard
 
@@ -3081,7 +3081,7 @@ __metadata:
     class-validator: "npm:^0.15.1"
     eslint: "npm:^10.16.0"
     eslint-config-prettier: "npm:^10.1.9"
-    globals: "npm:^17.14.0"
+    globals: "npm:^17.15.0"
     nestjs-zod: "npm:^5.6.0"
     prettier: "npm:^3.10.1"
     reflect-metadata: "npm:^0.2.2"
@@ -3145,7 +3145,7 @@ __metadata:
     mime-types: "npm:^3.0.2"
     nestjs-zod: "npm:^5.6.0"
     node-cache: "npm:^5.1.2"
-    nodemailer: "npm:10.6.1"
+    nodemailer: "npm:10.6.2"
     openpgp: "npm:^6.3.3"
     prettier: "npm:^3.10.1"
     read-last-lines: "npm:^1.10.0"
@@ -3172,7 +3172,7 @@ __metadata:
     "@eslint/js": "npm:^10.0.1"
     "@headlessui/react": "npm:^2.2.10"
     "@heroicons/react": "npm:^1.0.6"
-    "@hookform/resolvers": "npm:^7.0.9"
+    "@hookform/resolvers": "npm:^7.0.10"
     "@lingui/babel-plugin-lingui-macro": "npm:^6.12.0"
     "@lingui/cli": "npm:^6.12.0"
     "@lingui/core": "npm:^6.12.0"
@@ -3205,7 +3205,7 @@ __metadata:
     eslint-config-prettier: "npm:^10.1.9"
     eslint-plugin-react-hooks: "npm:^7.1.1"
     jsdom: "npm:^31.0.1"
-    konva: "npm:^10.11.0"
+    konva: "npm:^10.12.0"
     lodash-es: "npm:^4.18.1"
     monaco-editor: "npm:0.58.0"
     prettier: "npm:^3.10.1"
@@ -5954,16 +5954,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@types/node@npm:*, @types/node@npm:^26":
-  version: 26.6.6
-  resolution: "@types/node@npm:26.6.6"
-  dependencies:
-    undici-types: "npm:~8.9.0"
-  checksum: 10c0/5cb63f644f6e85a257a9cd2403cbcbe196760e2a35fd3ec9fb8b5cff663e14cc832b198cc17b53f870a2e30900ed45a1fb3f53e6589aba26b8e8c484aa672053
-  languageName: node
-  linkType: hard
-
-"@types/node@npm:^26.6.11":
+"@types/node@npm:*, @types/node@npm:^26, @types/node@npm:^26.6.11":
   version: 26.6.11
   resolution: "@types/node@npm:26.6.11"
   dependencies:
@@ -8291,13 +8282,13 @@ __metadata:
   linkType: hard
 
 "cross-spawn@npm:^7.0.3, cross-spawn@npm:^7.0.6":
-  version: 7.1.0
-  resolution: "cross-spawn@npm:7.1.0"
+  version: 7.1.2
+  resolution: "cross-spawn@npm:7.1.2"
   dependencies:
     path-key: "npm:^3.1.0"
     shebang-command: "npm:^2.0.0"
     which: "npm:^2.0.1"
-  checksum: 10c0/7da3139f52a5f4dd6855a671c36534d2a46c2a4924a26ec058b57c0a0b444090fe0b7dd03617d50bd866bce65404878d40860b7f6d97d0d3e6d8ffc6e0c7d11f
+  checksum: 10c0/cecdc14aceff68436dd7472d0a64dc26c7e60bdd976089380c0ec2fccb8fe6ac31a9c4832f573f28b4b6e4c8c091baae8ea93ce4254ad26934b590cad26680d1
   languageName: node
   linkType: hard
 
@@ -10092,10 +10083,10 @@ __metadata:
   languageName: node
   linkType: hard
 
-"globals@npm:^17.14.0":
-  version: 17.14.0
-  resolution: "globals@npm:17.14.0"
-  checksum: 10c0/422d17c24e87170d4aa566b97a53339ae451c2f4d78512594a7ca951cdb939bc4a85c10071e6dcf77ca63de48713a77f2e71eb9214e44880233dff2090e92731
+"globals@npm:^17.15.0":
+  version: 17.15.0
+  resolution: "globals@npm:17.15.0"
+  checksum: 10c0/c1999d652518ee87f669ca409cfa136be56eba954a5a88be76c4612bd6aa482746c50a67389904da05e20ca00fe432233989c91fb7724fff3ac26ba4e06eb20e
   languageName: node
   linkType: hard
 
@@ -11724,9 +11715,9 @@ __metadata:
   languageName: node
   linkType: hard
 
-"konva@npm:^10.11.0":
-  version: 10.11.0
-  resolution: "konva@npm:10.11.0"
+"konva@npm:^10.12.0":
+  version: 10.12.0
+  resolution: "konva@npm:10.12.0"
   peerDependencies:
     "@napi-rs/canvas": ^1.1.0
     canvas: ^3.0.0
@@ -11738,7 +11729,7 @@ __metadata:
       optional: true
     skia-canvas:
       optional: true
-  checksum: 10c0/c66820b92fab7665e2e7d81644550a4080ec7123f3182ca0c581fc47d478383cf55454594eab1985518628534ca27a3550559eb15b6242c2b470df4ac028c75b
+  checksum: 10c0/e33cdf39b2fe114def1909a16c43fb525482e852e9061f827de7db43a47e71770424e66aef6755bdf6c824153519bf6625c6486e784dd2399b79c280cb98c3ed
   languageName: node
   linkType: hard
 
@@ -13315,10 +13306,10 @@ __metadata:
   languageName: node
   linkType: hard
 
-"nodemailer@npm:10.6.1":
-  version: 10.6.1
-  resolution: "nodemailer@npm:10.6.1"
-  checksum: 10c0/a050116bf03e84cfd1d391ae010f8f5067c8caaab9e908bbf7e3b2de49e7d6471fa739c8a126c3ea57fa927c962c7533848d22df0641f3b7c64ec2c5f888ae92
+"nodemailer@npm:10.6.2":
+  version: 10.6.2
+  resolution: "nodemailer@npm:10.6.2"
+  checksum: 10c0/10fa68112e6095e76da2591c46ee9af0011004cdd992502d4d31033973709a1049146c4257306911aafbbada52c91540c415d5cce191a8f5ebee028d6a88087d
   languageName: node
   linkType: hard
 
