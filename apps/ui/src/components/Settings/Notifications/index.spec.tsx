@@ -34,7 +34,10 @@ const agents = [
   {
     name: 'email',
     friendlyName: 'Email',
-    options: [{ field: 'secure', type: 'checkbox', required: false }],
+    options: [
+      { field: 'secure', type: 'checkbox', required: false },
+      { field: 'pgpKey', type: 'text', required: false },
+    ],
   },
   {
     name: 'webhook',
@@ -162,6 +165,31 @@ describe('NotificationSettings', () => {
         '/notifications/configuration/add',
         expect.objectContaining({
           options: { webhookUrl: 'http://hook.local', jsonPayload: {} },
+        }),
+      ),
+    )
+  })
+
+  it('saves a PGP key with its line breaks', async () => {
+    renderNotifications()
+    fireEvent.click(await screen.findByRole('button', { name: 'Add Agent' }))
+
+    fireEvent.change(screen.getByLabelText('Name *'), {
+      target: { value: 'Mail' },
+    })
+    fireEvent.change(screen.getByLabelText('Agent *'), {
+      target: { value: 'email' },
+    })
+    fireEvent.change(await screen.findByLabelText('PGP Key'), {
+      target: { value: 'line 1\nline 2' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Save Changes' }))
+
+    await waitFor(() =>
+      expect(postApiHandler).toHaveBeenCalledWith(
+        '/notifications/configuration/add',
+        expect.objectContaining({
+          options: expect.objectContaining({ pgpKey: 'line 1\nline 2' }),
         }),
       ),
     )
