@@ -1,3 +1,4 @@
+import type { AxiosInstance } from 'axios';
 import {
   createMediaItem,
   createSonarrEpisode,
@@ -158,6 +159,34 @@ describe('SonarrApi', () => {
       JSON.stringify({ ...episode, monitored: false }),
     );
     expect(runDeleteSpy).toHaveBeenCalledWith('episodefile/700');
+  });
+
+  it('reports a real shared-file delete failure without retrying its duplicate references', async () => {
+    const series = createSonarrSeries({
+      id: 1,
+      seasons: [{ seasonNumber: 3, monitored: true }],
+    });
+    jest
+      .spyOn(sonarrApi, 'getEpisodes')
+      .mockResolvedValue([
+        createSonarrEpisode({ id: 1, seasonNumber: 3, episodeFileId: 700 }),
+        createSonarrEpisode({ id: 2, seasonNumber: 3, episodeFileId: 700 }),
+        createSonarrEpisode({ id: 3, seasonNumber: 3, episodeFileId: 800 }),
+      ]);
+    const client = sonarrApi as unknown as { axios: AxiosInstance };
+    jest.spyOn(client.axios, 'get').mockResolvedValue({ data: series });
+    jest.spyOn(sonarrApi, 'put').mockResolvedValue({});
+    const deletes = jest
+      .spyOn(sonarrApi, 'delete')
+      .mockImplementation(async (path) =>
+        path === '/episodefile/700' ? undefined : {},
+      );
+
+    await expect(sonarrApi.unmonitorSeasons(1, 'all')).resolves.toBeUndefined();
+    expect(deletes.mock.calls.map(([path]) => path)).toEqual([
+      '/episodefile/700',
+      '/episodefile/800',
+    ]);
   });
 
   it('should skip file deletes when the season unmonitor fails (#3228)', async () => {
@@ -712,6 +741,8 @@ describe('SonarrApi', () => {
         .spyOn(sonarrApi as any, 'getWithoutCache')
         .mockResolvedValue([
           createSonarrEpisode({ seasonNumber: 2, episodeFileId: 600 }),
+          createSonarrEpisode({ seasonNumber: 3, episodeFileId: 700 }),
+          // Shared files must only be deleted once (#4202).
           createSonarrEpisode({ seasonNumber: 3, episodeFileId: 700 }),
         ]);
       jest.spyOn(sonarrApi as any, 'runPut').mockResolvedValue(true);
