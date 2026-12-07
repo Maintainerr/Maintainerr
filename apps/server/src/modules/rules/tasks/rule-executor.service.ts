@@ -456,8 +456,12 @@ export class RuleExecutorService {
 
       if (collection) {
         if (syncContext.sharedManualCollection) {
+          // The reconcile takes children in for every group linked to the
+          // collection, any of which may use rules, so it always gets the
+          // trash state.
           const children = await this.getCollectionChildrenForSync(
             collection,
+            true,
             abortSignal,
           );
 
@@ -488,6 +492,7 @@ export class RuleExecutorService {
 
         const children = await this.getCollectionChildrenForSync(
           collection,
+          Boolean(rulegroup.useRules),
           abortSignal,
         );
 
@@ -849,16 +854,18 @@ export class RuleExecutorService {
 
   private async getCollectionChildrenForSync(
     collection: Collection,
+    trashState: boolean,
     abortSignal?: AbortSignal,
   ): Promise<MediaItem[] | undefined> {
     try {
       const mediaServer = await this.getMediaServer();
-      // Every run passes its stop: the read stops with it, and brings the
-      // trash state the adoption guards need.
+      // Every run passes its stop, which the read stops with. The trash state
+      // costs Plex an episode read per show or season it marks, so only an
+      // import that holds trashed children back asks for it.
       return await (abortSignal
         ? mediaServer.getCollectionChildren(collection.mediaServerId, {
             abortSignal,
-            trashState: true,
+            trashState,
           })
         : mediaServer.getCollectionChildren(collection.mediaServerId));
     } catch (error) {
