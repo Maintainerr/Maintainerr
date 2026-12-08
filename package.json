@@ -92,7 +92,7 @@
   },
   "resolutions": {
     "dompurify@npm:3.4.15": "^3",
-    "picomatch": ">=4.0.4",
+    "picomatch": ">=4.0.7",
     "postcss": ">=8.5.23",
     "postcss-selector-parser@npm:6.0.10": "^7.1.6",
     "lodash": ">=4.18.0",
