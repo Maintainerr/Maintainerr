@@ -70,9 +70,17 @@ describe('openpgpEncrypt', () => {
 
     // The body opens with "--" and the boundary its parts are split on.
     const boundary = body.slice(2, body.indexOf('\n'));
+    // Each part is its headers, a blank line, then its content.
+    const contents = body
+      .split(`--${boundary}`)
+      .slice(1, -1)
+      .map((part) => part.slice(part.indexOf('\n\n') + 2).trim());
     expect(outerContentTypes).toEqual(encryptedContentType);
-    expect(head).toContain('Content-Type: multipart/alternative;');
-    expect(head).toContain(`boundary="${boundary}"`);
+    // A line that starts with a space continues the header before it.
+    expect(head.replaceAll('\n ', ' ')).toContain(
+      `Content-Type: multipart/alternative; boundary="${boundary}"`,
+    );
+    expect(contents).toEqual(['Hello', '<p>Hello</p>']);
   });
 
   it('moves a single-part content type inside the encrypted part', async () => {
