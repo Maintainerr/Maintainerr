@@ -91,7 +91,12 @@
     ]
   },
   "resolutions": {
-    "dompurify@npm:3.4.15": "^3",
+    "dompurify@npm:3.4.17": "^3",
+    "minimatch@npm:11.0.9": "^11.0.10",
+    "minimatch@npm:^10.0.3": "^11.0.10",
+    "minimatch@npm:^10.2.2": "^11.0.10",
+    "minimatch@npm:^10.2.5": "^11.0.10",
+    "minimatch@npm:^10.2.6": "^11.0.10",
     "picomatch": ">=4.0.7",
     "postcss": ">=8.5.23",
     "postcss-selector-parser@npm:6.0.10": "^7.1.6",
