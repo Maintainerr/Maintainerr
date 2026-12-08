@@ -1,5 +1,7 @@
+import { once } from 'events';
 import nodemailer from 'nodemailer';
 import * as openpgp from 'openpgp';
+import type { Readable } from 'stream';
 import { openpgpEncrypt } from './openPgpEncrypt';
 
 describe('openpgpEncrypt', () => {
@@ -13,26 +15,27 @@ describe('openpgpEncrypt', () => {
     }));
   });
 
+  // The plugin as the email agent applies it.
+  const encryptWith = (key: string) =>
+    openpgpEncrypt({
+      signingKey: key,
+      password: passphrase,
+      encryptionKeys: [key],
+    });
+  const mail = {
+    from: 'sender@example.com',
+    to: 'user@example.com',
+    subject: 'Test',
+  };
+
   const send = async (content: { html: string; text?: string }) => {
     const transport = nodemailer.createTransport({
       streamTransport: true,
       buffer: true,
       newline: 'windows',
     });
-    transport.use(
-      'stream',
-      openpgpEncrypt({
-        signingKey: privateKey,
-        password: passphrase,
-        encryptionKeys: [privateKey],
-      }),
-    );
-    const { message } = await transport.sendMail({
-      from: 'sender@example.com',
-      to: 'user@example.com',
-      subject: 'Test',
-      ...content,
-    });
+    transport.use('stream', encryptWith(privateKey));
+    const { message } = await transport.sendMail({ ...mail, ...content });
 
     const raw = message.toString();
     const end = '-----END PGP MESSAGE-----';
@@ -88,5 +91,25 @@ describe('openpgpEncrypt', () => {
 
     expect(outerContentTypes).toEqual(encryptedContentType);
     expect(head).toContain('Content-Type: text/html');
+  });
+
+  it('sends nothing when the key cannot be used', async () => {
+    const transport = nodemailer.createTransport({ streamTransport: true });
+    // The old one-line field saved a key without its line breaks.
+    transport.use('stream', encryptWith(privateKey.replaceAll('\n', '')));
+    const { message } = await transport.sendMail({
+      ...mail,
+      html: '<p>Hello</p>',
+    });
+    // Read the message as a mail server would: every byte it receives.
+    const stream = message as Readable;
+    const sent: Buffer[] = [];
+    const end = once(stream, 'end');
+    stream.on('data', (chunk: Buffer) => sent.push(chunk));
+
+    await expect(end).rejects.toThrow(
+      'Could not encrypt the email with the PGP key',
+    );
+    expect(sent).toEqual([]);
   });
 });

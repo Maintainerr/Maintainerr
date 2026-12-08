@@ -1,8 +1,8 @@
-import { Logger } from '@nestjs/common';
 import { randomBytes } from 'crypto';
 import * as openpgp from 'openpgp';
 import type { TransformCallback } from 'stream';
 import { Transform } from 'stream';
+import { getErrorMessage } from '../../../utils/connection-error';
 
 interface EncryptorOptions {
   signingKey?: string;
@@ -11,8 +11,6 @@ interface EncryptorOptions {
 }
 
 class PGPEncryptor extends Transform {
-  private readonly logger = new Logger(PGPEncryptor.name);
-
   private messageChunks: Uint8Array[] = [];
   private messageLength = 0;
   private signingKey?: string;
@@ -170,13 +168,13 @@ class PGPEncryptor extends Transform {
       this.push(Buffer.from(emailHeadersRaw + emailPartDelimiter + body));
       callback();
     } catch (error) {
-      this.logger.error(
-        `Something went wrong while encrypting email message with OpenPGP. Sending email without encryption.`,
-        error,
+      // A configured key asks for encryption, so never send it unencrypted:
+      // the email agent reports the failure instead.
+      callback(
+        new Error(
+          `Could not encrypt the email with the PGP key: ${getErrorMessage(error)}`,
+        ),
       );
-
-      this.push(message);
-      callback();
     }
   };
 }
