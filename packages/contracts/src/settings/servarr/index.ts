@@ -1,4 +1,5 @@
 export * from './arrTag'
+export * from './mediaLink'
 export * from './qualityProfile'
 export * from './radarrSetting'
 export * from './sonarrSetting'
