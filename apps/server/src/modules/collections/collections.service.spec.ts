@@ -4,6 +4,7 @@ import {
   MediaCollection,
   MediaServerFeature,
   MediaServerType,
+  ServarrAction,
 } from '@maintainerr/contracts';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { getRepositoryToken } from '@nestjs/typeorm';
@@ -867,6 +868,91 @@ describe('CollectionsService', () => {
       expect(result?.dbCollection?.additionalArrSettingsIds).toEqual(saved);
     },
   );
+
+  // A Do nothing set through the standalone endpoint must drop them: it cannot
+  // reselect them, so they would act again unseen when Delete comes back.
+  it('clears the additional servers when the action can no longer use them', async () => {
+    const dbCollection = createCollection({
+      id: 34,
+      mediaServerId: null,
+      type: 'movie',
+      arrAction: ServarrAction.DELETE,
+      radarrSettingsId: 1,
+      additionalArrSettingsIds: [2],
+    });
+    collectionRepo.findOne.mockResolvedValue(dbCollection);
+    collectionRepo.save.mockImplementation(async (c) => c as Collection);
+    jest.spyOn(service, 'addLogRecord').mockResolvedValue(undefined);
+
+    const result = await service.updateCollection({
+      id: 34,
+      title: dbCollection.title,
+      type: 'movie',
+      libraryId: dbCollection.libraryId,
+      isActive: true,
+      arrAction: ServarrAction.DO_NOTHING,
+    });
+
+    expect(result?.dbCollection?.additionalArrSettingsIds).toBeNull();
+  });
+
+  // A row an older version saved with Do nothing kept them: Delete coming back
+  // must not bring them with it, and no other update keeps them either.
+  it.each([
+    ['Delete', ServarrAction.DELETE],
+    ['Do nothing', ServarrAction.DO_NOTHING],
+  ])(
+    'clears additional servers kept while the collection could not use them (update to %s)',
+    async (action, arrAction) => {
+      const dbCollection = createCollection({
+        id: 35,
+        mediaServerId: null,
+        type: 'movie',
+        arrAction: ServarrAction.DO_NOTHING,
+        radarrSettingsId: 1,
+        additionalArrSettingsIds: [2],
+      });
+      collectionRepo.findOne.mockResolvedValue(dbCollection);
+      collectionRepo.save.mockImplementation(async (c) => c as Collection);
+      jest.spyOn(service, 'addLogRecord').mockResolvedValue(undefined);
+
+      const result = await service.updateCollection({
+        id: 35,
+        title: dbCollection.title,
+        type: 'movie',
+        libraryId: dbCollection.libraryId,
+        isActive: true,
+        arrAction,
+      });
+
+      expect(result?.dbCollection?.additionalArrSettingsIds).toBeNull();
+    },
+  );
+
+  it('keeps the additional servers through an update that keeps Delete on the same *arr', async () => {
+    const dbCollection = createCollection({
+      id: 36,
+      mediaServerId: null,
+      type: 'movie',
+      arrAction: ServarrAction.DELETE,
+      radarrSettingsId: 1,
+      additionalArrSettingsIds: [2],
+    });
+    collectionRepo.findOne.mockResolvedValue(dbCollection);
+    collectionRepo.save.mockImplementation(async (c) => c as Collection);
+    jest.spyOn(service, 'addLogRecord').mockResolvedValue(undefined);
+
+    const result = await service.updateCollection({
+      id: 36,
+      title: 'Renamed',
+      type: 'movie',
+      libraryId: dbCollection.libraryId,
+      isActive: true,
+      arrAction: ServarrAction.DELETE,
+    });
+
+    expect(result?.dbCollection?.additionalArrSettingsIds).toEqual([2]);
+  });
 
   // #3344: unlinking on a failed lookup orphans the real collection - the next
   // add creates a second one beside it, with the same title and the same media.

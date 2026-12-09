@@ -1,4 +1,5 @@
 import {
+  additionalArrInstanceManager,
   BasicResponseDto,
   type BulkMediaItemResult,
   type BulkMediaResponse,
@@ -21,7 +22,6 @@ import {
   MediaServerType,
   MediaSortOrder,
   parseCollectionSortKey,
-  servarrActionManager,
 } from '@maintainerr/contracts';
 import {
   BadGatewayException,
@@ -2443,13 +2443,19 @@ export class CollectionsService {
         ...collection,
         sortTitle: sanitizedSortTitle,
       };
-      // Additional *arr server ids name servers of the collection's own *arr.
-      // The standalone endpoint can switch that *arr but cannot reselect them,
-      // so the old *arr's ids must not carry over to the new one's servers.
+      // Additional *arr server ids name servers of the collection's own *arr,
+      // for a whole-item delete. The standalone endpoint cannot reselect them,
+      // so they stay only while the collection could use them before and still
+      // can, on the same *arr: never carried to another *arr's servers, nor
+      // kept through an action they do not apply to (or by a row saved like
+      // that before) to act again when Delete comes back, as the rule-group
+      // save ensures.
+      const arrManager = additionalArrInstanceManager(updated);
       if (
         collection.additionalArrSettingsIds === undefined &&
-        servarrActionManager(updated.type, updated) !==
-          servarrActionManager(dbCollection?.type, dbCollection ?? {})
+        (!arrManager ||
+          arrManager !==
+            (dbCollection && additionalArrInstanceManager(dbCollection)))
       ) {
         updated.additionalArrSettingsIds = null;
       }
