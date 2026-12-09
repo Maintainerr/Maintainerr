@@ -16,6 +16,7 @@ import { NO_TIMEOUT } from '../lib/httpTimeouts';
 import PlexApi from '../lib/plexApi';
 import { PlexApiService } from './plex-api.service';
 import { PlexTvApi } from '../lib/plextvApi';
+import { withRunSnapshots } from '../lib/runSnapshots';
 
 const createDeferred = () => {
   let resolve: () => void;
@@ -235,6 +236,75 @@ describe('PlexApiService.getMetadata', () => {
     expect(queryAll).toHaveBeenCalledWith(
       { uri: '/library/collections/col-1/children?includeGuids=1' },
       true,
+    );
+  });
+
+  it('reads a child list through the cache, or uncached when asked', async () => {
+    const queryAll = jest.fn().mockResolvedValue({
+      MediaContainer: { Metadata: [{ ratingKey: '1' }] },
+    });
+
+    (service as any).plexClient = { queryAll };
+
+    await service.getChildrenMetadata('season-1');
+    await service.getChildrenMetadata('season-1', false);
+
+    expect(queryAll.mock.calls).toEqual([
+      [{ uri: '/library/metadata/season-1/children' }, true],
+      [{ uri: '/library/metadata/season-1/children' }, false],
+    ]);
+  });
+
+  it('answers nothing for a child list that counts children but holds none', async () => {
+    const queryAll = jest.fn().mockResolvedValue({
+      MediaContainer: { size: 2, totalSize: 2 },
+    });
+
+    (service as any).plexClient = { queryAll };
+
+    await expect(
+      service.getChildrenMetadata('season-1', false),
+    ).resolves.toBeUndefined();
+  });
+
+  it('stops a collection read with the run and passes the stop on', async () => {
+    const run = new AbortController();
+    // As axios answers a request cancelled in flight.
+    const queryAll = jest.fn().mockImplementation(async () => {
+      run.abort();
+      throw new Error('canceled');
+    });
+
+    (service as any).plexClient = { queryAll };
+
+    await expect(
+      service.getCollectionChildren('col-1', true, run.signal),
+    ).rejects.toMatchObject({ name: 'AbortError' });
+    expect(queryAll).toHaveBeenCalledWith(
+      {
+        uri: '/library/collections/col-1/children?includeGuids=1',
+        signal: run.signal,
+      },
+      true,
+    );
+  });
+
+  it('passes a stopped run on instead of answering a failed read', async () => {
+    const run = new AbortController();
+    const queryAll = jest.fn().mockImplementation(async () => {
+      run.abort();
+      run.signal.throwIfAborted();
+    });
+
+    (service as any).plexClient = { queryAll };
+
+    await expect(
+      service.getChildrenMetadata('season-1', true, run.signal),
+    ).rejects.toMatchObject({ name: 'AbortError' });
+    expect(queryAll).toHaveBeenCalledWith(
+      { uri: '/library/metadata/season-1/children' },
+      true,
+      run.signal,
     );
   });
 
@@ -572,6 +642,17 @@ describe('PlexApiService.getMetadata', () => {
       (service as any).plexClient = { query };
 
       await expect(service.itemExists('123')).rejects.toBe(wrapped);
+    });
+
+    // Only a 404 says the item is gone.
+    it.each([
+      ["a proxy's sign-in page", '<html>Sign in</html>'],
+      ['a container without the row', { MediaContainer: { size: 1 } }],
+    ])('rethrows a 200 with %s', async (description, answer) => {
+      const query = jest.fn().mockResolvedValue(answer);
+      (service as any).plexClient = { query };
+
+      await expect(service.itemExists('123')).rejects.toThrow();
     });
 
     it('rethrows network errors with no response status', async () => {
@@ -1692,6 +1773,24 @@ describe('PlexApiService.getPlaylists', () => {
     service.resetMetadataCache('1');
 
     expect(await titles('2')).toEqual(['Sample Playlist B']);
+  });
+
+  // A show read across two snapshots counts against both.
+  it("keeps a rule run's playlists through Test Media's reset", async () => {
+    const reads = await withRunSnapshots(async () => {
+      const before = await titles('3');
+      query.mockImplementation(async ({ uri }: { uri: string }) => {
+        const response = await readItems({ uri });
+        if (uri.includes('101')) {
+          response.MediaContainer.Metadata.push({ ratingKey: '3' });
+        }
+        return response;
+      });
+      service.resetMetadataCache('3');
+      return [before, await titles('3')];
+    });
+
+    expect(reads).toEqual([[], []]);
   });
 
   // A rule run flushes the caches when it starts, and a read still pending

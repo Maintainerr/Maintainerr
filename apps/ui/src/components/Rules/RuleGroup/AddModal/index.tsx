@@ -17,6 +17,7 @@ import {
   Application,
   DEFAULT_OVERLAY_SCOPE,
   DELETE_AFTER_MAX_DAYS,
+  effectiveArrAction,
   isValidMediaItemType,
   leftoverCleanupScope,
   MediaItemType,
@@ -269,7 +270,13 @@ const isSupportedArrAction = (data: {
   supportedServarrActions(
     data.dataType,
     servarrActionManager(data.dataType, data),
-  ).includes(data.arrAction)
+  ).includes(
+    effectiveArrAction({
+      ...data,
+      type: data.dataType,
+      arrAction: data.arrAction,
+    }),
+  )
 
 export const ruleGroupFormSchema = z
   .object({
@@ -607,6 +614,18 @@ const AddModal = (props: AddModal) => {
     sonarrSettingsId,
     sportarrSettingsId,
   })
+  // A stored "unmonitor and delete existing" is the Delete Radarr runs; the
+  // Radarr action field shows it as Delete and the form keeps it as stored.
+  const shownRadarrAction =
+    arrActionValue != null && isValidMediaItemType(selectedType)
+      ? effectiveArrAction({
+          type: selectedType,
+          arrAction: arrActionValue,
+          radarrSettingsId,
+          sonarrSettingsId,
+          sportarrSettingsId,
+        })
+      : arrActionValue
   const hasSelectedRadarrServer = radarrSettingsId != null
   const hasSelectedSonarrServer = sonarrSettingsId != null
   const additionalArrSettingsIds = useWatch({
@@ -1285,14 +1304,22 @@ const AddModal = (props: AddModal) => {
                       mediaServerName={mediaServerName}
                       accActionError={errors.arrAction?.message}
                       actionUnsupported={arrActionUnsupported}
-                      arrAction={arrActionValue}
+                      arrAction={shownRadarrAction}
                       settingIdError={errors.radarrSettingsId?.message}
                       settingId={radarrSettingsId}
                       onUpdate={(
                         arrAction: number,
                         settingId?: number | null,
                       ) => {
-                        handleUpdateArrAction('Radarr', arrAction, settingId)
+                        // Choosing another Radarr server hands back the shown
+                        // action; keep the stored one.
+                        handleUpdateArrAction(
+                          'Radarr',
+                          settingId != null && arrAction === shownRadarrAction
+                            ? (arrActionValue ?? arrAction)
+                            : arrAction,
+                          settingId,
+                        )
                       }}
                       options={buildRadarrActionOptions()}
                     />

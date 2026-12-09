@@ -91,4 +91,51 @@ describe('RulesService Test Media Tracearr freshness', () => {
       expect.any(ArrLookupCache),
     );
   });
+
+  it('reports a trashed item as unavailable instead of evaluating it', async () => {
+    const { service } = createService([Application.PLEX, 43]);
+    const { mediaServerFactory } = service as unknown as {
+      mediaServerFactory: {
+        getService: () => Promise<{ getMetadata: jest.Mock }>;
+      };
+    };
+    (await mediaServerFactory.getService()).getMetadata.mockResolvedValue({
+      id: 'episode-1',
+      trashed: true,
+    });
+
+    await expect(
+      service.testRuleGroupWithData(1, 'episode-1'),
+    ).resolves.toEqual({
+      code: 0,
+      result:
+        'This item is unavailable (in the media server trash) and is not evaluated',
+    });
+    // Asked for, as the media server reads it only on request.
+    expect(
+      (await mediaServerFactory.getService()).getMetadata,
+    ).toHaveBeenCalledWith('episode-1', { trashState: true });
+  });
+
+  it('says the episodes could not be read when the trash is unconfirmed', async () => {
+    const { service } = createService([Application.PLEX, 14]);
+    const { mediaServerFactory } = service as unknown as {
+      mediaServerFactory: {
+        getService: () => Promise<{ getMetadata: jest.Mock }>;
+      };
+    };
+    (await mediaServerFactory.getService()).getMetadata.mockResolvedValue({
+      id: 'season-1',
+      trashed: true,
+      trashedUnconfirmed: true,
+    });
+
+    await expect(service.testRuleGroupWithData(1, 'season-1')).resolves.toEqual(
+      {
+        code: 0,
+        result:
+          'The episodes of this item could not be read, so it is not evaluated',
+      },
+    );
+  });
 });

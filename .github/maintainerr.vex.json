@@ -3,8 +3,8 @@
   "@id": "https://github.com/Maintainerr/Maintainerr/blob/development/.github/maintainerr.vex.json",
   "author": "Maintainerr",
   "timestamp": "2026-11-04T00:00:00Z",
-  "last_updated": "2026-11-15T00:00:00Z",
-  "version": 2,
+  "last_updated": "2026-12-08T00:00:00Z",
+  "version": 3,
   "statements": [
     {
       "vulnerability": { "name": "CVE-2026-107891" },
@@ -89,6 +89,270 @@
       "status": "not_affected",
       "justification": "vulnerable_code_not_in_execute_path",
       "impact_statement": "Node.js does not load the system OpenSSL. Only curl, for the plain-HTTP health check on 127.0.0.1, and apk, which never runs in the container, link it. curl is built without HTTP/3, and neither uses QUIC, CMS or AES-GCM-SIV. Alpine 3.24 has no fixed build yet; Scout reads the 3.5.9-r1 fix from Alpine edge."
+    },
+    {
+      "vulnerability": { "name": "CVE-2026-140118" },
+      "products": [
+        {
+          "@id": "pkg:docker/maintainerr/maintainerr",
+          "subcomponents": [{ "@id": "pkg:npm/tar@7.5.24" }]
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_not_in_execute_path",
+      "impact_statement": "Yarn installs tar only for node-gyp, which it adds to canvas and better-sqlite3 to build their native code. node-gyp runs only while the image is built; at runtime nothing in the image loads node-gyp or tar. The fix is only in tar 8, which node-gyp 13 cannot use: it pipes the Node.js headers download into tar.extract() as a stream, and the extract() of tar 8 returns a promise that needs an input or a file instead."
+    },
+    {
+      "vulnerability": { "name": "CVE-2026-140119" },
+      "products": [
+        {
+          "@id": "pkg:docker/maintainerr/maintainerr",
+          "subcomponents": [{ "@id": "pkg:npm/tar@7.5.24" }]
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_not_in_execute_path",
+      "impact_statement": "Yarn installs tar only for node-gyp, which it adds to canvas and better-sqlite3 to build their native code. node-gyp runs only while the image is built; at runtime nothing in the image loads node-gyp or tar. The fix is only in tar 8, which node-gyp 13 cannot use: it pipes the Node.js headers download into tar.extract() as a stream, and the extract() of tar 8 returns a promise that needs an input or a file instead."
+    },
+    {
+      "vulnerability": { "name": "CVE-2026-140229" },
+      "products": [
+        {
+          "@id": "pkg:docker/maintainerr/maintainerr",
+          "subcomponents": [{ "@id": "pkg:npm/tar@7.5.24" }]
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_not_in_execute_path",
+      "impact_statement": "Yarn installs tar only for node-gyp, which it adds to canvas and better-sqlite3 to build their native code. node-gyp runs only while the image is built; at runtime nothing in the image loads node-gyp or tar. The fix is only in tar 8, which node-gyp 13 cannot use: it pipes the Node.js headers download into tar.extract() as a stream, and the extract() of tar 8 returns a promise that needs an input or a file instead."
+    },
+    {
+      "vulnerability": { "name": "CVE-2026-140230" },
+      "products": [
+        {
+          "@id": "pkg:docker/maintainerr/maintainerr",
+          "subcomponents": [{ "@id": "pkg:npm/tar@7.5.24" }]
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_not_in_execute_path",
+      "impact_statement": "Yarn installs tar only for node-gyp, which it adds to canvas and better-sqlite3 to build their native code. node-gyp runs only while the image is built; at runtime nothing in the image loads node-gyp or tar. The fix is only in tar 8, which node-gyp 13 cannot use: it pipes the Node.js headers download into tar.extract() as a stream, and the extract() of tar 8 returns a promise that needs an input or a file instead."
+    },
+    {
+      "vulnerability": { "name": "CVE-2026-140231" },
+      "products": [
+        {
+          "@id": "pkg:docker/maintainerr/maintainerr",
+          "subcomponents": [{ "@id": "pkg:npm/tar@7.5.24" }]
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_not_in_execute_path",
+      "impact_statement": "Yarn installs tar only for node-gyp, which it adds to canvas and better-sqlite3 to build their native code. node-gyp runs only while the image is built; at runtime nothing in the image loads node-gyp or tar. The fix is only in tar 8, which node-gyp 13 cannot use: it pipes the Node.js headers download into tar.extract() as a stream, and the extract() of tar 8 returns a promise that needs an input or a file instead."
+    },
+    {
+      "vulnerability": { "name": "CVE-2026-140234" },
+      "products": [
+        {
+          "@id": "pkg:docker/maintainerr/maintainerr",
+          "subcomponents": [{ "@id": "pkg:npm/tar@7.5.24" }]
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_not_in_execute_path",
+      "impact_statement": "Yarn installs tar only for node-gyp, which it adds to canvas and better-sqlite3 to build their native code. node-gyp runs only while the image is built; at runtime nothing in the image loads node-gyp or tar. The fix is only in tar 8, which node-gyp 13 cannot use: it pipes the Node.js headers download into tar.extract() as a stream, and the extract() of tar 8 returns a promise that needs an input or a file instead."
+    },
+    {
+      "vulnerability": { "name": "CVE-2026-140235" },
+      "products": [
+        {
+          "@id": "pkg:docker/maintainerr/maintainerr",
+          "subcomponents": [{ "@id": "pkg:npm/tar@7.5.24" }]
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_not_in_execute_path",
+      "impact_statement": "Yarn installs tar only for node-gyp, which it adds to canvas and better-sqlite3 to build their native code. node-gyp runs only while the image is built; at runtime nothing in the image loads node-gyp or tar. The fix is only in tar 8, which node-gyp 13 cannot use: it pipes the Node.js headers download into tar.extract() as a stream, and the extract() of tar 8 returns a promise that needs an input or a file instead."
+    },
+    {
+      "vulnerability": { "name": "CVE-2026-140236" },
+      "products": [
+        {
+          "@id": "pkg:docker/maintainerr/maintainerr",
+          "subcomponents": [{ "@id": "pkg:npm/tar@7.5.24" }]
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_not_in_execute_path",
+      "impact_statement": "Yarn installs tar only for node-gyp, which it adds to canvas and better-sqlite3 to build their native code. node-gyp runs only while the image is built; at runtime nothing in the image loads node-gyp or tar. The fix is only in tar 8, which node-gyp 13 cannot use: it pipes the Node.js headers download into tar.extract() as a stream, and the extract() of tar 8 returns a promise that needs an input or a file instead."
+    },
+    {
+      "vulnerability": { "name": "CVE-2026-140237" },
+      "products": [
+        {
+          "@id": "pkg:docker/maintainerr/maintainerr",
+          "subcomponents": [{ "@id": "pkg:npm/tar@7.5.24" }]
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_not_in_execute_path",
+      "impact_statement": "Yarn installs tar only for node-gyp, which it adds to canvas and better-sqlite3 to build their native code. node-gyp runs only while the image is built; at runtime nothing in the image loads node-gyp or tar. The fix is only in tar 8, which node-gyp 13 cannot use: it pipes the Node.js headers download into tar.extract() as a stream, and the extract() of tar 8 returns a promise that needs an input or a file instead."
+    },
+    {
+      "vulnerability": { "name": "CVE-2026-140238" },
+      "products": [
+        {
+          "@id": "pkg:docker/maintainerr/maintainerr",
+          "subcomponents": [{ "@id": "pkg:npm/tar@7.5.24" }]
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_not_in_execute_path",
+      "impact_statement": "Yarn installs tar only for node-gyp, which it adds to canvas and better-sqlite3 to build their native code. node-gyp runs only while the image is built; at runtime nothing in the image loads node-gyp or tar. The fix is only in tar 8, which node-gyp 13 cannot use: it pipes the Node.js headers download into tar.extract() as a stream, and the extract() of tar 8 returns a promise that needs an input or a file instead."
+    },
+    {
+      "vulnerability": { "name": "CVE-2026-140239" },
+      "products": [
+        {
+          "@id": "pkg:docker/maintainerr/maintainerr",
+          "subcomponents": [{ "@id": "pkg:npm/tar@7.5.24" }]
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_not_in_execute_path",
+      "impact_statement": "Yarn installs tar only for node-gyp, which it adds to canvas and better-sqlite3 to build their native code. node-gyp runs only while the image is built; at runtime nothing in the image loads node-gyp or tar. The fix is only in tar 8, which node-gyp 13 cannot use: it pipes the Node.js headers download into tar.extract() as a stream, and the extract() of tar 8 returns a promise that needs an input or a file instead."
+    },
+    {
+      "vulnerability": { "name": "CVE-2026-140240" },
+      "products": [
+        {
+          "@id": "pkg:docker/maintainerr/maintainerr",
+          "subcomponents": [{ "@id": "pkg:npm/tar@7.5.24" }]
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_not_in_execute_path",
+      "impact_statement": "Yarn installs tar only for node-gyp, which it adds to canvas and better-sqlite3 to build their native code. node-gyp runs only while the image is built; at runtime nothing in the image loads node-gyp or tar. The fix is only in tar 8, which node-gyp 13 cannot use: it pipes the Node.js headers download into tar.extract() as a stream, and the extract() of tar 8 returns a promise that needs an input or a file instead."
+    },
+    {
+      "vulnerability": { "name": "CVE-2026-140241" },
+      "products": [
+        {
+          "@id": "pkg:docker/maintainerr/maintainerr",
+          "subcomponents": [{ "@id": "pkg:npm/tar@7.5.24" }]
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_not_in_execute_path",
+      "impact_statement": "Yarn installs tar only for node-gyp, which it adds to canvas and better-sqlite3 to build their native code. node-gyp runs only while the image is built; at runtime nothing in the image loads node-gyp or tar. The fix is only in tar 8, which node-gyp 13 cannot use: it pipes the Node.js headers download into tar.extract() as a stream, and the extract() of tar 8 returns a promise that needs an input or a file instead."
+    },
+    {
+      "vulnerability": { "name": "CVE-2026-140244" },
+      "products": [
+        {
+          "@id": "pkg:docker/maintainerr/maintainerr",
+          "subcomponents": [{ "@id": "pkg:npm/tar@7.5.24" }]
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_not_in_execute_path",
+      "impact_statement": "Yarn installs tar only for node-gyp, which it adds to canvas and better-sqlite3 to build their native code. node-gyp runs only while the image is built; at runtime nothing in the image loads node-gyp or tar. The fix is only in tar 8, which node-gyp 13 cannot use: it pipes the Node.js headers download into tar.extract() as a stream, and the extract() of tar 8 returns a promise that needs an input or a file instead."
+    },
+    {
+      "vulnerability": { "name": "CVE-2026-140245" },
+      "products": [
+        {
+          "@id": "pkg:docker/maintainerr/maintainerr",
+          "subcomponents": [{ "@id": "pkg:npm/tar@7.5.24" }]
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_not_in_execute_path",
+      "impact_statement": "Yarn installs tar only for node-gyp, which it adds to canvas and better-sqlite3 to build their native code. node-gyp runs only while the image is built; at runtime nothing in the image loads node-gyp or tar. The fix is only in tar 8, which node-gyp 13 cannot use: it pipes the Node.js headers download into tar.extract() as a stream, and the extract() of tar 8 returns a promise that needs an input or a file instead."
+    },
+    {
+      "vulnerability": { "name": "CVE-2026-140246" },
+      "products": [
+        {
+          "@id": "pkg:docker/maintainerr/maintainerr",
+          "subcomponents": [{ "@id": "pkg:npm/tar@7.5.24" }]
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_not_in_execute_path",
+      "impact_statement": "Yarn installs tar only for node-gyp, which it adds to canvas and better-sqlite3 to build their native code. node-gyp runs only while the image is built; at runtime nothing in the image loads node-gyp or tar. The fix is only in tar 8, which node-gyp 13 cannot use: it pipes the Node.js headers download into tar.extract() as a stream, and the extract() of tar 8 returns a promise that needs an input or a file instead."
+    },
+    {
+      "vulnerability": { "name": "CVE-2026-140247" },
+      "products": [
+        {
+          "@id": "pkg:docker/maintainerr/maintainerr",
+          "subcomponents": [{ "@id": "pkg:npm/tar@7.5.24" }]
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_not_in_execute_path",
+      "impact_statement": "Yarn installs tar only for node-gyp, which it adds to canvas and better-sqlite3 to build their native code. node-gyp runs only while the image is built; at runtime nothing in the image loads node-gyp or tar. The fix is only in tar 8, which node-gyp 13 cannot use: it pipes the Node.js headers download into tar.extract() as a stream, and the extract() of tar 8 returns a promise that needs an input or a file instead."
+    },
+    {
+      "vulnerability": { "name": "CVE-2026-140248" },
+      "products": [
+        {
+          "@id": "pkg:docker/maintainerr/maintainerr",
+          "subcomponents": [{ "@id": "pkg:npm/tar@7.5.24" }]
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_not_in_execute_path",
+      "impact_statement": "Yarn installs tar only for node-gyp, which it adds to canvas and better-sqlite3 to build their native code. node-gyp runs only while the image is built; at runtime nothing in the image loads node-gyp or tar. The fix is only in tar 8, which node-gyp 13 cannot use: it pipes the Node.js headers download into tar.extract() as a stream, and the extract() of tar 8 returns a promise that needs an input or a file instead."
+    },
+    {
+      "vulnerability": { "name": "CVE-2026-140249" },
+      "products": [
+        {
+          "@id": "pkg:docker/maintainerr/maintainerr",
+          "subcomponents": [{ "@id": "pkg:npm/tar@7.5.24" }]
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_not_in_execute_path",
+      "impact_statement": "Yarn installs tar only for node-gyp, which it adds to canvas and better-sqlite3 to build their native code. node-gyp runs only while the image is built; at runtime nothing in the image loads node-gyp or tar. The fix is only in tar 8, which node-gyp 13 cannot use: it pipes the Node.js headers download into tar.extract() as a stream, and the extract() of tar 8 returns a promise that needs an input or a file instead."
+    },
+    {
+      "vulnerability": { "name": "CVE-2026-140250" },
+      "products": [
+        {
+          "@id": "pkg:docker/maintainerr/maintainerr",
+          "subcomponents": [{ "@id": "pkg:npm/tar@7.5.24" }]
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_not_in_execute_path",
+      "impact_statement": "Yarn installs tar only for node-gyp, which it adds to canvas and better-sqlite3 to build their native code. node-gyp runs only while the image is built; at runtime nothing in the image loads node-gyp or tar. The fix is only in tar 8, which node-gyp 13 cannot use: it pipes the Node.js headers download into tar.extract() as a stream, and the extract() of tar 8 returns a promise that needs an input or a file instead."
+    },
+    {
+      "vulnerability": { "name": "CVE-2026-140251" },
+      "products": [
+        {
+          "@id": "pkg:docker/maintainerr/maintainerr",
+          "subcomponents": [{ "@id": "pkg:npm/tar@7.5.24" }]
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_not_in_execute_path",
+      "impact_statement": "Yarn installs tar only for node-gyp, which it adds to canvas and better-sqlite3 to build their native code. node-gyp runs only while the image is built; at runtime nothing in the image loads node-gyp or tar. The fix is only in tar 8, which node-gyp 13 cannot use: it pipes the Node.js headers download into tar.extract() as a stream, and the extract() of tar 8 returns a promise that needs an input or a file instead."
+    },
+    {
+      "vulnerability": { "name": "CVE-2026-140252" },
+      "products": [
+        {
+          "@id": "pkg:docker/maintainerr/maintainerr",
+          "subcomponents": [{ "@id": "pkg:npm/tar@7.5.24" }]
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_not_in_execute_path",
+      "impact_statement": "Yarn installs tar only for node-gyp, which it adds to canvas and better-sqlite3 to build their native code. node-gyp runs only while the image is built; at runtime nothing in the image loads node-gyp or tar. The fix is only in tar 8, which node-gyp 13 cannot use: it pipes the Node.js headers download into tar.extract() as a stream, and the extract() of tar 8 returns a promise that needs an input or a file instead."
     }
   ]
 }

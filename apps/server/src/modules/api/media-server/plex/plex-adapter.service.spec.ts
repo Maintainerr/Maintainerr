@@ -8,6 +8,9 @@ import {
   createPlexSeenBy,
 } from '../../../../../test/utils/data';
 import { MaintainerrLogger } from '../../../logging/logs.service';
+import cacheManager from '../../lib/cache';
+import PlexApi from '../../lib/plexApi';
+import { PlexMetadata } from '../../plex-api/interfaces/media.interface';
 import { PlexApiService } from '../../plex-api/plex-api.service';
 import { PlexAdapterService } from './plex-adapter.service';
 
@@ -285,6 +288,288 @@ describe('PlexAdapterService', () => {
       await expect(
         service.getLibraryContents('1', { offset: 0, limit: 50 }),
       ).rejects.toThrow('boom');
+    });
+  });
+
+  describe('a show or season in the trash', () => {
+    // Plex marks a show or season deleted as soon as one episode below it is.
+    const trashedAt = 1796468657;
+    let childrenByKey: Map<string, PlexMetadata[] | undefined>;
+
+    const season = (ratingKey: string, episodesTrashed: boolean[]) => {
+      childrenByKey.set(
+        ratingKey,
+        episodesTrashed.map((trashed, index) =>
+          createPlexMetadata({
+            ratingKey: `${ratingKey}-e${index}`,
+            type: 'episode',
+            deletedAt: trashed ? trashedAt : undefined,
+          }),
+        ),
+      );
+      return createPlexMetadata({
+        ratingKey,
+        type: 'season',
+        deletedAt: episodesTrashed.some(Boolean) ? trashedAt : undefined,
+        leafCount: episodesTrashed.length,
+      });
+    };
+
+    const show = (ratingKey: string, seasonsTrashed: boolean[][]) => {
+      childrenByKey.set(
+        ratingKey,
+        seasonsTrashed.map((episodesTrashed, index) =>
+          season(`${ratingKey}-s${index}`, episodesTrashed),
+        ),
+      );
+      return createPlexMetadata({
+        ratingKey,
+        type: 'show',
+        deletedAt: seasonsTrashed.flat().some(Boolean) ? trashedAt : undefined,
+        leafCount: seasonsTrashed.flat().length,
+      });
+    };
+
+    // The reads a decision on a trashed item goes through.
+    const reads = {
+      'a rule run': async (item: PlexMetadata) => {
+        plexApi.getLibraryContents.mockResolvedValue({
+          items: [createPlexLibraryItem(item.type, item)],
+          totalSize: 1,
+        });
+        return (
+          await service.getLibraryContents(
+            '1',
+            { offset: 0, limit: 50 },
+            { trashState: true },
+          )
+        ).items[0];
+      },
+      'Test Media': async (item: PlexMetadata) => {
+        plexApi.getMetadata.mockResolvedValue(item);
+        return service.getMetadata(item.ratingKey, { trashState: true });
+      },
+      'a collection sync': async (item: PlexMetadata) => {
+        plexApi.getCollectionChildren.mockResolvedValue([
+          createPlexLibraryItem(item.type, {
+            ...item,
+            Guid: [{ id: 'tmdb://1' }],
+          }),
+        ]);
+        return (
+          await service.getCollectionChildren('col123', { trashState: true })
+        )[0];
+      },
+    };
+
+    beforeEach(() => {
+      childrenByKey = new Map();
+      plexApi.getChildrenMetadata.mockImplementation(async (key) =>
+        childrenByKey.get(key),
+      );
+    });
+
+    it.each([
+      ['show', 'a rule run'],
+      ['show', 'Test Media'],
+      ['show', 'a collection sync'],
+      ['season', 'a rule run'],
+      ['season', 'Test Media'],
+    ] as const)(
+      'flags a %s whose every episode is in the trash, read by %s',
+      async (type, read) => {
+        const item =
+          type === 'show'
+            ? show('show-1', [[true, true], [true]])
+            : season('season-1', [true, true]);
+
+        const result = await reads[read](item);
+
+        expect(result.trashed).toBe(true);
+        expect(result.trashedUnconfirmed).toBeFalsy();
+      },
+    );
+
+    it.each([
+      [
+        'show',
+        () =>
+          show('show-1', [
+            [true, true],
+            [true, false],
+          ]),
+      ],
+      ['season', () => season('season-1', [true, false])],
+    ])('evaluates a %s with an episode still on disk', async (type, build) => {
+      const result = await reads['a rule run'](build());
+
+      expect(result.trashed).toBeFalsy();
+    });
+
+    // Like a rule that could not be read: neither collected nor dropped.
+    it('holds a show whose episode list cannot be read, unconfirmed', async () => {
+      const item = show('show-1', [[true, true], [true]]);
+      childrenByKey.set('show-1-s1', undefined);
+
+      const result = await reads['a rule run'](item);
+
+      expect(result.trashed).toBe(true);
+      expect(result.trashedUnconfirmed).toBe(true);
+    });
+
+    it('evaluates a show with an episode on disk even when another season cannot be read', async () => {
+      const item = show('show-1', [[true], [true, false]]);
+      childrenByKey.set('show-1-s0', undefined);
+
+      const result = await reads['a rule run'](item);
+
+      expect(result.trashed).toBeFalsy();
+    });
+
+    it('never reads an empty episode list as all in the trash', async () => {
+      const item = show('show-1', [[true, true], [true]]);
+      childrenByKey.set('show-1-s1', []);
+
+      const result = await reads['a rule run'](item);
+
+      expect(result.trashed).toBeFalsy();
+    });
+
+    // Current data for a decision: not a page or list another read cached,
+    // such as a browse that finished after a rule run flushed the cache.
+    it.each([
+      ['a rule run', () => plexApi.getLibraryContents.mock.calls[0][3]],
+      ['Test Media', () => plexApi.getMetadata.mock.calls[0][1]],
+      [
+        'a collection sync',
+        () => plexApi.getCollectionChildren.mock.calls[0][1],
+      ],
+    ] as const)(
+      'reads Plex uncached for the trash state, read by %s',
+      async (read, useCacheOfTheRead) => {
+        const item = show('show-1', [[true, true], [true]]);
+
+        await reads[read](item);
+
+        expect(useCacheOfTheRead()).toBe(false);
+        expect(
+          plexApi.getChildrenMetadata.mock.calls.map(
+            ([, useCache]) => useCache,
+          ),
+        ).toEqual([false, false, false]);
+      },
+    );
+
+    it('stops reading episodes once a rule run is stopped', async () => {
+      const run = new AbortController();
+      plexApi.getChildrenMetadata.mockImplementation(async (key) => {
+        run.abort();
+        return childrenByKey.get(key);
+      });
+      plexApi.getLibraryContents.mockResolvedValue({
+        items: [
+          createPlexLibraryItem('show', show('show-1', [[true]])),
+          createPlexLibraryItem('show', show('show-2', [[true]])),
+        ],
+        totalSize: 2,
+      });
+
+      await expect(
+        service.getLibraryContents(
+          '1',
+          { offset: 0, limit: 50 },
+          { abortSignal: run.signal, trashState: true },
+        ),
+      ).rejects.toThrow();
+      expect(plexApi.getChildrenMetadata).toHaveBeenCalledTimes(1);
+      expect(plexApi.getChildrenMetadata).toHaveBeenCalledWith(
+        'show-1',
+        false,
+        run.signal,
+      );
+    });
+
+    it('stops reading episodes for a collection sync once a rule run is stopped', async () => {
+      const run = new AbortController();
+      plexApi.getChildrenMetadata.mockImplementation(async (key) => {
+        run.abort();
+        return childrenByKey.get(key);
+      });
+      plexApi.getCollectionChildren.mockResolvedValue([
+        createPlexLibraryItem('show', {
+          ...show('show-1', [[true]]),
+          Guid: [{ id: 'tmdb://1' }],
+        }),
+      ]);
+
+      await expect(
+        service.getCollectionChildren('col123', {
+          abortSignal: run.signal,
+          trashState: true,
+        }),
+      ).rejects.toThrow();
+      expect(plexApi.getChildrenMetadata).toHaveBeenCalledTimes(1);
+      // The collection read itself stops with the run too.
+      expect(plexApi.getCollectionChildren).toHaveBeenCalledWith(
+        'col123',
+        false,
+        run.signal,
+      );
+    });
+
+    it('reads no episodes unless the caller asks for the trash state', async () => {
+      const item = show('show-1', [[true, true], [true]]);
+      plexApi.getLibraryContents.mockResolvedValue({
+        items: [createPlexLibraryItem('show', item)],
+        totalSize: 1,
+      });
+      plexApi.getMetadata.mockResolvedValue(item);
+      plexApi.getCollectionChildren.mockResolvedValue([
+        createPlexLibraryItem('show', { ...item, Guid: [{ id: 'tmdb://1' }] }),
+      ]);
+
+      const read = [
+        (await service.getLibraryContents('1', { offset: 0, limit: 50 }))
+          .items[0],
+        await service.getMetadata('show-1'),
+        (await service.getCollectionChildren('col123'))[0],
+      ];
+
+      expect(read.map((child) => child.trashed)).toEqual([
+        undefined,
+        undefined,
+        undefined,
+      ]);
+      expect(plexApi.getChildrenMetadata).not.toHaveBeenCalled();
+    });
+
+    it('keeps a season unconfirmed when its episode rows repeat', async () => {
+      const item = season('season-1', [true, true]);
+      const [first, second] = childrenByKey.get('season-1');
+      // As many distinct episodes as Plex counts, one of them read twice.
+      childrenByKey.set('season-1', [first, second, second]);
+
+      const result = await reads['Test Media'](item);
+
+      expect(result.trashedUnconfirmed).toBe(true);
+    });
+
+    it('keeps a season unconfirmed when Plex counts more episodes than were read', async () => {
+      const item = { ...season('season-1', [true, true]), leafCount: 3 };
+
+      const result = await reads['Test Media'](item);
+
+      expect(result.trashed).toBe(true);
+      expect(result.trashedUnconfirmed).toBe(true);
+    });
+
+    it('reads no episodes for a show Plex does not mark', async () => {
+      const item = show('show-1', [[false, false]]);
+
+      const result = await reads['a rule run'](item);
+
+      expect(result.trashed).toBeFalsy();
+      expect(plexApi.getChildrenMetadata).not.toHaveBeenCalled();
     });
   });
 
@@ -812,6 +1097,174 @@ describe('PlexAdapterService', () => {
       expect(logger.warn).toHaveBeenCalledWith(
         expect.stringContaining('1 failed move(s)'),
       );
+    });
+  });
+  describe('a trash-state read', () => {
+    // The real client on a stubbed transport, to see what reaches Plex and
+    // what the cached reads after it get.
+    const realPlex = (answer: (request: number) => unknown) => {
+      cacheManager.getCache('plexguid').data.flushAll();
+      const api = new PlexApiService(
+        {} as any,
+        logger as any,
+        undefined as any,
+      );
+      const client = new PlexApi({
+        hostname: 'plex.invalid',
+        port: 32400,
+        token: 'test',
+      });
+      (api as any).plexClient = client;
+      const requested: string[] = [];
+      (client as any).axios.defaults.adapter = async (config: any) => {
+        requested.push(config.url);
+        return {
+          data: await answer(requested.length),
+          status: 200,
+          statusText: 'OK',
+          headers: {},
+          config,
+        };
+      };
+      return { plex: new PlexAdapterService(api, logger as any), requested };
+    };
+    const movie = (ratingKey: string, extra: Partial<PlexMetadata> = {}) => ({
+      MediaContainer: {
+        Metadata: [createPlexMetadata({ ratingKey, type: 'movie', ...extra })],
+      },
+    });
+
+    // The collection handler's own reads, such as the folder an *arr delete
+    // rescans, act on the answer the decision was made on.
+    it('leaves its checked answer for the cached reads after it', async () => {
+      const { plex, requested } = realPlex(() => movie('11'));
+
+      await plex.getMetadata('11', { trashState: true, reuseMetadata: true });
+
+      await expect(plex.getMetadata('11')).resolves.toMatchObject({
+        id: '11',
+      });
+      expect(requested).toHaveLength(1);
+    });
+
+    // Test Media empties an item's cache while its episodes are read, and a
+    // browse caches it again: that copy is newer than the one read before.
+    it('keeps a copy cached while its episodes are read', async () => {
+      const season = (index: number) => ({
+        MediaContainer: {
+          Metadata: [
+            createPlexMetadata({
+              ratingKey: '11',
+              type: 'season',
+              index,
+              deletedAt: 100,
+              leafCount: 2,
+            }),
+          ],
+        },
+      });
+      const { plex, requested } = realPlex(async (request) => {
+        if (request === 2) {
+          plex.resetMetadataCache('11');
+          await plex.getMetadata('11');
+          return {
+            MediaContainer: {
+              size: 2,
+              Metadata: [
+                createPlexMetadata({
+                  ratingKey: '31',
+                  type: 'episode',
+                  deletedAt: 100,
+                }),
+                createPlexMetadata({ ratingKey: '32', type: 'episode' }),
+              ],
+            },
+          };
+        }
+        return season(request === 1 ? 2 : 3);
+      });
+
+      await expect(
+        plex.getMetadata('11', { trashState: true, reuseMetadata: true }),
+      ).resolves.toMatchObject({ index: 2 });
+      await expect(plex.getMetadata('11')).resolves.toMatchObject({
+        index: 3,
+      });
+      expect(requested).toHaveLength(3);
+    });
+
+    // Test Media's read: a slow one must not replace the handler's newer copy.
+    it('leaves the cache alone when not asked to', async () => {
+      const { plex, requested } = realPlex((request) =>
+        movie('11', { title: request === 1 ? 'Cached' : 'Fresh' }),
+      );
+      await plex.getMetadata('11');
+
+      await expect(
+        plex.getMetadata('11', { trashState: true }),
+      ).resolves.toMatchObject({ title: 'Fresh' });
+      await expect(plex.getMetadata('11')).resolves.toMatchObject({
+        title: 'Cached',
+      });
+      expect(requested).toHaveLength(2);
+    });
+
+    it.each([
+      ["a proxy's sign-in page", '<html>Sign in</html>'],
+      ["another item's row", movie('12')],
+      [
+        'a row it cannot map',
+        movie('11', {
+          Media: [{ Part: [{ id: 1 }] }],
+        } as Partial<PlexMetadata>),
+      ],
+    ])('keeps the cached copy over %s', async (description, answer) => {
+      const { plex, requested } = realPlex((request) =>
+        request === 1 ? movie('11', { title: 'Cached' }) : answer,
+      );
+      await plex.getMetadata('11');
+
+      await expect(
+        plex.getMetadata('11', { trashState: true, reuseMetadata: true }),
+      ).resolves.toBeUndefined();
+      await expect(plex.getMetadata('11')).resolves.toMatchObject({
+        title: 'Cached',
+      });
+      expect(requested).toHaveLength(2);
+    });
+
+    it.each([
+      [
+        'a movie whose media has no id',
+        () =>
+          plexApi.getMetadata.mockResolvedValue(
+            createPlexMetadata({
+              ratingKey: '11',
+              type: 'movie',
+              deletedAt: 1796468657,
+              Media: [{ Part: [{ id: 1 }] }],
+            } as Partial<PlexMetadata>),
+          ),
+      ],
+      [
+        'a season whose episode list is not a list',
+        () => {
+          plexApi.getMetadata.mockResolvedValue(
+            createPlexMetadata({
+              ratingKey: '11',
+              type: 'season',
+              deletedAt: 1796468657,
+            }),
+          );
+          plexApi.getChildrenMetadata.mockResolvedValue({} as any);
+        },
+      ],
+    ])('answers nothing for %s', async (description, answer) => {
+      answer();
+
+      await expect(
+        service.getMetadata('11', { trashState: true }),
+      ).resolves.toBeUndefined();
     });
   });
 });

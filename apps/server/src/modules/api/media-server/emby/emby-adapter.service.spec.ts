@@ -1,5 +1,6 @@
 import { AxiosError } from 'axios';
 import { NO_TIMEOUT } from '../../lib/httpTimeouts';
+import { withRunSnapshots } from '../../lib/runSnapshots';
 import { EMBY_METADATA_FIELDS } from './emby-adapter.service';
 import { EMBY_CACHE_TTL } from './emby.constants';
 import { EmbyAdapterService } from './emby-adapter.service';
@@ -1662,6 +1663,28 @@ describe('EmbyAdapterService', () => {
       service.resetMetadataCache();
 
       expect(await itemIds('playlist-1')).toEqual(['movie-1']);
+    });
+
+    // A show read across two snapshots counts against both, and a client a
+    // settings save cleared must not answer "in no playlist".
+    it("keeps a rule run's playlists through a Test Media reset and a settings save", async () => {
+      const reads = await withRunSnapshots(async () => {
+        const before = await itemIds('playlist-1');
+        http.get.mockImplementation(async (url: string) => {
+          const response = await readEmby(url);
+          if (url.includes('playlist-1')) {
+            response.data.Items.push({ Id: 'movie-4', Type: 'Movie' });
+          }
+          return response;
+        });
+        service.resetMetadataCache();
+        const afterReset = await itemIds('playlist-1');
+        service.uninitialize();
+        return [before, afterReset, await itemIds('playlist-1')];
+      });
+
+      expect(reads).toEqual([['movie-1'], ['movie-1'], ['movie-1']]);
+      await expect(service.getPlaylists('')).rejects.toThrow();
     });
 
     // A rule run flushes the caches when it starts, and a read still pending

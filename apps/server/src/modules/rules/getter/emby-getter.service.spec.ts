@@ -137,6 +137,37 @@ describe('EmbyGetterService', () => {
       expect(response).toBeUndefined();
     });
 
+    // A settings save clears the client mid-run. The playlist count must then
+    // be unread, which holds the show, never "in no playlist".
+    it('answers undefined for playlists while the client is cleared (id 20)', async () => {
+      const show = createMediaItem({ id: 'show-1', type: 'show' });
+      const group = createRuleGroupDto({ dataType: 'show' });
+      embyAdapter.getMetadata.mockResolvedValue(show);
+      embyAdapter.getPlaylists.mockResolvedValue([]);
+      // What a cleared adapter answers: [] unless asked to throw. Cleared
+      // before the season list, then between it and the episode lists.
+      for (const seasonsRead of [false, true]) {
+        embyAdapter.getChildrenMetadata.mockImplementation(
+          async (_parentId, childType, throwOnError) => {
+            if (seasonsRead && childType === 'season') {
+              return [createMediaItem({ id: 'season-1', type: 'season' })];
+            }
+            if (throwOnError) throw new Error('Emby API not initialized');
+            return [];
+          },
+        );
+
+        await expect(
+          embyGetterService.get(20, show, 'show', group),
+        ).resolves.toBeUndefined();
+      }
+
+      embyAdapter.isSetup.mockReturnValue(false);
+      await expect(
+        embyGetterService.get(20, show, 'show', group),
+      ).resolves.toBeUndefined();
+    });
+
     // A season or episode reads these from its show or season. One that cannot
     // be read is a failed read: answering a value would drop the item from its
     // collection on a blip.

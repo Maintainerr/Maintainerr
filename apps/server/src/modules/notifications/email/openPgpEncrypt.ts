@@ -1,8 +1,8 @@
-import { Logger } from '@nestjs/common';
 import { randomBytes } from 'crypto';
 import * as openpgp from 'openpgp';
 import type { TransformCallback } from 'stream';
 import { Transform } from 'stream';
+import { getErrorMessage } from '../../../utils/connection-error';
 
 interface EncryptorOptions {
   signingKey?: string;
@@ -11,8 +11,6 @@ interface EncryptorOptions {
 }
 
 class PGPEncryptor extends Transform {
-  private readonly logger = new Logger(PGPEncryptor.name);
-
   private messageChunks: Uint8Array[] = [];
   private messageLength = 0;
   private signingKey?: string;
@@ -83,6 +81,17 @@ class PGPEncryptor extends Transform {
       const emailHeaders: string[][] = [];
       const contentHeaders: string[][] = [];
       const linesInHeader = header.split('\r\n');
+      const addHeader = (lines: string[]) => {
+        const name = lines[0].toLowerCase();
+        if (
+          name.startsWith('content-type:') ||
+          name.startsWith('content-transfer-encoding:')
+        ) {
+          contentHeaders.push(lines);
+        } else {
+          emailHeaders.push(lines);
+        }
+      };
       let previousHeader: string[] = [];
       for (let i = 0; i < linesInHeader.length; i++) {
         const line = linesInHeader[i];
@@ -96,28 +105,11 @@ class PGPEncryptor extends Transform {
           continue;
         }
 
-        /**
-         * This is done to prevent the last header
-         * from being missed
-         */
-        if (i === linesInHeader.length - 1) {
-          previousHeader.push(line);
-        }
-
-        /**
-         * We need to seperate the actual content headers
-         * so that we can add it as a header for the encrypted content
-         * So that the content will be displayed properly after decryption
-         */
-        if (
-          /^(content-type|content-transfer-encoding):/i.test(previousHeader[0])
-        ) {
-          contentHeaders.push(previousHeader);
-        } else {
-          emailHeaders.push(previousHeader);
-        }
+        addHeader(previousHeader);
         previousHeader = [line];
       }
+      // A header is added when the next one starts, so add the last one here.
+      addHeader(previousHeader);
 
       // Generate a new boundary for the email content
       const boundary = 'nm_' + randomBytes(14).toString('hex');
@@ -176,13 +168,13 @@ class PGPEncryptor extends Transform {
       this.push(Buffer.from(emailHeadersRaw + emailPartDelimiter + body));
       callback();
     } catch (error) {
-      this.logger.error(
-        `Something went wrong while encrypting email message with OpenPGP. Sending email without encryption.`,
-        error,
+      // A configured key asks for encryption, so never send it unencrypted:
+      // the email agent reports the failure instead.
+      callback(
+        new Error(
+          `Could not encrypt the email with the PGP key: ${getErrorMessage(error)}`,
+        ),
       );
-
-      this.push(message);
-      callback();
     }
   };
 }

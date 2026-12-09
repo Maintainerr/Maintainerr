@@ -1,4 +1,5 @@
 import {
+  additionalArrInstanceManager,
   BasicResponseDto,
   type BulkMediaItemResult,
   type BulkMediaResponse,
@@ -21,7 +22,6 @@ import {
   MediaServerType,
   MediaSortOrder,
   parseCollectionSortKey,
-  servarrActionManager,
 } from '@maintainerr/contracts';
 import {
   BadGatewayException,
@@ -116,6 +116,8 @@ interface SharedManualCollectionReconciliationOptions {
   addedMediaServerIds?: Set<string>;
   removedMediaServerIds?: Set<string>;
   serverChildren?: MediaItem[];
+  // What an add by hand asked for: shared even while in the trash.
+  manualAddMediaServerIds?: Set<string>;
 }
 
 /**
@@ -918,8 +920,10 @@ export class CollectionsService {
     if (serverChildren === undefined) {
       try {
         serverChildren =
-          (await mediaServer.getCollectionChildren(collection.mediaServerId)) ??
-          [];
+          (await mediaServer.getCollectionChildren(collection.mediaServerId, {
+            // The insert below holds back a child wholly in the trash.
+            trashState: true,
+          })) ?? [];
       } catch (error) {
         this.logger.warn(
           `Skipping shared manual collection reconciliation for '${collection.manualCollectionName ?? collection.title}' because the linked media server collection could not be enumerated.`,
@@ -1076,6 +1080,18 @@ export class CollectionsService {
           currentCollectionMediaById.get(mediaServerId);
 
         if (existingCollectionMedia) {
+          continue;
+        }
+
+        // A trashed child is left to this group's rule, which may claim it
+        // once its file is back, unless an add by hand asked for it. Skipped
+        // here, not in the candidate filter, whose result also decides which
+        // existing shared members are kept.
+        if (
+          linkedRuleGroup?.useRules &&
+          childById.get(mediaServerId)?.trashed &&
+          !options.manualAddMediaServerIds?.has(mediaServerId)
+        ) {
           continue;
         }
 
@@ -2427,13 +2443,19 @@ export class CollectionsService {
         ...collection,
         sortTitle: sanitizedSortTitle,
       };
-      // Additional *arr server ids name servers of the collection's own *arr.
-      // The standalone endpoint can switch that *arr but cannot reselect them,
-      // so the old *arr's ids must not carry over to the new one's servers.
+      // Additional *arr server ids name servers of the collection's own *arr,
+      // for a whole-item delete. The standalone endpoint cannot reselect them,
+      // so they stay only while the collection could use them before and still
+      // can, on the same *arr: never carried to another *arr's servers, nor
+      // kept through an action they do not apply to (or by a row saved like
+      // that before) to act again when Delete comes back, as the rule-group
+      // save ensures.
+      const arrManager = additionalArrInstanceManager(updated);
       if (
         collection.additionalArrSettingsIds === undefined &&
-        servarrActionManager(updated.type, updated) !==
-          servarrActionManager(dbCollection?.type, dbCollection ?? {})
+        (!arrManager ||
+          arrManager !==
+            (dbCollection && additionalArrInstanceManager(dbCollection)))
       ) {
         updated.additionalArrSettingsIds = null;
       }
@@ -3558,6 +3580,16 @@ export class CollectionsService {
                 (collectionMediaItem) => collectionMediaItem.mediaServerId,
               ),
             ),
+            // Not an import of what the server already holds.
+            manualAddMediaServerIds:
+              manual && !skipMediaServerAdd
+                ? new Set(
+                    media.map(
+                      (collectionMediaItem) =>
+                        collectionMediaItem.mediaServerId,
+                    ),
+                  )
+                : undefined,
           });
         }
 

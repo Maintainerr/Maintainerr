@@ -8,6 +8,7 @@ import {
   type ArrDiskspaceResource,
   DISKSPACE_REMAINING_PERCENT_PROPERTY,
   DISKSPACE_TOTAL_PROPERTY,
+  hasReliableTotalSpace,
   isPerUserProperty,
   type MediaItemType,
   MediaType,
@@ -207,7 +208,7 @@ const buildDiskspaceOptions = (
     if (!resource.path) continue
     if (
       !includePathsWithoutAccurateTotals &&
-      resource.hasAccurateTotalSpace === false
+      !hasReliableTotalSpace(resource)
     ) {
       continue
     }

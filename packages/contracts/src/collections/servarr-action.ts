@@ -108,6 +108,24 @@ export const servarrActionManager = (
 }
 
 /**
+ * The action a collection's handler runs. Radarr's runs "unmonitor and delete
+ * existing", which the API documents for every *arr but no editor offers for
+ * Radarr, as Delete.
+ */
+export const effectiveArrAction = (collection: {
+  type: MediaItemType
+  arrAction: ServarrAction
+  radarrSettingsId?: number | null
+  sonarrSettingsId?: number | null
+  sportarrSettingsId?: number | null
+}): ServarrAction =>
+  collection.arrAction === UNMONITOR_DELETE_EXISTING &&
+  collection.type === 'movie' &&
+  servarrActionManager(collection.type, collection) === 'radarr'
+    ? DELETE
+    : collection.arrAction
+
+/**
  * Whether a collection's action is repeated on additional instances of its own
  * *arr, for setups that keep a second copy (a 4K instance, say) of what the
  * media server shows as one item. Only deleting a whole movie from Radarr or a

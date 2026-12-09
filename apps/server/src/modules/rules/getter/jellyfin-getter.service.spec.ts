@@ -1852,6 +1852,43 @@ describe('JellyfinGetterService', () => {
 
       expect(response).toEqual(['Show Queue']);
     });
+
+    // A settings save clears the client mid-run. The playlist count must then
+    // be unread, which holds the show, never "in no playlist".
+    it('playlists (id: 20) is undefined while the client is cleared', async () => {
+      const showItem = createMediaItem({
+        id: 'show-cleared',
+        type: 'show' as MediaItemType,
+      });
+      const group = createRuleGroupDto({
+        dataType: 'show',
+        libraryId: LIBRARY_ID,
+      });
+      jellyfinAdapter.getMetadata.mockResolvedValue(showItem);
+      jellyfinAdapter.getPlaylists.mockResolvedValue([]);
+      // What a cleared adapter answers: [] unless asked to throw. Cleared
+      // before the season list, then between it and the episode lists.
+      for (const seasonsRead of [false, true]) {
+        jellyfinAdapter.getChildrenMetadata.mockImplementation(
+          async (_parentId, childType, throwOnError) => {
+            if (seasonsRead && childType === 'season') {
+              return [createMediaItem({ id: 'season-cleared' })];
+            }
+            if (throwOnError) throw new Error('Jellyfin API not initialized');
+            return [];
+          },
+        );
+
+        await expect(
+          jellyfinGetterService.get(20, showItem, 'show', group),
+        ).resolves.toBeUndefined();
+      }
+
+      jellyfinAdapter.isSetup.mockReturnValue(false);
+      await expect(
+        jellyfinGetterService.get(20, showItem, 'show', group),
+      ).resolves.toBeUndefined();
+    });
   });
 
   describe('play count rules', () => {

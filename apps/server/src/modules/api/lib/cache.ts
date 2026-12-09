@@ -168,9 +168,9 @@ class CacheManager {
       'Plex playlists',
       'plexplaylists',
       {
-        stdTtl: 3600, // 1 hour, so a long run can't expire it mid-sweep
+        stdTtl: 3600, // 1 hour
         useClones: false,
-        maxKeys: 0, // one snapshot, never evicted mid-run
+        maxKeys: 0, // one snapshot
       },
     ),
     plextv: new Cache('plextv', 'Plex.tv', 'plextv'),
@@ -240,16 +240,17 @@ class CacheManager {
         maxKeys: 0,
       },
     ),
-    // JellyfinAdapterService.getPlaylistSnapshot, rebuilt each rule-group run
-    // (not persistent). useClones is off because it holds the read's Promise.
+    // JellyfinAdapterService.getPlaylistSnapshot outside a rule run (Test
+    // Media resets it first); a run keeps its own, see runSnapshots.ts.
+    // useClones is off because it holds the read's Promise.
     jellyfinplaylists: new Cache(
       'jellyfinplaylists',
       'Jellyfin playlists',
       'jellyfinplaylists',
       {
-        stdTtl: 3600, // 1 hour, so a long run can't expire it mid-sweep
+        stdTtl: 3600, // 1 hour
         useClones: false,
-        maxKeys: 0, // one key per library, never evicted mid-run
+        maxKeys: 0, // one key per library
       },
     ),
     emby: new Cache('emby', 'Emby API', 'emby'),
@@ -259,9 +260,9 @@ class CacheManager {
       'Emby playlists',
       'embyplaylists',
       {
-        stdTtl: 3600, // 1 hour, so a long run can't expire it mid-sweep
+        stdTtl: 3600, // 1 hour
         useClones: false,
-        maxKeys: 0, // one key per library, never evicted mid-run
+        maxKeys: 0, // one key per library
       },
     ),
     // Artwork and descriptions for Sportarr leagues. Long-lived like the tmdb

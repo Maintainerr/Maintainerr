@@ -1,4 +1,6 @@
 import { Application, MediaType, RulePossibility } from '@maintainerr/contracts'
+import { DISKSPACE_REMAINING_PERCENT_PROPERTY } from '@maintainerr/contracts'
+import { buildQuerySuccessResult } from '../../../../../test-utils/queryResults'
 import {
   fireEvent,
   render,
@@ -379,6 +381,62 @@ describe('RuleInput', () => {
       expect(screen.getByText('Sportarr - Date added')).toBeDefined()
       expect(screen.queryByText('Sonarr - Date added')).toBeNull()
     })
+  })
+
+  // The *arr reports a total of 0 for a disk it cannot size. A percentage
+  // cannot use it, so the picker leaves it out, as the getter answers null.
+  it('offers no disk without a total for the remaining percentage', () => {
+    const percentPropertyId = 103
+    useRuleConstantsMock.mockReturnValue(
+      buildQuerySuccessResult({
+        applications: [
+          {
+            id: Application.RADARR,
+            name: 'Radarr',
+            mediaType: MediaType.BOTH,
+            props: [
+              {
+                id: percentPropertyId,
+                name: DISKSPACE_REMAINING_PERCENT_PROPERTY,
+                humanName: 'Remaining disk space (%)',
+                mediaType: MediaType.BOTH,
+                type: { key: '0', possibilities: [RulePossibility.SMALLER] },
+              },
+            ],
+          },
+        ],
+      }),
+    )
+    useRadarrDiskspaceMock.mockReturnValue(
+      buildQuerySuccessResult([
+        { path: '/full', freeSpace: 5, totalSpace: 100 },
+        { path: '/unsized', freeSpace: 1, totalSpace: 0 },
+      ]),
+    )
+
+    render(
+      <RuleInput
+        id={1}
+        mediaType={MediaType.MOVIE}
+        radarrSettingsId={1}
+        editData={{
+          rule: {
+            operator: null,
+            firstVal: [Application.RADARR, percentPropertyId],
+            action: RulePossibility.SMALLER,
+          } as never,
+        }}
+        onCommit={onCommit}
+        onIncomplete={onIncomplete}
+        onDelete={onDelete}
+      />,
+    )
+
+    const select = screen.getByLabelText('Disk Target') as HTMLSelectElement
+    expect([...select.options].map((option) => option.value)).toEqual([
+      '',
+      '/full',
+    ])
   })
 
   it('commits a non-first rule once an operator is selected', async () => {

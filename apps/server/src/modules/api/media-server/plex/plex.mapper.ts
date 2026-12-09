@@ -195,6 +195,21 @@ export class PlexMapper {
   }
 
   /**
+   * Plex marks a movie or episode deleted once every version of it is in the
+   * trash, but a show or season as soon as anything below it is: the adapter
+   * flags those from their episodes.
+   */
+  private static isTrashed(plex: {
+    type: PlexLibraryItem['type'];
+    deletedAt?: number;
+  }): boolean {
+    return (
+      (plex.type === 'movie' || plex.type === 'episode') &&
+      plex.deletedAt != null
+    );
+  }
+
+  /**
    * Convert a Plex library item to a MediaItem.
    */
   static toMediaItem(plex: PlexLibraryItem): MediaItem {
@@ -214,6 +229,7 @@ export class PlexMapper {
       providerIds: PlexMapper.extractProviderIds(plex.Guid, plex.guid),
       mediaSources: PlexMapper.toMediaSources(plex.Media),
       path: plex.Media?.[0]?.Part?.[0]?.file,
+      trashed: PlexMapper.isTrashed(plex) || undefined,
       library: {
         id: plex.librarySectionID?.toString(),
         title: plex.librarySectionTitle,
@@ -267,6 +283,7 @@ export class PlexMapper {
       path:
         (plex.Media || plex.media)?.[0]?.Part?.[0]?.file ??
         plex.Location?.[0]?.path,
+      trashed: PlexMapper.isTrashed(plex) || undefined,
       library: {
         id: plex.librarySectionID?.toString() ?? '',
         title: plex.librarySectionTitle ?? '',

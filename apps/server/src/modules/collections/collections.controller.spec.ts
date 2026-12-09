@@ -168,6 +168,24 @@ describe('CollectionsController', () => {
     },
   );
 
+  // No editor offers it, but API clients sent it before #4146 refused it, and
+  // Radarr's handler runs it as Delete. The check is shared by every save path.
+  it("saves Radarr's unmonitor and delete existing on a movie collection as sent", async () => {
+    await controller.createCollection({
+      collection: {
+        ...episodeCollection,
+        type: 'movie',
+        libraryId: '1',
+        title: 'Movies',
+        radarrSettingsId: 1,
+      },
+    });
+
+    expect(
+      collectionsService.createCollectionWithChildren.mock.calls[0][0],
+    ).toMatchObject({ arrAction: ServarrAction.UNMONITOR_DELETE_EXISTING });
+  });
+
   it('allows manual removal actions without a collection id', async () => {
     collectionsService.MediaCollectionActionWithContext.mockResolvedValue({
       collection: createCollection(),

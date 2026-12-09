@@ -28,6 +28,7 @@ import { SettingsDataService } from '../../../settings/settings-data.service';
 import { EmbyApi } from '../../emby-api/emby-api.helper';
 import cacheManager, { type Cache } from '../../lib/cache';
 import { NO_TIMEOUT } from '../../lib/httpTimeouts';
+import { readSnapshot } from '../../lib/runSnapshots';
 import { resolveContextActionIds } from '../context-action.util';
 import { onlyRequestedItemKinds } from '../item-kinds.util';
 import { supportsFeature } from '../media-server.constants';
@@ -840,8 +841,6 @@ export class EmbyAdapterService implements IMediaServerService {
 
   /** Items of any user's playlist. Throws like getPlaylists. */
   async getPlaylistItems(playlistId: string): Promise<MediaItem[]> {
-    if (!this.http) return [];
-
     // Library id '' is the unfiltered listing, so every playlist is in it.
     const snapshot = await this.getPlaylistSnapshot('');
     return [...(snapshot.get(playlistId)?.items ?? [])];
@@ -1711,33 +1710,24 @@ export class EmbyAdapterService implements IMediaServerService {
    * when a read fails, so it never counts as "in no playlist".
    */
   async getPlaylists(libraryId: string): Promise<MediaPlaylist[]> {
-    if (!this.http) return [];
-
     const snapshot = await this.getPlaylistSnapshot(libraryId);
     return [...snapshot.values()].map(({ playlist }) => playlist);
   }
 
-  /**
-   * One read per rule run, shared by concurrent callers and kept if it fails.
-   * The pending read itself is cached, so the flush at a run's start also drops
-   * a read that began before the run.
-   */
   private getPlaylistSnapshot(
     libraryId: string,
   ): Promise<EmbyPlaylistSnapshot> {
-    const cache = cacheManager.getCache('embyplaylists').data;
-    let snapshot = cache.get<Promise<EmbyPlaylistSnapshot>>(libraryId);
-    if (snapshot === undefined) {
-      snapshot = this.fetchPlaylistSnapshot(libraryId);
-      cache.set(libraryId, snapshot);
-    }
-    return snapshot;
+    return readSnapshot('embyplaylists', libraryId, () =>
+      this.fetchPlaylistSnapshot(libraryId),
+    );
   }
 
   private async fetchPlaylistSnapshot(
     libraryId: string,
   ): Promise<EmbyPlaylistSnapshot> {
     try {
+      // A settings save clears the client mid-run.
+      if (!this.http) throw new Error('Emby API not initialized');
       // A truncated page is an HTTP 200, so every page is read.
       const playlists: EmbyBaseItemDto[] = [];
       let offset = 0;

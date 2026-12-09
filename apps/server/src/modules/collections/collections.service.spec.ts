@@ -4,6 +4,7 @@ import {
   MediaCollection,
   MediaServerFeature,
   MediaServerType,
+  ServarrAction,
 } from '@maintainerr/contracts';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { getRepositoryToken } from '@nestjs/typeorm';
@@ -867,6 +868,91 @@ describe('CollectionsService', () => {
       expect(result?.dbCollection?.additionalArrSettingsIds).toEqual(saved);
     },
   );
+
+  // A Do nothing set through the standalone endpoint must drop them: it cannot
+  // reselect them, so they would act again unseen when Delete comes back.
+  it('clears the additional servers when the action can no longer use them', async () => {
+    const dbCollection = createCollection({
+      id: 34,
+      mediaServerId: null,
+      type: 'movie',
+      arrAction: ServarrAction.DELETE,
+      radarrSettingsId: 1,
+      additionalArrSettingsIds: [2],
+    });
+    collectionRepo.findOne.mockResolvedValue(dbCollection);
+    collectionRepo.save.mockImplementation(async (c) => c as Collection);
+    jest.spyOn(service, 'addLogRecord').mockResolvedValue(undefined);
+
+    const result = await service.updateCollection({
+      id: 34,
+      title: dbCollection.title,
+      type: 'movie',
+      libraryId: dbCollection.libraryId,
+      isActive: true,
+      arrAction: ServarrAction.DO_NOTHING,
+    });
+
+    expect(result?.dbCollection?.additionalArrSettingsIds).toBeNull();
+  });
+
+  // A row an older version saved with Do nothing kept them: Delete coming back
+  // must not bring them with it, and no other update keeps them either.
+  it.each([
+    ['Delete', ServarrAction.DELETE],
+    ['Do nothing', ServarrAction.DO_NOTHING],
+  ])(
+    'clears additional servers kept while the collection could not use them (update to %s)',
+    async (action, arrAction) => {
+      const dbCollection = createCollection({
+        id: 35,
+        mediaServerId: null,
+        type: 'movie',
+        arrAction: ServarrAction.DO_NOTHING,
+        radarrSettingsId: 1,
+        additionalArrSettingsIds: [2],
+      });
+      collectionRepo.findOne.mockResolvedValue(dbCollection);
+      collectionRepo.save.mockImplementation(async (c) => c as Collection);
+      jest.spyOn(service, 'addLogRecord').mockResolvedValue(undefined);
+
+      const result = await service.updateCollection({
+        id: 35,
+        title: dbCollection.title,
+        type: 'movie',
+        libraryId: dbCollection.libraryId,
+        isActive: true,
+        arrAction,
+      });
+
+      expect(result?.dbCollection?.additionalArrSettingsIds).toBeNull();
+    },
+  );
+
+  it('keeps the additional servers through an update that keeps Delete on the same *arr', async () => {
+    const dbCollection = createCollection({
+      id: 36,
+      mediaServerId: null,
+      type: 'movie',
+      arrAction: ServarrAction.DELETE,
+      radarrSettingsId: 1,
+      additionalArrSettingsIds: [2],
+    });
+    collectionRepo.findOne.mockResolvedValue(dbCollection);
+    collectionRepo.save.mockImplementation(async (c) => c as Collection);
+    jest.spyOn(service, 'addLogRecord').mockResolvedValue(undefined);
+
+    const result = await service.updateCollection({
+      id: 36,
+      title: 'Renamed',
+      type: 'movie',
+      libraryId: dbCollection.libraryId,
+      isActive: true,
+      arrAction: ServarrAction.DELETE,
+    });
+
+    expect(result?.dbCollection?.additionalArrSettingsIds).toEqual([2]);
+  });
 
   // #3344: unlinking on a failed lookup orphans the real collection - the next
   // add creates a second one beside it, with the same title and the same media.
@@ -2359,6 +2445,334 @@ describe('CollectionsService', () => {
 
     expect(mediaServer.addBatchToCollection).not.toHaveBeenCalled();
     expect(collectionMediaRepo.delete).toHaveBeenCalledWith({ id: 321 });
+  });
+
+  it('neither adopts nor drops a shared manual child while it is in the media server trash', async () => {
+    const collection = createCollection({
+      id: 36,
+      mediaServerId: 'shared-collection',
+      manualCollection: true,
+      manualCollectionName: 'Shared Collection',
+    });
+    const siblingCollection = createCollection({
+      id: 37,
+      mediaServerId: 'shared-collection',
+      manualCollection: true,
+      manualCollectionName: 'Shared Collection',
+    });
+    const sharedRow = createCollectionMedia(collection, {
+      id: 361,
+      mediaServerId: 'item-held',
+      includedByRule: false,
+      manualMembershipSource: CollectionMediaManualMembershipSource.SHARED,
+    });
+    const importedRow = createCollectionMedia(collection, {
+      id: 362,
+      mediaServerId: 'item-imported',
+      includedByRule: false,
+      manualMembershipSource: CollectionMediaManualMembershipSource.LOCAL,
+    });
+
+    collectionRepo.find.mockResolvedValue([collection, siblingCollection]);
+    collectionMediaRepo.find.mockResolvedValue([sharedRow, importedRow]);
+    ruleGroupRepo.find.mockResolvedValue([
+      { id: 361, collectionId: 36, useRules: true },
+      { id: 371, collectionId: 37, useRules: true },
+    ] as never);
+    exclusionRepo.find.mockResolvedValue([]);
+    mediaServer.getCollectionChildren.mockResolvedValue([
+      createMediaItem({ id: 'item-held', type: 'movie', trashed: true }),
+      createMediaItem({ id: 'item-imported', type: 'movie', trashed: true }),
+      createMediaItem({ id: 'item-trashed', type: 'movie', trashed: true }),
+    ]);
+    const insertCollectionMediaMembershipSpy = jest
+      .spyOn(service as any, 'insertCollectionMediaMembership')
+      .mockResolvedValue(undefined);
+
+    await service.reconcileSharedManualCollectionState(collection);
+
+    expect(insertCollectionMediaMembershipSpy).not.toHaveBeenCalled();
+    expect(collectionMediaRepo.delete).not.toHaveBeenCalled();
+  });
+
+  it('still shares a trashed child with a group that does not use rules', async () => {
+    const withoutRules = createCollection({
+      id: 38,
+      mediaServerId: 'shared-collection',
+      manualCollection: true,
+      manualCollectionName: 'Shared Collection',
+    });
+    const siblingCollection = createCollection({
+      id: 40,
+      mediaServerId: 'shared-collection',
+      manualCollection: true,
+      manualCollectionName: 'Shared Collection',
+    });
+
+    collectionRepo.find.mockResolvedValue([withoutRules, siblingCollection]);
+    collectionMediaRepo.find.mockResolvedValue([]);
+    ruleGroupRepo.find.mockResolvedValue([
+      { id: 381, collectionId: 38, useRules: false },
+      { id: 401, collectionId: 40, useRules: true },
+    ] as never);
+    exclusionRepo.find.mockResolvedValue([]);
+    mediaServer.getCollectionChildren.mockResolvedValue([
+      createMediaItem({ id: 'item-trashed', type: 'movie', trashed: true }),
+    ]);
+    const insertCollectionMediaMembershipSpy = jest
+      .spyOn(service as any, 'insertCollectionMediaMembership')
+      .mockResolvedValue(undefined);
+
+    await service.reconcileSharedManualCollectionState(withoutRules);
+
+    expect(
+      insertCollectionMediaMembershipSpy.mock.calls.map(
+        ([collectionId, mediaServerId]) => `${collectionId} ${mediaServerId}`,
+      ),
+    ).toEqual(['38 item-trashed']);
+  });
+
+  // Plex reads a show's episodes for its trash state: only the reads that
+  // decide on it ask, not the ones that look for ids before a write.
+  it('reads a shared custom collection before an add without its trash state', async () => {
+    const collection = createCollection({
+      id: 41,
+      mediaServerId: 'shared-collection',
+      manualCollection: true,
+      manualCollectionName: 'Shared Collection',
+    });
+    const siblingCollection = createCollection({
+      id: 42,
+      mediaServerId: 'shared-collection',
+      manualCollection: true,
+      manualCollectionName: 'Shared Collection',
+    });
+    collectionRepo.findOne.mockResolvedValue(collection);
+    collectionRepo.count.mockResolvedValue(1);
+    collectionRepo.find.mockResolvedValue([collection, siblingCollection]);
+    collectionMediaRepo.find.mockResolvedValue([]);
+    ruleGroupRepo.find.mockResolvedValue([]);
+    exclusionRepo.find.mockResolvedValue([]);
+    mediaServer.getCollectionChildren.mockResolvedValue([]);
+    mediaServer.addBatchToCollection.mockResolvedValue({
+      refused: [],
+      unknown: [],
+    });
+    jest
+      .spyOn(service as any, 'checkAutomaticMediaServerLink')
+      .mockResolvedValue(collection);
+    jest
+      .spyOn(service as any, 'resolveCollectionMediaArtwork')
+      .mockResolvedValue({});
+    jest.spyOn(service, 'clearRuleRemovedMarker').mockResolvedValue(undefined);
+
+    await service.addToCollection(
+      collection.id,
+      [{ mediaServerId: 'item' }],
+      true,
+    );
+
+    expect(mediaServer.getCollectionChildren).toHaveBeenNthCalledWith(
+      1,
+      'shared-collection',
+    );
+  });
+
+  it('reads a collection for a link check without its trash state', async () => {
+    const collection = createCollection({
+      id: 12,
+      mediaServerId: 'remote-collection',
+      manualCollection: false,
+      title: 'Linked',
+    });
+    mediaServer.getCollectionChildren.mockResolvedValue([]);
+
+    await (service as any).getConfirmedCollectionChildren(
+      collection,
+      mediaServer,
+      'remote-collection',
+    );
+
+    expect(mediaServer.getCollectionChildren).toHaveBeenCalledWith(
+      'remote-collection',
+    );
+  });
+
+  it('asks for the trash state when the shared reconcile reads the children itself', async () => {
+    const collection = createCollection({
+      id: 43,
+      mediaServerId: 'shared-collection',
+      manualCollection: true,
+      manualCollectionName: 'Shared Collection',
+    });
+    const siblingCollection = createCollection({
+      id: 44,
+      mediaServerId: 'shared-collection',
+      manualCollection: true,
+      manualCollectionName: 'Shared Collection',
+    });
+    collectionRepo.find.mockResolvedValue([collection, siblingCollection]);
+    collectionMediaRepo.find.mockResolvedValue([]);
+    ruleGroupRepo.find.mockResolvedValue([]);
+    exclusionRepo.find.mockResolvedValue([]);
+    mediaServer.getCollectionChildren.mockResolvedValue([]);
+
+    await service.reconcileSharedManualCollectionState(collection);
+
+    expect(mediaServer.getCollectionChildren).toHaveBeenCalledWith(
+      'shared-collection',
+      { trashState: true },
+    );
+  });
+
+  it.each([
+    {
+      name: 'one the media server already lists',
+      addedBefore: false,
+      listedBefore: true,
+      unanswered: false,
+      expected: ['41 item-trashed local', '42 item-trashed shared'],
+    },
+    {
+      name: 'one added again',
+      addedBefore: true,
+      listedBefore: true,
+      unanswered: false,
+      expected: ['41 item-trashed local', '42 item-trashed shared'],
+    },
+    {
+      name: 'one whose add went unanswered',
+      addedBefore: false,
+      listedBefore: false,
+      unanswered: true,
+      expected: ['41 item-trashed shared', '42 item-trashed shared'],
+    },
+  ])(
+    'still shares a trashed item added by hand with the sibling collection: $name',
+    async ({ addedBefore, listedBefore, unanswered, expected }) => {
+      const collection = createCollection({
+        id: 41,
+        mediaServerId: 'shared-collection',
+        manualCollection: true,
+        manualCollectionName: 'Shared Collection',
+      });
+      const siblingCollection = createCollection({
+        id: 42,
+        mediaServerId: 'shared-collection',
+        manualCollection: true,
+        manualCollectionName: 'Shared Collection',
+      });
+      const trashedItem = createMediaItem({
+        id: 'item-trashed',
+        type: 'movie',
+        trashed: true,
+      });
+      const rows: CollectionMedia[] = addedBefore
+        ? [
+            createCollectionMedia(collection, {
+              id: 411,
+              mediaServerId: trashedItem.id,
+              includedByRule: false,
+              manualMembershipSource:
+                CollectionMediaManualMembershipSource.LOCAL,
+            }),
+          ]
+        : [];
+
+      collectionRepo.findOne.mockResolvedValue(collection);
+      collectionRepo.count.mockResolvedValue(1);
+      collectionRepo.find.mockResolvedValue([collection, siblingCollection]);
+      collectionMediaRepo.find.mockImplementation(async () => [...rows]);
+      collectionMediaRepo.save.mockImplementation(async (row) => {
+        rows.push(row as CollectionMedia);
+        return row as any;
+      });
+      ruleGroupRepo.find.mockResolvedValue([
+        { id: 411, collectionId: 41, useRules: true },
+        { id: 421, collectionId: 42, useRules: true },
+      ] as never);
+      exclusionRepo.find.mockResolvedValue([]);
+      mediaServer.getCollectionChildren
+        .mockResolvedValueOnce(listedBefore ? [trashedItem] : [])
+        .mockResolvedValue([trashedItem]);
+      mediaServer.addBatchToCollection.mockResolvedValue({
+        refused: [],
+        unknown: unanswered ? [trashedItem.id] : [],
+      });
+      jest
+        .spyOn(service as any, 'checkAutomaticMediaServerLink')
+        .mockResolvedValue(collection);
+      jest
+        .spyOn(service as any, 'resolveCollectionMediaArtwork')
+        .mockResolvedValue({});
+      jest
+        .spyOn(service, 'clearRuleRemovedMarker')
+        .mockResolvedValue(undefined);
+
+      await service.addToCollection(
+        collection.id,
+        [{ mediaServerId: trashedItem.id }],
+        true,
+      );
+
+      expect(
+        rows.map(
+          (row) =>
+            `${row.collectionId} ${row.mediaServerId} ${row.manualMembershipSource}`,
+        ),
+      ).toEqual(expected);
+    },
+  );
+
+  it('does not count an import from the media server as an add by hand', async () => {
+    const collection = createCollection({
+      id: 43,
+      mediaServerId: 'shared-collection',
+      manualCollection: true,
+      manualCollectionName: 'Shared Collection',
+    });
+    const siblingCollection = createCollection({
+      id: 44,
+      mediaServerId: 'shared-collection',
+      manualCollection: true,
+      manualCollectionName: 'Shared Collection',
+    });
+    const trashedItem = createMediaItem({
+      id: 'item-trashed',
+      type: 'movie',
+      trashed: true,
+    });
+    const rows: CollectionMedia[] = [];
+
+    collectionRepo.findOne.mockResolvedValue(collection);
+    collectionRepo.count.mockResolvedValue(1);
+    collectionRepo.find.mockResolvedValue([collection, siblingCollection]);
+    collectionMediaRepo.find.mockImplementation(async () => [...rows]);
+    collectionMediaRepo.save.mockImplementation(async (row) => {
+      rows.push(row as CollectionMedia);
+      return row as any;
+    });
+    ruleGroupRepo.find.mockResolvedValue([
+      { id: 431, collectionId: 43, useRules: false },
+      { id: 441, collectionId: 44, useRules: true },
+    ] as never);
+    exclusionRepo.find.mockResolvedValue([]);
+    mediaServer.getCollectionChildren.mockResolvedValue([trashedItem]);
+    jest
+      .spyOn(service as any, 'resolveCollectionMediaArtwork')
+      .mockResolvedValue({});
+    jest.spyOn(service, 'clearRuleRemovedMarker').mockResolvedValue(undefined);
+
+    await service.syncMediaServerChildrenToCollection(collection, [
+      { mediaServerId: trashedItem.id },
+    ]);
+
+    expect(
+      rows.map(
+        (row) =>
+          `${row.collectionId} ${row.mediaServerId} ${row.manualMembershipSource}`,
+      ),
+    ).toEqual(['43 item-trashed local']);
   });
 
   it('preserves newly added local rows in shared collections when child enumeration is stale after add', async () => {

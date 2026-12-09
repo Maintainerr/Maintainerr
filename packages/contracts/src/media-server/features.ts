@@ -20,6 +20,7 @@ export const MEDIA_SERVER_FEATURES: Record<
     // genuinely sorts, though /library/sections/{id}/sorts never advertises it.
     MediaServerFeature.LIBRARY_STUDIO_SORT,
     MediaServerFeature.TRUSTWORTHY_EMPTY_COLLECTION,
+    MediaServerFeature.TRASH,
   ]),
   [MediaServerType.JELLYFIN]: new Set([
     MediaServerFeature.LABELS, // Tags in Jellyfin

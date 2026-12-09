@@ -17,6 +17,7 @@ import LazyMonacoEditor from '../../Common/LazyMonacoEditor'
 import SaveButton from '../../Common/SaveButton'
 import TestingButton from '../../Common/TestingButton'
 import { CheckboxGroup } from '../../Forms/CheckboxGroup'
+import FieldGroup, { fieldDescribedBy } from '../../Forms/FieldGroup'
 import { InputGroup } from '../../Forms/Input'
 import { SelectGroup } from '../../Forms/Select'
 import ServiceCard, {
@@ -41,7 +42,10 @@ const ABOUT_TO_BE_HANDLED = 8
 // What a field name alone would not say, by agent then field.
 const optionText: Record<
   string,
-  Record<string, { label?: MessageDescriptor; help?: MessageDescriptor }>
+  Record<
+    string,
+    { label?: MessageDescriptor; help?: MessageDescriptor; multiline?: boolean }
+  >
 > = {
   email: {
     secure: {
@@ -60,6 +64,8 @@ const optionText: Record<
       label: msg`Allow self-signed certificates`,
       help: msg`Needed when your SMTP server uses a certificate it signed itself, as many home servers do.`,
     },
+    // An armored key spans lines, and a one-line field drops the breaks.
+    pgpKey: { multiline: true },
   },
   lunasea: {
     profileName: {
@@ -418,6 +424,31 @@ const NotificationAgentCard = ({
                             </p>
                           ) : null}
                         </div>
+                      )
+                    }
+
+                    if (text?.multiline) {
+                      return (
+                        <FieldGroup
+                          key={id}
+                          layout="stacked"
+                          id={id}
+                          label={label}
+                          helpText={helpText}
+                        >
+                          <textarea
+                            id={id}
+                            rows={5}
+                            aria-describedby={fieldDescribedBy(
+                              id,
+                              'stacked',
+                              helpText,
+                            )}
+                            {...register(`options.${option.field}`, {
+                              onChange: clearFeedback,
+                            })}
+                          />
+                        </FieldGroup>
                       )
                     }
 

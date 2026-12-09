@@ -1,4 +1,5 @@
 import {
+  effectiveArrAction,
   MediaItemType,
   ServarrAction,
   ServarrActionManager,
@@ -27,7 +28,7 @@ export const assertSupportedArrAction = (collection: {
 }): void => {
   const manager = servarrActionManager(collection.type, collection);
   const supported = supportedServarrActions(collection.type, manager);
-  if (supported.includes(collection.arrAction)) {
+  if (supported.includes(effectiveArrAction(collection))) {
     return;
   }
 

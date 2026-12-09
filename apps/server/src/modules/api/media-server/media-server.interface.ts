@@ -53,6 +53,18 @@ export interface CollectionMutationOutcome {
  * - Write operations (create*, update*, delete*, add*, remove*): Throw Error with descriptive message
  * - This allows callers to safely iterate over read results while catching write failures
  */
+export interface MediaServerReadOptions {
+  // A rule run's: stops the read, and the reads it needs, once it is stopped.
+  abortSignal?: AbortSignal;
+  // Also work out which shows and seasons are wholly in the trash, from
+  // current data rather than a cache. Plex reads their episodes for it, so
+  // only the callers that decide on it ask.
+  trashState?: boolean;
+  // With trashState: leave a checked answer for the cached reads of the same
+  // item that act on the decision, as the collection handler's do.
+  reuseMetadata?: boolean;
+}
+
 export interface IMediaServerService {
   /**
    * Initialize the connection to the media server.
@@ -135,6 +147,7 @@ export interface IMediaServerService {
   getLibraryContents(
     libraryId: string,
     options?: LibraryQueryOptions,
+    readOptions?: MediaServerReadOptions,
   ): Promise<PagedResult<MediaItem>>;
 
   /**
@@ -160,7 +173,10 @@ export interface IMediaServerService {
   /**
    * Get detailed metadata for a specific item.
    */
-  getMetadata(itemId: string): Promise<MediaItem | undefined>;
+  getMetadata(
+    itemId: string,
+    readOptions?: MediaServerReadOptions,
+  ): Promise<MediaItem | undefined>;
 
   /**
    * Metadata for many items, in as few reads as the server allows.
@@ -351,7 +367,10 @@ export interface IMediaServerService {
    * reconciliation instead of acting on an empty list; like itemExists,
    * uncertainty must never add or remove anything.
    */
-  getCollectionChildren(collectionId: string): Promise<MediaItem[]>;
+  getCollectionChildren(
+    collectionId: string,
+    readOptions?: MediaServerReadOptions,
+  ): Promise<MediaItem[]>;
 
   /**
    * Add an item to a collection.

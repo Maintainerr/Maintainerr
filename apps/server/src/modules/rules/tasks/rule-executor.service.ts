@@ -11,6 +11,7 @@ import {
 import { Injectable } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import cacheManager from '../../api/lib/cache';
+import { withRunSnapshots } from '../../api/lib/runSnapshots';
 import { MediaServerFactory } from '../../api/media-server/media-server.factory';
 import { IMediaServerService } from '../../api/media-server/media-server.interface';
 import { TracearrApiService } from '../../api/tracearr-api/tracearr-api.service';
@@ -181,7 +182,16 @@ export class RuleExecutorService {
     );
   }
 
-  public async executeForRuleGroups(
+  public executeForRuleGroups(
+    ruleGroupId: number,
+    abortSignal: AbortSignal,
+  ): Promise<RuleExecutionResult> {
+    return withRunSnapshots(() =>
+      this.executeRuleGroup(ruleGroupId, abortSignal),
+    );
+  }
+
+  private async executeRuleGroup(
     ruleGroupId: number,
     abortSignal: AbortSignal,
   ): Promise<RuleExecutionResult> {
@@ -356,7 +366,7 @@ export class RuleExecutorService {
         // Run rules data chunks of 50
         while (!this.mediaData.finished) {
           abortSignal.throwIfAborted();
-          await this.getMediaData(ruleGroup.libraryId);
+          await this.getMediaData(ruleGroup.libraryId, abortSignal);
 
           const ruleResult = await comparator.executeRulesWithData(
             ruleGroup,
@@ -394,6 +404,7 @@ export class RuleExecutorService {
         await this.rulesService.getRuleGroupById(ruleGroup.id), // refetch to get latest changes
         collectionSyncChanges,
         collectionLinkedBeforeRun,
+        abortSignal,
       );
     } catch (error) {
       const executionBeingAborted =
@@ -444,6 +455,7 @@ export class RuleExecutorService {
     rulegroup: RuleGroup,
     collectionSyncChanges: CollectionMembershipSyncChanges,
     collectionLinkedBeforeRun?: boolean,
+    abortSignal?: AbortSignal,
   ) {
     if (rulegroup && rulegroup.collectionId) {
       const syncContext = await this.getCollectionForMediaServerSync(
@@ -454,11 +466,19 @@ export class RuleExecutorService {
 
       if (collection) {
         if (syncContext.sharedManualCollection) {
-          const children = await this.getCollectionChildrenForSync(collection);
+          // The reconcile takes children in for every group linked to the
+          // collection, any of which may use rules, so it always gets the
+          // trash state.
+          const children = await this.getCollectionChildrenForSync(
+            collection,
+            true,
+            abortSignal,
+          );
 
           if (children === undefined) {
             return;
           }
+          abortSignal?.throwIfAborted();
 
           await this.collectionService.reconcileSharedManualCollectionState(
             collection,
@@ -480,11 +500,16 @@ export class RuleExecutorService {
           rulegroup.collectionId,
         );
 
-        const children = await this.getCollectionChildrenForSync(collection);
+        const children = await this.getCollectionChildrenForSync(
+          collection,
+          Boolean(rulegroup.useRules),
+          abortSignal,
+        );
 
         if (children === undefined) {
           return;
         }
+        abortSignal?.throwIfAborted();
 
         // Whether an empty child list means "this collection is empty" or only
         // "the server answered with nothing this time". Asked as a capability
@@ -633,6 +658,15 @@ export class RuleExecutorService {
                 // A rule-removal orphan the media server retained: it is being
                 // self-healed above, so never re-adopt it as a manual member.
                 if (orphanIds.has(childId)) {
+                  continue;
+                }
+
+                // A trashed child is left to the rule, which matches it or lets
+                // it be adopted once its file is back: adopted now, it would
+                // stay manual and the rule could never remove it. Skipped here
+                // only, as the removal sweep below must still see it or a held
+                // member would be dropped.
+                if (rulegroup.useRules && child.trashed) {
                   continue;
                 }
 
@@ -830,11 +864,23 @@ export class RuleExecutorService {
 
   private async getCollectionChildrenForSync(
     collection: Collection,
+    trashState: boolean,
+    abortSignal?: AbortSignal,
   ): Promise<MediaItem[] | undefined> {
     try {
       const mediaServer = await this.getMediaServer();
-      return await mediaServer.getCollectionChildren(collection.mediaServerId);
+      // Every run passes its stop, which the read stops with. The trash state
+      // costs Plex an episode read per show or season it marks, so only an
+      // import that holds trashed children back asks for it.
+      return await (abortSignal
+        ? mediaServer.getCollectionChildren(collection.mediaServerId, {
+            abortSignal,
+            trashState,
+          })
+        : mediaServer.getCollectionChildren(collection.mediaServerId));
     } catch (error) {
+      // A stopped run, not a collection that could not be enumerated.
+      abortSignal?.throwIfAborted();
       this.logger.warn(
         `Skipping media server child sync for collection '${collection.title}' because the linked media server collection could not be enumerated.`,
       );
@@ -1265,14 +1311,22 @@ export class RuleExecutorService {
     await this.collectionService.saveCollection(collection);
   }
 
-  private async getMediaData(libraryId: string): Promise<void> {
+  private async getMediaData(
+    libraryId: string,
+    abortSignal: AbortSignal,
+  ): Promise<void> {
     const size = 50;
     const mediaServer = await this.getMediaServer();
-    const response = await mediaServer.getLibraryContents(libraryId, {
-      offset: +this.mediaData.page * size,
-      limit: size,
-      type: this.mediaDataType,
-    });
+    const response = await mediaServer.getLibraryContents(
+      libraryId,
+      {
+        offset: +this.mediaData.page * size,
+        limit: size,
+        type: this.mediaDataType,
+      },
+      // The comparator holds a show or season wholly in the trash.
+      { abortSignal, trashState: true },
+    );
 
     if (response) {
       this.mediaData.data = response.items ? response.items : [];

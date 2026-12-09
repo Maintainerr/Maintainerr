@@ -70,7 +70,8 @@ export class JellyfinGetterService {
     try {
       if (!this.jellyfinAdapter.isSetup()) {
         this.logger.warn('Jellyfin service is not configured');
-        return null;
+        // Unread, not absent: a settings save clears the client mid-run.
+        return undefined;
       }
 
       const prop = this.jellyfinProperties.find((el) => el.id === id);
@@ -1075,16 +1076,22 @@ export class JellyfinGetterService {
     const targetIds = new Set<string>();
 
     if (type === 'show' || type === 'season') {
-      // For shows/seasons: collect all episode IDs
+      // For shows/seasons: collect all episode IDs. A list that can't be read
+      // throws, or the show would count as in no playlist.
       const seasons =
         type === 'season'
           ? [{ id: itemId }]
-          : await this.jellyfinAdapter.getChildrenMetadata(itemId, 'season');
+          : await this.jellyfinAdapter.getChildrenMetadata(
+              itemId,
+              'season',
+              true,
+            );
 
       for (const season of seasons) {
         const episodes = await this.jellyfinAdapter.getChildrenMetadata(
           season.id,
           'episode',
+          true,
         );
         episodes.forEach((e) => targetIds.add(e.id));
       }

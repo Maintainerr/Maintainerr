@@ -26,6 +26,7 @@ import { Settings } from '../../settings/entities/settings.entities';
 import { SettingsDataService } from '../../settings/settings-data.service';
 import PlexApi from '../lib/plexApi';
 import PlexTvApi, { PlexTokenValidation, PlexUser } from '../lib/plextvApi';
+import { readSnapshot } from '../lib/runSnapshots';
 import { CollectionHubSettingsDto } from './dto/collection-hub-settings.dto';
 import { EPlexDataType } from './enums/plex-data-type-enum';
 import {
@@ -727,6 +728,16 @@ export class PlexApiService {
   }
 
   /**
+   * Leaves an item read past the cache, once its caller has checked it, for
+   * the cached reads of it that follow.
+   */
+  public rememberMetadata(key: string, metadata: PlexMetadata): void {
+    this.plexClient.remember(`/library/metadata/${key}`, {
+      MediaContainer: { Metadata: [metadata] },
+    });
+  }
+
+  /**
    * Guid arrays for many items in one request. Verified on PMS 1.43.3: 240 ids
    * answer in one response, and an unresolvable id is left out of it rather
    * than failing the batch.
@@ -839,14 +850,33 @@ export class PlexApiService {
    * no children answers without a Metadata node, so an empty array is a
    * confirmed "no children" rather than a swallowed failure.
    */
-  public async getChildrenMetadata(key: string): Promise<PlexMetadata[]> {
+  public async getChildrenMetadata(
+    key: string,
+    useCache: boolean = true,
+    signal?: AbortSignal,
+  ): Promise<PlexMetadata[]> {
     try {
-      const response = await this.plexClient.queryAll<PlexMetadataResponse>({
-        uri: `/library/metadata/${key}/children`,
-      });
+      const response = await this.plexClient.queryAll<PlexMetadataResponse>(
+        {
+          uri: `/library/metadata/${key}/children`,
+        },
+        useCache,
+        signal,
+      );
 
-      return response.MediaContainer.Metadata ?? [];
+      const children = response.MediaContainer.Metadata ?? [];
+      // A list that counts children but holds none is unreadable, not empty.
+      const counted =
+        response.MediaContainer.totalSize ?? response.MediaContainer.size ?? 0;
+      if (children.length === 0 && counted > 0) {
+        throw new Error(
+          `Plex counted ${counted} children of ${key}, sent none`,
+        );
+      }
+      return children;
     } catch (error) {
+      // A stopped run, not a failed read.
+      signal?.throwIfAborted();
       this.logger.error(
         'Plex api communication failure.. Is the application running?',
       );
@@ -1282,20 +1312,10 @@ export class PlexApiService {
     return [...(snapshot.get(ratingKey) ?? [])];
   }
 
-  /**
-   * One read per rule run, shared by concurrent callers and kept if it fails.
-   * The pending read itself is cached, so the flush at a run's start also drops
-   * a read that began before the run.
-   */
   private getPlaylistSnapshot(): Promise<PlexPlaylistSnapshot> {
-    const cache = cacheManager.getCache('plexplaylists').data;
-    let snapshot =
-      cache.get<Promise<PlexPlaylistSnapshot>>(VIDEO_PLAYLISTS_URI);
-    if (snapshot === undefined) {
-      snapshot = this.fetchPlaylistSnapshot();
-      cache.set(VIDEO_PLAYLISTS_URI, snapshot);
-    }
-    return snapshot;
+    return readSnapshot('plexplaylists', VIDEO_PLAYLISTS_URI, () =>
+      this.fetchPlaylistSnapshot(),
+    );
   }
 
   private async fetchPlaylistSnapshot(): Promise<PlexPlaylistSnapshot> {
@@ -1522,6 +1542,7 @@ export class PlexApiService {
   public async getCollectionChildren(
     collectionId: string,
     useCache: boolean = true,
+    signal?: AbortSignal,
   ): Promise<PlexLibraryItem[]> {
     try {
       const response: PlexLibraryResponse =
@@ -1531,6 +1552,7 @@ export class PlexApiService {
             // no imdb/tmdb/tvdb id. Undocumented on this endpoint but honoured,
             // verified on PMS 1.43.3.
             uri: `/library/collections/${collectionId}/children?includeGuids=1`,
+            ...(signal ? { signal } : {}),
           },
           useCache,
         );
@@ -1542,6 +1564,8 @@ export class PlexApiService {
 
       return response.MediaContainer.Metadata as PlexLibraryItem[];
     } catch (error) {
+      // A stopped run, not a failed read.
+      signal?.throwIfAborted();
       this.logger.error(
         'Plex api communication failure.. Is the application running?',
       );
@@ -2288,7 +2312,12 @@ export class PlexApiService {
         `/library/metadata/${plexId}`,
         false,
       );
-      return Boolean(response?.MediaContainer?.Metadata?.[0]);
+      // Only a 404 says the item is gone. A 200 without it, such as a proxy's
+      // sign-in page or a container that holds no row, says nothing.
+      if (!response?.MediaContainer?.Metadata?.[0]) {
+        throw new Error(`Plex sent no item ${plexId}`);
+      }
+      return true;
     } catch (error) {
       // plexApi._request wraps the AxiosError as Error with `cause`
       // pointing at the original; the response status lives there.
