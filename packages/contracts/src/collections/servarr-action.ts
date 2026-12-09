@@ -108,12 +108,11 @@ export const servarrActionManager = (
 }
 
 /**
- * The action a collection is saved with. Radarr's handler runs "unmonitor and
- * delete existing", which the API documents for every *arr, as a Delete on its
- * own server, and no editor offers it for Radarr: a Radarr movie collection
- * that names it gets that Delete.
+ * The action a collection's handler runs. Radarr's runs "unmonitor and delete
+ * existing", which the API documents for every *arr but no editor offers for
+ * Radarr, as Delete.
  */
-export const savedArrAction = (collection: {
+export const effectiveArrAction = (collection: {
   type: MediaItemType
   arrAction: ServarrAction
   radarrSettingsId?: number | null
