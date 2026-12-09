@@ -718,15 +718,18 @@ describe('RulesService.updateRules', () => {
 
   // A group saved without a media type has its collection's, which the rule
   // editor sends on the next save; an API client may send back the null it
-  // read. Another type still resets it.
+  // read. Another type still resets it, as does a library that gives the
+  // collection another (the collection endpoint can save a show collection
+  // in a movie library).
   it.each([
-    { library: 'movie', sent: 'movie', reset: false },
-    { library: 'movie', sent: null, reset: false },
-    { library: 'show', sent: 'show', reset: false },
-    { library: 'show', sent: 'season', reset: true },
+    { library: 'movie', collection: 'movie', sent: 'movie', reset: false },
+    { library: 'movie', collection: 'movie', sent: null, reset: false },
+    { library: 'show', collection: 'show', sent: 'show', reset: false },
+    { library: 'show', collection: 'show', sent: 'season', reset: true },
+    { library: 'movie', collection: 'show', sent: 'show', reset: true },
   ] as const)(
-    'resets a $library group saved without a media type, sent $sent: $reset',
-    async ({ library, sent, reset }) => {
+    'resets a $collection collection in a $library library saved without a media type, sent $sent: $reset',
+    async ({ library, collection, sent, reset }) => {
       const collectionMediaRepository = { delete: jest.fn() };
       const service = createRulesService({
         rulesRepository: { delete: jest.fn(), save: jest.fn() },
@@ -741,7 +744,7 @@ describe('RulesService.updateRules', () => {
           getCollection: jest.fn().mockResolvedValue({
             id: 42,
             libraryId: 'lib-1',
-            type: library,
+            type: collection,
             manualCollection: false,
             manualCollectionName: '',
           }),

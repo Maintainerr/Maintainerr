@@ -708,10 +708,14 @@ export class RulesService {
         let preDeleteMembers: CollectionMedia[] | undefined;
 
         // A group saved without a media type has its collection's, so sending
-        // that type is no change.
+        // that type is no change while the collection keeps it.
         const dataTypeChanged =
           group.dataType !== params.dataType &&
-          !(group.dataType == null && params.dataType === dbCollection?.type);
+          !(
+            group.dataType == null &&
+            params.dataType === dbCollection?.type &&
+            collectionType === dbCollection?.type
+          );
 
         // if datatype or manual collection settings changed then remove the collection media and specific exclusions. The Plex collection will be removed later by updateCollection()
         // Only check if there's an existing collection
