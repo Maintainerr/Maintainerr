@@ -608,7 +608,11 @@ describe('RulesService.updateRules', () => {
       collectionMediaRepository: { delete: jest.fn() },
       exclusionRepo: { delete: jest.fn() },
       collectionService,
-      radarrSettingsRepo: { existsBy: jest.fn().mockResolvedValue(true) },
+      connection: {
+        getRepository: () => ({
+          existsBy: jest.fn().mockResolvedValue(true),
+        }),
+      },
       mediaServerFactory: {
         getService: jest.fn().mockReturnValue({
           cleanupCollectionForLibrary: jest.fn().mockResolvedValue(undefined),
@@ -647,24 +651,32 @@ describe('RulesService.updateRules', () => {
   });
 
   // Outside a movie library its members are shows or leagues, which Delete
-  // would take from Sonarr or Sportarr. A server that does not exist fails
-  // the collection's write, after the wipe.
+  // would take from Sonarr or Sportarr. A server or overlay template that does
+  // not exist (999 here) fails the collection's write, after the wipe.
   it.each([
     {
       where: 'outside a movie library',
       library: { id: '2', title: 'TV Shows', type: 'show' },
       ids: { radarrSettingsId: 1, sonarrSettingsId: 1 },
-      exists: true,
     },
     {
       where: 'for a Radarr server that does not exist',
       library: { id: '2', title: 'More Movies', type: 'movie' },
       ids: { radarrSettingsId: 999 },
-      exists: false,
+    },
+    {
+      where: 'naming a Sonarr server that does not exist',
+      library: { id: '2', title: 'More Movies', type: 'movie' },
+      ids: { radarrSettingsId: 1, sonarrSettingsId: 999 },
+    },
+    {
+      where: 'naming an overlay template that does not exist',
+      library: { id: '2', title: 'More Movies', type: 'movie' },
+      ids: { radarrSettingsId: 1, collection: { overlayTemplateId: 999 } },
     },
   ])(
     "refuses Radarr's unmonitor and delete existing $where without wiping the collection first",
-    async ({ library, ids, exists }) => {
+    async ({ library, ids }) => {
       const collectionMediaRepository = { delete: jest.fn() };
       const service = createRulesService({
         ruleGroupRepository: {
@@ -686,7 +698,11 @@ describe('RulesService.updateRules', () => {
           saveCollection: jest.fn(),
           addLogRecord: jest.fn(),
         },
-        radarrSettingsRepo: { existsBy: jest.fn().mockResolvedValue(exists) },
+        connection: {
+          getRepository: () => ({
+            existsBy: ({ id }: { id: number }) => Promise.resolve(id !== 999),
+          }),
+        },
         mediaServerFactory: {
           getService: jest.fn().mockReturnValue({
             getLibraries: jest.fn().mockResolvedValue([library]),
@@ -706,7 +722,7 @@ describe('RulesService.updateRules', () => {
           isActive: true,
           arrAction: ServarrAction.UNMONITOR_DELETE_EXISTING,
           ...ids,
-        }),
+        } as any),
       ).rejects.toMatchObject({
         status: 400,
         message:

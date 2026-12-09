@@ -36,6 +36,7 @@ import { IMediaServerService } from '../api/media-server/media-server.interface'
 import { TracearrApiService } from '../api/tracearr-api/tracearr-api.service';
 import {
   assertSupportedArrAction,
+  referencesExist,
   withSavedArrAction,
 } from '../collections/arr-action-support';
 import { CollectionsService } from '../collections/collections.service';
@@ -436,8 +437,9 @@ export class RulesService {
 
   // Radarr runs "unmonitor and delete existing" as Delete, so a rule group
   // saves it as Delete where the handler sends its members to Radarr: in a
-  // movie library, to a Radarr server that exists. Anywhere else it stays as
-  // sent, and the action has to be one its *arr can take.
+  // movie library, to a Radarr server that exists, in a save that can be
+  // written. Anywhere else it stays as sent, and the action has to be one its
+  // *arr can take.
   private async withSupportedArrAction(
     params: RuleGroupDto,
     libraryType: MediaItemType,
@@ -452,8 +454,9 @@ export class RulesService {
     const saved =
       converted !== requested &&
       libraryType === 'movie' &&
-      (await this.radarrSettingsRepo.existsBy({
-        id: requested.radarrSettingsId,
+      (await referencesExist(this.connection, {
+        ...requested,
+        overlayTemplateId: params.collection?.overlayTemplateId,
       }))
         ? converted
         : requested;

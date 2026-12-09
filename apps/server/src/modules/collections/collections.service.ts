@@ -52,8 +52,8 @@ import { MetadataService } from '../metadata/metadata.service';
 import { OverlayProcessorService } from '../overlays/overlay-processor.service';
 import { Exclusion } from '../rules/entities/exclusion.entities';
 import { RuleGroup } from '../rules/entities/rule-group.entities';
-import { RadarrSettings } from '../settings/entities/radarr_settings.entities';
 import { SettingsDataService } from '../settings/settings-data.service';
+import { referencesExist } from './arr-action-support';
 import { CollectionPosterService } from './collection-poster.service';
 import { Collection } from './entities/collection.entities';
 import {
@@ -215,25 +215,21 @@ export class CollectionsService {
   }
 
   /**
-   * Whether the collection handler sends a collection's items to this Radarr
-   * server: one that exists, for a movie library. False when either cannot be
-   * read.
+   * Whether the collection handler sends a collection's items to its Radarr
+   * server, in a save that can be written: a movie library, and every server
+   * and overlay template it names existing. False when any cannot be read.
    */
   async sendsToRadarr(
-    libraryId: string,
-    radarrSettingsId: number,
+    collection: Parameters<typeof referencesExist>[1] & { libraryId: string },
   ): Promise<boolean> {
     try {
-      if (
-        !(await this.connection
-          .getRepository(RadarrSettings)
-          .existsBy({ id: radarrSettingsId }))
-      ) {
+      if (!(await referencesExist(this.connection, collection))) {
         return false;
       }
       const libraries = await (await this.getMediaServer()).getLibraries();
       return (libraries ?? []).some(
-        (library) => library.id === libraryId && library.type === 'movie',
+        (library) =>
+          library.id === collection.libraryId && library.type === 'movie',
       );
     } catch (error) {
       this.logger.debug(error);

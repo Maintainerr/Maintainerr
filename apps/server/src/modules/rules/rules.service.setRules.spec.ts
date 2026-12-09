@@ -536,7 +536,11 @@ describe('RulesService.setRules', () => {
     const service = createRulesService({
       rulesRepository: { save: jest.fn().mockResolvedValue(undefined) },
       collectionService: { createCollection },
-      radarrSettingsRepo: { existsBy: jest.fn().mockResolvedValue(true) },
+      connection: {
+        getRepository: () => ({
+          existsBy: jest.fn().mockResolvedValue(true),
+        }),
+      },
       mediaServerFactory: createMediaServerFactory(),
     });
     jest.spyOn(service as any, 'createOrUpdateGroup').mockResolvedValue(7);

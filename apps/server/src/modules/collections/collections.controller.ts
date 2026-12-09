@@ -365,18 +365,19 @@ export class CollectionsController {
 
   /**
    * The collection as it is saved (`withSavedArrAction`), where the handler
-   * sends its items to Radarr: in a movie library, to a Radarr server that
-   * exists. Anywhere else the action stays as sent, for the check to refuse.
+   * sends its items to Radarr, in a save that can be written
+   * (`sendsToRadarr`). Anywhere else the action stays as sent, for the check
+   * to refuse.
    */
   private async savedCollection<
-    T extends Parameters<typeof withSavedArrAction>[0] & { libraryId: string },
+    T extends Parameters<typeof withSavedArrAction>[0] & {
+      libraryId: string;
+      overlayTemplateId?: number | null;
+    },
   >(collection: T): Promise<T> {
     const saved = withSavedArrAction(collection);
     return saved !== collection &&
-      (await this.collectionService.sendsToRadarr(
-        collection.libraryId,
-        collection.radarrSettingsId,
-      ))
+      (await this.collectionService.sendsToRadarr(collection))
       ? saved
       : collection;
   }

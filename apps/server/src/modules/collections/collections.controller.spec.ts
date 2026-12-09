@@ -223,7 +223,9 @@ describe('CollectionsController', () => {
         },
       }),
     ).rejects.toThrow('UNMONITOR_DELETE_EXISTING is not supported');
-    expect(collectionsService.sendsToRadarr).toHaveBeenCalledWith('2', 1);
+    expect(collectionsService.sendsToRadarr).toHaveBeenCalledWith(
+      expect.objectContaining({ libraryId: '2', radarrSettingsId: 1 }),
+    );
   });
 
   // Radarr cannot take a show's actions, so nothing is converted, and the
