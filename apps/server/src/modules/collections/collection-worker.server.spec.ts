@@ -4,6 +4,11 @@ import { Mocked, TestBed } from '@suites/unit';
 import { Repository } from 'typeorm';
 import { MaintainerrEvent } from '@maintainerr/contracts';
 import {
+  MediaServerFeature,
+  MediaServerType,
+  supportsFeature,
+} from '@maintainerr/contracts';
+import {
   createCollection,
   createCollectionMedia,
 } from '../../../test/utils/data';
@@ -365,6 +370,184 @@ describe('CollectionWorkerService', () => {
       collection,
       flaggedRuleOwnedMedia,
     );
+  });
+
+  // A file can go into the Plex trash after the last rule run. Until the next
+  // run holds it, the worker must not handle a member only its rule keeps.
+  it('holds a rule-owned member that a fresh read finds in the trash, but not a manual one', async () => {
+    const collection = createCollection({
+      arrAction: ServarrAction.DELETE,
+      type: 'movie',
+    });
+    const members = [
+      createCollectionMedia(collection, { mediaServerId: 'rule-owned' }),
+      createCollectionMedia(collection, {
+        mediaServerId: 'manual',
+        includedByRule: false,
+        manualMembershipSource: CollectionMediaManualMembershipSource.LOCAL,
+      }),
+      createCollectionMedia(collection, {
+        mediaServerId: 'rule-and-manual',
+        manualMembershipSource: CollectionMediaManualMembershipSource.LOCAL,
+      }),
+    ];
+    // A cached copy can predate the trash: only a fresh read shows it.
+    mediaServerFactory.verifyConnection.mockResolvedValue({
+      supportsFeature: (feature: MediaServerFeature) =>
+        supportsFeature(MediaServerType.PLEX, feature),
+      getActiveSessions: jest.fn().mockResolvedValue(new Set<string>()),
+      getMetadata: jest.fn(
+        (id: string, readOptions?: { trashState?: boolean }) =>
+          Promise.resolve({ type: 'movie', trashed: readOptions?.trashState }),
+      ),
+    } as any);
+    collectionRepository.find.mockResolvedValue([collection]);
+    collectionMediaRepository.find.mockResolvedValue(members);
+    collectionHandler.handleMedia.mockResolvedValue('handled');
+
+    await collectionWorkerService.execute();
+
+    expect(
+      collectionHandler.handleMedia.mock.calls.map(
+        ([, media]) => media.mediaServerId,
+      ),
+    ).toEqual(['manual', 'rule-and-manual']);
+    expect(logger.log).toHaveBeenCalledWith(
+      `Deferring 1 media item(s) in collection '${collection.title}' to the next run: in the media server's trash, or their trash state could not be read`,
+    );
+  });
+
+  it('reads a member only its rule keeps once, for its trash state and its title', async () => {
+    const collection = createCollection({
+      arrAction: ServarrAction.DELETE,
+      type: 'movie',
+    });
+    const snapshot = {
+      id: 'rule-owned',
+      title: 'A Sample Movie',
+      type: 'movie',
+    };
+    const getMetadata = jest.fn().mockResolvedValue(snapshot);
+    mediaServerFactory.verifyConnection.mockResolvedValue({
+      supportsFeature: (feature: MediaServerFeature) =>
+        supportsFeature(MediaServerType.PLEX, feature),
+      getActiveSessions: jest.fn().mockResolvedValue(new Set<string>()),
+      getMetadata,
+    } as any);
+    collectionRepository.find.mockResolvedValue([collection]);
+    collectionMediaRepository.find.mockResolvedValue([
+      createCollectionMedia(collection, { mediaServerId: 'rule-owned' }),
+    ]);
+    collectionHandler.handleMedia.mockResolvedValue('handled');
+
+    await collectionWorkerService.execute();
+
+    expect(getMetadata.mock.calls).toEqual([
+      ['rule-owned', { trashState: true, reuseMetadata: true }],
+    ]);
+    expect(eventEmitter.emit).toHaveBeenCalledWith(
+      MaintainerrEvent.CollectionMedia_Handled,
+      expect.objectContaining({
+        mediaItems: [{ mediaServerId: 'rule-owned', metadata: snapshot }],
+      }),
+    );
+  });
+
+  // As the snapshot read before it did: a cached copy names a gone item.
+  it('names a member the server confirms is gone from a cached copy', async () => {
+    const collection = createCollection({
+      arrAction: ServarrAction.DELETE,
+      type: 'movie',
+    });
+    const cached = { id: 'gone', title: 'A Sample Movie', type: 'movie' };
+    mediaServerFactory.verifyConnection.mockResolvedValue({
+      supportsFeature: (feature: MediaServerFeature) =>
+        supportsFeature(MediaServerType.PLEX, feature),
+      getActiveSessions: jest.fn().mockResolvedValue(new Set<string>()),
+      getMetadata: jest.fn(
+        (id: string, readOptions?: { trashState?: boolean }) =>
+          Promise.resolve(readOptions?.trashState ? undefined : cached),
+      ),
+      itemExists: jest.fn().mockResolvedValue(false),
+    } as any);
+    collectionRepository.find.mockResolvedValue([collection]);
+    collectionMediaRepository.find.mockResolvedValue([
+      createCollectionMedia(collection, { mediaServerId: 'gone' }),
+    ]);
+    collectionHandler.handleMedia.mockResolvedValue('handled');
+
+    await collectionWorkerService.execute();
+
+    expect(eventEmitter.emit).toHaveBeenCalledWith(
+      MaintainerrEvent.CollectionMedia_Handled,
+      expect.objectContaining({
+        mediaItems: [{ mediaServerId: 'gone', metadata: cached }],
+      }),
+    );
+  });
+
+  it('reads no trash state on a server without a trash', async () => {
+    const collection = createCollection({
+      arrAction: ServarrAction.DELETE,
+      type: 'movie',
+    });
+    const getMetadata = jest.fn().mockResolvedValue({ type: 'movie' });
+    mediaServerFactory.verifyConnection.mockResolvedValue({
+      supportsFeature: (feature: MediaServerFeature) =>
+        supportsFeature(MediaServerType.JELLYFIN, feature),
+      getActiveSessions: jest.fn().mockResolvedValue(new Set<string>()),
+      getMetadata,
+    } as any);
+    collectionRepository.find.mockResolvedValue([collection]);
+    collectionMediaRepository.find.mockResolvedValue([
+      createCollectionMedia(collection, { mediaServerId: 'rule-owned' }),
+    ]);
+    collectionHandler.handleMedia.mockResolvedValue('handled');
+
+    await collectionWorkerService.execute();
+
+    expect(getMetadata.mock.calls).toEqual([['rule-owned']]);
+    expect(collectionHandler.handleMedia).toHaveBeenCalledTimes(1);
+  });
+
+  it('holds a rule-owned member whose trash state cannot be read, unless the server confirms it is gone', async () => {
+    const collection = createCollection({
+      arrAction: ServarrAction.DELETE,
+      type: 'movie',
+    });
+    const members = ['gone', 'present', 'unreadable', 'episodes-unread'].map(
+      (mediaServerId) => createCollectionMedia(collection, { mediaServerId }),
+    );
+    // Plex answers nothing both for an item that is gone and for a failed read.
+    const exists: Record<string, () => Promise<boolean>> = {
+      gone: () => Promise.resolve(false),
+      present: () => Promise.resolve(true),
+      unreadable: () => Promise.reject(new Error('Plex answered 503')),
+    };
+    mediaServerFactory.verifyConnection.mockResolvedValue({
+      supportsFeature: (feature: MediaServerFeature) =>
+        supportsFeature(MediaServerType.PLEX, feature),
+      getActiveSessions: jest.fn().mockResolvedValue(new Set<string>()),
+      getMetadata: jest.fn((id: string) =>
+        Promise.resolve(
+          id === 'episodes-unread'
+            ? { type: 'movie', trashed: true, trashedUnconfirmed: true }
+            : undefined,
+        ),
+      ),
+      itemExists: jest.fn((id: string) => exists[id]()),
+    } as any);
+    collectionRepository.find.mockResolvedValue([collection]);
+    collectionMediaRepository.find.mockResolvedValue(members);
+    collectionHandler.handleMedia.mockResolvedValue('removed-missing');
+
+    await collectionWorkerService.execute();
+
+    expect(
+      collectionHandler.handleMedia.mock.calls.map(
+        ([, media]) => media.mediaServerId,
+      ),
+    ).toEqual(['gone']);
   });
 
   it('defers currently-playing media to the next run when the server reports active sessions', async () => {
