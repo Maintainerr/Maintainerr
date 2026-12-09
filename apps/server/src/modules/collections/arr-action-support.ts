@@ -1,5 +1,6 @@
 import {
   MediaItemType,
+  savedArrAction,
   ServarrAction,
   ServarrActionManager,
   servarrActionManager,
@@ -13,18 +14,39 @@ const MANAGER_NAMES: Record<ServarrActionManager, string> = {
   sportarr: 'Sportarr',
 };
 
-/**
- * Rejects an action the collection's *arr, or the media server without one,
- * cannot take for its media type. Saved, it would be refused on every run and
- * the collection's items never handled (#4137).
- */
-export const assertSupportedArrAction = (collection: {
+interface ArrActionCollection {
   type: MediaItemType;
   arrAction: ServarrAction;
   radarrSettingsId?: number | null;
   sonarrSettingsId?: number | null;
   sportarrSettingsId?: number | null;
-}): void => {
+  additionalArrSettingsIds?: number[] | null;
+}
+
+/**
+ * The collection as it is saved (`savedArrAction`): Radarr's "unmonitor and
+ * delete existing" as the Delete it runs on Radarr's own server, so without
+ * the additional servers only a Delete names.
+ */
+export const withSavedArrAction = <T extends ArrActionCollection>(
+  collection: T,
+): T =>
+  savedArrAction(collection) === collection.arrAction
+    ? collection
+    : {
+        ...collection,
+        arrAction: ServarrAction.DELETE,
+        additionalArrSettingsIds: null,
+      };
+
+/**
+ * Rejects an action the collection's *arr, or the media server without one,
+ * cannot take for its media type. Saved, it would be refused on every run and
+ * the collection's items never handled (#4137).
+ */
+export const assertSupportedArrAction = (
+  collection: ArrActionCollection,
+): void => {
   const manager = servarrActionManager(collection.type, collection);
   const supported = supportedServarrActions(collection.type, manager);
   if (supported.includes(collection.arrAction)) {

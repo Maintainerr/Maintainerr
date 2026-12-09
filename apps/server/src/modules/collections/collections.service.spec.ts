@@ -4235,6 +4235,28 @@ describe('CollectionsService', () => {
 
   // A library id used to discard the type filter, so the add modal listed the
   // same collection once per type it asked for.
+  // Radarr's "unmonitor and delete existing" is saved as the Delete it runs
+  // only where the handler sends the items to that server.
+  describe('sendsToRadarr', () => {
+    it.each([
+      { exists: true, type: 'movie', sends: true },
+      { exists: false, type: 'movie', sends: false },
+      { exists: true, type: 'show', sends: false },
+    ])(
+      'is $sends for a Radarr server that exists: $exists, in a $type library',
+      async ({ exists, type, sends }) => {
+        dataSource.getRepository.mockReturnValue({
+          existsBy: jest.fn().mockResolvedValue(exists),
+        } as never);
+        mediaServer.getLibraries.mockResolvedValue([
+          { id: '1', title: 'Library', type } as never,
+        ]);
+
+        await expect(service.sendsToRadarr('1', 1)).resolves.toBe(sends);
+      },
+    );
+  });
+
   describe('getCollections filtering', () => {
     it.each([
       [

@@ -10,6 +10,7 @@ import {
 import type { IConstants } from '../../../../contexts/constants-context'
 import { buildQuerySuccessResult } from '../../../../test-utils/queryResults'
 import { fireEvent, render, screen } from '../../../../test-utils/render'
+import { buildRuleGroup } from '../../../../test-utils/ruleGroups'
 import AddModal, {
   getStoredLibraryFallbackState,
   ruleGroupFormSchema,
@@ -166,6 +167,36 @@ describe('ruleGroupFormSchema', () => {
     expect(provided.success).toBe(true)
   })
 
+  // Saved as the Delete Radarr runs, by the server, which knows the library.
+  it("accepts Radarr's unmonitor and delete existing on a movie rule", () => {
+    const result = ruleGroupFormSchema.safeParse({
+      name: 'Rule group',
+      description: '',
+      libraryId: '1',
+      dataType: 'movie',
+      arrAction: ServarrAction.UNMONITOR_DELETE_EXISTING,
+      deleteAfterDays: 30,
+      keepLogsForMonths: 6,
+      showRecommended: true,
+      showHome: true,
+      overlayEnabled: false,
+      overlayTemplateId: null,
+      listExclusions: false,
+      cleanupLeftoverFolders: false,
+      forceSeerr: false,
+      forceOmbi: false,
+      manualCollection: false,
+      manualCollectionName: '',
+      sortTitle: '',
+      active: true,
+      useRules: true,
+      radarrSettingsId: 1,
+      ruleHandlerCronSchedule: null,
+    })
+
+    expect(result.success).toBe(true)
+  })
+
   it('rejects an action the chosen *arr cannot take for the media type', () => {
     const result = ruleGroupFormSchema.safeParse({
       name: 'Rule group',
@@ -222,6 +253,180 @@ describe('ruleGroupFormSchema', () => {
 })
 
 describe('AddModal', () => {
+  // The server saves it as that Delete too, so Save must not refuse it. A
+  // group the API created in a movie library may have no media type.
+  it.each([['movie' as const], [undefined]])(
+    'opens a Radarr rule saved with unmonitor and delete existing as Delete (media type %s)',
+    (dataType) => {
+      vi.mocked(useMediaServerLibraries).mockReturnValue(
+        buildQuerySuccessResult<MediaLibrary[]>([
+          { id: 'movies', title: 'Movies', type: 'movie' },
+        ]),
+      )
+      vi.mocked(useRuleConstants).mockReturnValue(
+        buildQuerySuccessResult<IConstants>({ applications: [] }),
+      )
+      vi.mocked(useServarrSettings).mockImplementation((type) =>
+        buildQuerySuccessResult<IServarrSetting[]>(
+          type === 'radarr'
+            ? [{ id: 1, serverName: 'radarr 1', url: '', apiKey: '' }]
+            : [],
+        ),
+      )
+
+      render(
+        <MemoryRouter>
+          <AddModal
+            onCancel={vi.fn()}
+            onSuccess={vi.fn()}
+            editData={buildRuleGroup({
+              libraryId: 'movies',
+              dataType,
+              collection: {
+                libraryId: 'movies',
+                title: 'Movies',
+                isActive: true,
+                type: 'movie',
+                arrAction: ServarrAction.UNMONITOR_DELETE_EXISTING,
+                radarrSettingsId: 1,
+                media: [],
+                manualCollection: false,
+                manualCollectionName: '',
+                addDate: new Date(0),
+                handledMediaAmount: 0,
+                lastDurationInSeconds: 0,
+                keepLogsForMonths: 6,
+              },
+            })}
+          />
+        </MemoryRouter>,
+      )
+
+      expect(
+        screen.getByLabelText<HTMLSelectElement>('Radarr action').value,
+      ).toBe(String(ServarrAction.DELETE))
+    },
+  )
+
+  // The server checks a stored 2 against the Radarr server it is saved with;
+  // Delete would also offer the other Radarr servers.
+  it('keeps a Radarr rule saved with unmonitor and delete existing when another Radarr server is chosen', () => {
+    vi.mocked(useMediaServerLibraries).mockReturnValue(
+      buildQuerySuccessResult<MediaLibrary[]>([
+        { id: 'movies', title: 'Movies', type: 'movie' },
+      ]),
+    )
+    vi.mocked(useRuleConstants).mockReturnValue(
+      buildQuerySuccessResult<IConstants>({ applications: [] }),
+    )
+    vi.mocked(useServarrSettings).mockImplementation((type) =>
+      buildQuerySuccessResult<IServarrSetting[]>(
+        type === 'radarr'
+          ? [1, 2].map((id) => ({
+              id,
+              serverName: `radarr ${id}`,
+              url: '',
+              apiKey: '',
+            }))
+          : [],
+      ),
+    )
+
+    render(
+      <MemoryRouter>
+        <AddModal
+          onCancel={vi.fn()}
+          onSuccess={vi.fn()}
+          editData={buildRuleGroup({
+            libraryId: 'movies',
+            dataType: 'movie',
+            collection: {
+              libraryId: 'movies',
+              title: 'Movies',
+              isActive: true,
+              type: 'movie',
+              arrAction: ServarrAction.UNMONITOR_DELETE_EXISTING,
+              radarrSettingsId: 1,
+              media: [],
+              manualCollection: false,
+              manualCollectionName: '',
+              addDate: new Date(0),
+              handledMediaAmount: 0,
+              lastDurationInSeconds: 0,
+              keepLogsForMonths: 6,
+            },
+          })}
+        />
+      </MemoryRouter>,
+    )
+    fireEvent.change(screen.getByLabelText('Radarr server *'), {
+      target: { value: '2' },
+    })
+
+    expect(
+      screen.getByLabelText<HTMLSelectElement>('Radarr action').value,
+    ).toBe(String(ServarrAction.DELETE))
+    expect(screen.queryByLabelText('radarr 1')).toBeNull()
+  })
+
+  // In a TV library the handler sends its members to Sonarr or Sportarr, and
+  // Delete would take the whole show or league. The library list it is shown
+  // against may be an older copy; the server decides on save.
+  it('shows a Radarr rule saved with unmonitor and delete existing as stored once its library is not a movie library', () => {
+    const libraries = (type: MediaLibrary['type']) =>
+      buildQuerySuccessResult<MediaLibrary[]>([
+        { id: 'shows', title: 'TV Shows', type },
+      ])
+    vi.mocked(useMediaServerLibraries).mockReturnValue(libraries('movie'))
+    vi.mocked(useRuleConstants).mockReturnValue(
+      buildQuerySuccessResult<IConstants>({ applications: [] }),
+    )
+    vi.mocked(useServarrSettings).mockImplementation((type) =>
+      buildQuerySuccessResult<IServarrSetting[]>([
+        { id: 1, serverName: `${type} 1`, url: '', apiKey: '' },
+      ]),
+    )
+    const modal = () => (
+      <MemoryRouter>
+        <AddModal
+          onCancel={vi.fn()}
+          onSuccess={vi.fn()}
+          editData={buildRuleGroup({
+            libraryId: 'shows',
+            dataType: 'movie',
+            collection: {
+              libraryId: 'shows',
+              title: 'Shows',
+              isActive: true,
+              type: 'movie',
+              arrAction: ServarrAction.UNMONITOR_DELETE_EXISTING,
+              radarrSettingsId: 1,
+              sonarrSettingsId: 1,
+              media: [],
+              manualCollection: false,
+              manualCollectionName: '',
+              addDate: new Date(0),
+              handledMediaAmount: 0,
+              lastDurationInSeconds: 0,
+              keepLogsForMonths: 6,
+            },
+          })}
+        />
+      </MemoryRouter>
+    )
+
+    const { rerender } = render(modal())
+    expect(
+      screen.getByLabelText<HTMLSelectElement>('Radarr action').value,
+    ).toBe(String(ServarrAction.DELETE))
+
+    vi.mocked(useMediaServerLibraries).mockReturnValue(libraries('show'))
+    rerender(modal())
+    expect(
+      screen.getByLabelText<HTMLSelectElement>('Radarr action').value,
+    ).toBe(String(ServarrAction.UNMONITOR_DELETE_EXISTING))
+  })
+
   // Radarr server 2 and Sonarr server 2 are different servers.
   it('drops the additional servers ticked for the previous library', () => {
     vi.mocked(useMediaServerLibraries).mockReturnValue(

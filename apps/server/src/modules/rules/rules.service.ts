@@ -34,7 +34,10 @@ import cacheManager from '../api/lib/cache';
 import { MediaServerFactory } from '../api/media-server/media-server.factory';
 import { IMediaServerService } from '../api/media-server/media-server.interface';
 import { TracearrApiService } from '../api/tracearr-api/tracearr-api.service';
-import { assertSupportedArrAction } from '../collections/arr-action-support';
+import {
+  assertSupportedArrAction,
+  withSavedArrAction,
+} from '../collections/arr-action-support';
 import { CollectionsService } from '../collections/collections.service';
 import { Collection } from '../collections/entities/collection.entities';
 import {
@@ -431,6 +434,37 @@ export class RulesService {
     return params.dataType !== undefined ? params.dataType : 'show';
   }
 
+  // Radarr runs "unmonitor and delete existing" as Delete, so a rule group
+  // saves it as Delete where the handler sends its members to Radarr: in a
+  // movie library, to a Radarr server that exists. Anywhere else it stays as
+  // sent, and the action has to be one its *arr can take.
+  private async withSupportedArrAction(
+    params: RuleGroupDto,
+    libraryType: MediaItemType,
+    collectionType: MediaItemType,
+  ): Promise<RuleGroupDto> {
+    const requested = {
+      ...params,
+      type: collectionType,
+      arrAction: params.arrAction ?? ServarrAction.DELETE,
+    };
+    const converted = withSavedArrAction(requested);
+    const saved =
+      converted !== requested &&
+      libraryType === 'movie' &&
+      (await this.radarrSettingsRepo.existsBy({
+        id: requested.radarrSettingsId,
+      }))
+        ? converted
+        : requested;
+    assertSupportedArrAction(saved);
+    return {
+      ...params,
+      arrAction: saved.arrAction,
+      additionalArrSettingsIds: saved.additionalArrSettingsIds ?? undefined,
+    };
+  }
+
   async setRules(params: RuleGroupDto) {
     try {
       const managerState = this.validateSingleShowManager(params);
@@ -479,11 +513,11 @@ export class RulesService {
 
       const lib = await this.resolveLibraryOrFail(params.libraryId);
       const collectionType = this.resolveCollectionType(lib.type, params);
-      assertSupportedArrAction({
-        ...params,
-        type: collectionType,
-        arrAction: params.arrAction ?? ServarrAction.DELETE,
-      });
+      params = await this.withSupportedArrAction(
+        params,
+        lib.type,
+        collectionType,
+      );
       const additionalArrSettingsIds =
         await this.resolveAdditionalArrSettingsIds(params, collectionType);
       const collection = (
@@ -650,11 +684,11 @@ export class RulesService {
         // its members on the way to being rejected.
         const lib = await this.resolveLibraryOrFail(params.libraryId);
         const collectionType = this.resolveCollectionType(lib.type, params);
-        assertSupportedArrAction({
-          ...params,
-          type: collectionType,
-          arrAction: params.arrAction ?? ServarrAction.DELETE,
-        });
+        params = await this.withSupportedArrAction(
+          params,
+          lib.type,
+          collectionType,
+        );
 
         const dbCollection = group.collectionId
           ? await this.collectionService.getCollection(group.collectionId)
@@ -673,11 +707,17 @@ export class RulesService {
         // gone before the reconcile runs).
         let preDeleteMembers: CollectionMedia[] | undefined;
 
+        // A group saved without a media type has its collection's, so sending
+        // that type is no change.
+        const dataTypeChanged =
+          group.dataType !== params.dataType &&
+          !(group.dataType == null && params.dataType === dbCollection?.type);
+
         // if datatype or manual collection settings changed then remove the collection media and specific exclusions. The Plex collection will be removed later by updateCollection()
         // Only check if there's an existing collection
         if (
           dbCollection &&
-          (group.dataType !== params.dataType ||
+          (dataTypeChanged ||
             (params.collection?.manualCollection ??
               dbCollection.manualCollection) !==
               dbCollection.manualCollection ||

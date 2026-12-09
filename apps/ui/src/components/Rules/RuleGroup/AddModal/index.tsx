@@ -28,6 +28,7 @@ import {
   OverlayTemplate,
   parseCollectionSortKey,
   SERVARR_ACTIONS,
+  savedArrAction,
   ServarrAction,
   servarrActionManager,
   supportedServarrActions,
@@ -257,6 +258,8 @@ const buildSportarrEpisodeActionOptions = () =>
   })
 
 // The editor flags, and Save refuses, what the server refuses on save (#4137).
+// A Radarr movie collection's "unmonitor and delete existing" goes as stored:
+// the server saves it as the Delete it runs where Radarr runs it.
 const isSupportedArrAction = (data: {
   dataType: string
   arrAction?: number
@@ -269,7 +272,13 @@ const isSupportedArrAction = (data: {
   supportedServarrActions(
     data.dataType,
     servarrActionManager(data.dataType, data),
-  ).includes(data.arrAction)
+  ).includes(
+    savedArrAction({
+      ...data,
+      type: data.dataType,
+      arrAction: data.arrAction,
+    }),
+  )
 
 export const ruleGroupFormSchema = z
   .object({
@@ -439,7 +448,9 @@ const buildFormDefaults = (editData?: IRuleGroup): RuleGroupFormValues => ({
   name: editData?.name ?? '',
   description: editData?.description ?? '',
   libraryId: editData?.libraryId ? editData.libraryId.toString() : '',
-  dataType: editData?.dataType ? editData.dataType.toString() : '',
+  // A group saved without a media type (the API asks for one only in a TV
+  // library) takes its collection's.
+  dataType: editData?.dataType ?? editData?.collection?.type ?? '',
   arrAction: editData?.collection?.arrAction ?? undefined,
   deleteAfterDays: editData?.collection?.deleteAfterDays ?? undefined,
   keepLogsForMonths: editData?.collection?.keepLogsForMonths ?? 6,
@@ -719,6 +730,24 @@ const AddModal = (props: AddModal) => {
     librariesLoading,
     librariesError,
   )
+
+  // A Radarr rule saved with "unmonitor and delete existing" shows the Delete
+  // it runs in a movie library. The form keeps the stored action, for the
+  // server to decide on save with the library as it is then.
+  const shownArrAction =
+    arrActionValue != null &&
+    isValidMediaItemType(selectedType) &&
+    libraries?.some(
+      (lib) => lib.id === selectedLibraryId && lib.type === 'movie',
+    )
+      ? savedArrAction({
+          type: selectedType,
+          arrAction: arrActionValue,
+          radarrSettingsId,
+          sonarrSettingsId,
+          sportarrSettingsId,
+        })
+      : arrActionValue
 
   const { data: constants, isLoading: constantsLoading } = useRuleConstants()
 
@@ -1285,14 +1314,22 @@ const AddModal = (props: AddModal) => {
                       mediaServerName={mediaServerName}
                       accActionError={errors.arrAction?.message}
                       actionUnsupported={arrActionUnsupported}
-                      arrAction={arrActionValue}
+                      arrAction={shownArrAction}
                       settingIdError={errors.radarrSettingsId?.message}
                       settingId={radarrSettingsId}
                       onUpdate={(
                         arrAction: number,
                         settingId?: number | null,
                       ) => {
-                        handleUpdateArrAction('Radarr', arrAction, settingId)
+                        // Another Radarr server keeps a stored action that is
+                        // only shown as Delete, for the server to check.
+                        const kept =
+                          settingId != null && arrAction === shownArrAction
+                        handleUpdateArrAction(
+                          'Radarr',
+                          kept ? (arrActionValue ?? arrAction) : arrAction,
+                          settingId,
+                        )
                       }}
                       options={buildRadarrActionOptions()}
                     />

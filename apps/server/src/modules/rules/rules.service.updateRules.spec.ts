@@ -589,6 +589,202 @@ describe('RulesService.updateRules', () => {
     );
   });
 
+  // Radarr runs it as Delete on its own server, and the API documents it for
+  // every *arr.
+  it("saves Radarr's unmonitor and delete existing as Delete on its own server", async () => {
+    const group = { id: 5, collectionId: 42, dataType: 'movie' };
+    const collectionService = {
+      getCollection: jest.fn().mockResolvedValue({ id: 42 }),
+      saveCollection: jest.fn().mockResolvedValue(undefined),
+      releaseMediaServerCollectionForReset: jest.fn().mockResolvedValue(true),
+      addLogRecord: jest.fn().mockResolvedValue(undefined),
+      updateCollection: jest
+        .fn()
+        .mockResolvedValue({ dbCollection: { id: 42 } }),
+    };
+    const service = createRulesService({
+      rulesRepository: { delete: jest.fn(), save: jest.fn() },
+      ruleGroupRepository: { findOne: jest.fn().mockResolvedValue(group) },
+      collectionMediaRepository: { delete: jest.fn() },
+      exclusionRepo: { delete: jest.fn() },
+      collectionService,
+      radarrSettingsRepo: { existsBy: jest.fn().mockResolvedValue(true) },
+      mediaServerFactory: {
+        getService: jest.fn().mockReturnValue({
+          cleanupCollectionForLibrary: jest.fn().mockResolvedValue(undefined),
+          getLibraries: jest
+            .fn()
+            .mockResolvedValue([
+              { id: 'lib-1', title: 'Movies', type: 'movie' },
+            ]),
+        }),
+      },
+    });
+    jest
+      .spyOn(service as any, 'createOrUpdateGroup')
+      .mockResolvedValue(group.id);
+
+    await service.updateRules({
+      id: group.id,
+      libraryId: 'lib-1',
+      dataType: 'movie',
+      name: 'Movies',
+      description: '',
+      rules: [],
+      useRules: true,
+      isActive: true,
+      arrAction: ServarrAction.UNMONITOR_DELETE_EXISTING,
+      radarrSettingsId: 1,
+      additionalArrSettingsIds: [2],
+    });
+
+    expect(collectionService.updateCollection).toHaveBeenCalledWith(
+      expect.objectContaining({
+        arrAction: ServarrAction.DELETE,
+        additionalArrSettingsIds: null,
+      }),
+    );
+  });
+
+  // Outside a movie library its members are shows or leagues, which Delete
+  // would take from Sonarr or Sportarr. A server that does not exist fails
+  // the collection's write, after the wipe.
+  it.each([
+    {
+      where: 'outside a movie library',
+      library: { id: '2', title: 'TV Shows', type: 'show' },
+      ids: { radarrSettingsId: 1, sonarrSettingsId: 1 },
+      exists: true,
+    },
+    {
+      where: 'for a Radarr server that does not exist',
+      library: { id: '2', title: 'More Movies', type: 'movie' },
+      ids: { radarrSettingsId: 999 },
+      exists: false,
+    },
+  ])(
+    "refuses Radarr's unmonitor and delete existing $where without wiping the collection first",
+    async ({ library, ids, exists }) => {
+      const collectionMediaRepository = { delete: jest.fn() };
+      const service = createRulesService({
+        ruleGroupRepository: {
+          findOne: jest.fn().mockResolvedValue({
+            id: 5,
+            collectionId: 42,
+            dataType: library.type,
+          }),
+        },
+        collectionMediaRepository,
+        exclusionRepo: { delete: jest.fn() },
+        collectionService: {
+          getCollection: jest
+            .fn()
+            .mockResolvedValue({ id: 42, libraryId: '1' }),
+          releaseMediaServerCollectionForReset: jest
+            .fn()
+            .mockResolvedValue(true),
+          saveCollection: jest.fn(),
+          addLogRecord: jest.fn(),
+        },
+        radarrSettingsRepo: { existsBy: jest.fn().mockResolvedValue(exists) },
+        mediaServerFactory: {
+          getService: jest.fn().mockReturnValue({
+            getLibraries: jest.fn().mockResolvedValue([library]),
+          }),
+        },
+      });
+
+      await expect(
+        service.updateRules({
+          id: 5,
+          libraryId: '2',
+          dataType: 'movie',
+          name: 'Movies',
+          description: '',
+          rules: [],
+          useRules: true,
+          isActive: true,
+          arrAction: ServarrAction.UNMONITOR_DELETE_EXISTING,
+          ...ids,
+        }),
+      ).rejects.toMatchObject({
+        status: 400,
+        message:
+          'UNMONITOR_DELETE_EXISTING is not supported for movie collections managed by Radarr. Supported: DELETE, UNMONITOR_DELETE_ALL, UNMONITOR, DO_NOTHING, CHANGE_QUALITY_PROFILE',
+      });
+      expect(collectionMediaRepository.delete).not.toHaveBeenCalled();
+    },
+  );
+
+  // A group saved without a media type has its collection's, which the rule
+  // editor sends on the next save; an API client may send back the null it
+  // read. Another type still resets it.
+  it.each([
+    { library: 'movie', sent: 'movie', reset: false },
+    { library: 'movie', sent: null, reset: false },
+    { library: 'show', sent: 'show', reset: false },
+    { library: 'show', sent: 'season', reset: true },
+  ] as const)(
+    'resets a $library group saved without a media type, sent $sent: $reset',
+    async ({ library, sent, reset }) => {
+      const collectionMediaRepository = { delete: jest.fn() };
+      const service = createRulesService({
+        rulesRepository: { delete: jest.fn(), save: jest.fn() },
+        ruleGroupRepository: {
+          findOne: jest
+            .fn()
+            .mockResolvedValue({ id: 5, collectionId: 42, dataType: null }),
+        },
+        collectionMediaRepository,
+        exclusionRepo: { delete: jest.fn() },
+        collectionService: {
+          getCollection: jest.fn().mockResolvedValue({
+            id: 42,
+            libraryId: 'lib-1',
+            type: library,
+            manualCollection: false,
+            manualCollectionName: '',
+          }),
+          saveCollection: jest.fn().mockResolvedValue(undefined),
+          releaseMediaServerCollectionForReset: jest
+            .fn()
+            .mockResolvedValue(true),
+          addLogRecord: jest.fn().mockResolvedValue(undefined),
+          updateCollection: jest
+            .fn()
+            .mockResolvedValue({ dbCollection: { id: 42 } }),
+        },
+        mediaServerFactory: {
+          getService: jest.fn().mockReturnValue({
+            cleanupCollectionForLibrary: jest.fn().mockResolvedValue(undefined),
+            getLibraries: jest
+              .fn()
+              .mockResolvedValue([
+                { id: 'lib-1', title: 'Library', type: library },
+              ]),
+          }),
+        },
+      });
+      jest.spyOn(service as any, 'createOrUpdateGroup').mockResolvedValue(5);
+
+      await service.updateRules({
+        id: 5,
+        libraryId: 'lib-1',
+        dataType: sent,
+        name: 'Renamed',
+        description: '',
+        rules: [],
+        useRules: true,
+        isActive: true,
+        arrAction: ServarrAction.DO_NOTHING,
+      });
+
+      expect(collectionMediaRepository.delete).toHaveBeenCalledTimes(
+        reset ? 1 : 0,
+      );
+    },
+  );
+
   const buildSortTransitionFixture = (options: {
     previousSort: string | null;
     nextSort: string | null;
