@@ -8,6 +8,8 @@ import {
   createPlexSeenBy,
 } from '../../../../../test/utils/data';
 import { MaintainerrLogger } from '../../../logging/logs.service';
+import cacheManager from '../../lib/cache';
+import PlexApi from '../../lib/plexApi';
 import { PlexMetadata } from '../../plex-api/interfaces/media.interface';
 import { PlexApiService } from '../../plex-api/plex-api.service';
 import { PlexAdapterService } from './plex-adapter.service';
@@ -1095,6 +1097,174 @@ describe('PlexAdapterService', () => {
       expect(logger.warn).toHaveBeenCalledWith(
         expect.stringContaining('1 failed move(s)'),
       );
+    });
+  });
+  describe('a trash-state read', () => {
+    // The real client on a stubbed transport, to see what reaches Plex and
+    // what the cached reads after it get.
+    const realPlex = (answer: (request: number) => unknown) => {
+      cacheManager.getCache('plexguid').data.flushAll();
+      const api = new PlexApiService(
+        {} as any,
+        logger as any,
+        undefined as any,
+      );
+      const client = new PlexApi({
+        hostname: 'plex.invalid',
+        port: 32400,
+        token: 'test',
+      });
+      (api as any).plexClient = client;
+      const requested: string[] = [];
+      (client as any).axios.defaults.adapter = async (config: any) => {
+        requested.push(config.url);
+        return {
+          data: await answer(requested.length),
+          status: 200,
+          statusText: 'OK',
+          headers: {},
+          config,
+        };
+      };
+      return { plex: new PlexAdapterService(api, logger as any), requested };
+    };
+    const movie = (ratingKey: string, extra: Partial<PlexMetadata> = {}) => ({
+      MediaContainer: {
+        Metadata: [createPlexMetadata({ ratingKey, type: 'movie', ...extra })],
+      },
+    });
+
+    // The collection handler's own reads, such as the folder an *arr delete
+    // rescans, act on the answer the decision was made on.
+    it('leaves its checked answer for the cached reads after it', async () => {
+      const { plex, requested } = realPlex(() => movie('11'));
+
+      await plex.getMetadata('11', { trashState: true, reuseMetadata: true });
+
+      await expect(plex.getMetadata('11')).resolves.toMatchObject({
+        id: '11',
+      });
+      expect(requested).toHaveLength(1);
+    });
+
+    // Test Media empties an item's cache while its episodes are read, and a
+    // browse caches it again: that copy is newer than the one read before.
+    it('keeps a copy cached while its episodes are read', async () => {
+      const season = (index: number) => ({
+        MediaContainer: {
+          Metadata: [
+            createPlexMetadata({
+              ratingKey: '11',
+              type: 'season',
+              index,
+              deletedAt: 100,
+              leafCount: 2,
+            }),
+          ],
+        },
+      });
+      const { plex, requested } = realPlex(async (request) => {
+        if (request === 2) {
+          plex.resetMetadataCache('11');
+          await plex.getMetadata('11');
+          return {
+            MediaContainer: {
+              size: 2,
+              Metadata: [
+                createPlexMetadata({
+                  ratingKey: '31',
+                  type: 'episode',
+                  deletedAt: 100,
+                }),
+                createPlexMetadata({ ratingKey: '32', type: 'episode' }),
+              ],
+            },
+          };
+        }
+        return season(request === 1 ? 2 : 3);
+      });
+
+      await expect(
+        plex.getMetadata('11', { trashState: true, reuseMetadata: true }),
+      ).resolves.toMatchObject({ index: 2 });
+      await expect(plex.getMetadata('11')).resolves.toMatchObject({
+        index: 3,
+      });
+      expect(requested).toHaveLength(3);
+    });
+
+    // Test Media's read: a slow one must not replace the handler's newer copy.
+    it('leaves the cache alone when not asked to', async () => {
+      const { plex, requested } = realPlex((request) =>
+        movie('11', { title: request === 1 ? 'Cached' : 'Fresh' }),
+      );
+      await plex.getMetadata('11');
+
+      await expect(
+        plex.getMetadata('11', { trashState: true }),
+      ).resolves.toMatchObject({ title: 'Fresh' });
+      await expect(plex.getMetadata('11')).resolves.toMatchObject({
+        title: 'Cached',
+      });
+      expect(requested).toHaveLength(2);
+    });
+
+    it.each([
+      ["a proxy's sign-in page", '<html>Sign in</html>'],
+      ["another item's row", movie('12')],
+      [
+        'a row it cannot map',
+        movie('11', {
+          Media: [{ Part: [{ id: 1 }] }],
+        } as Partial<PlexMetadata>),
+      ],
+    ])('keeps the cached copy over %s', async (description, answer) => {
+      const { plex, requested } = realPlex((request) =>
+        request === 1 ? movie('11', { title: 'Cached' }) : answer,
+      );
+      await plex.getMetadata('11');
+
+      await expect(
+        plex.getMetadata('11', { trashState: true, reuseMetadata: true }),
+      ).resolves.toBeUndefined();
+      await expect(plex.getMetadata('11')).resolves.toMatchObject({
+        title: 'Cached',
+      });
+      expect(requested).toHaveLength(2);
+    });
+
+    it.each([
+      [
+        'a movie whose media has no id',
+        () =>
+          plexApi.getMetadata.mockResolvedValue(
+            createPlexMetadata({
+              ratingKey: '11',
+              type: 'movie',
+              deletedAt: 1796468657,
+              Media: [{ Part: [{ id: 1 }] }],
+            } as Partial<PlexMetadata>),
+          ),
+      ],
+      [
+        'a season whose episode list is not a list',
+        () => {
+          plexApi.getMetadata.mockResolvedValue(
+            createPlexMetadata({
+              ratingKey: '11',
+              type: 'season',
+              deletedAt: 1796468657,
+            }),
+          );
+          plexApi.getChildrenMetadata.mockResolvedValue({} as any);
+        },
+      ],
+    ])('answers nothing for %s', async (description, answer) => {
+      answer();
+
+      await expect(
+        service.getMetadata('11', { trashState: true }),
+      ).resolves.toBeUndefined();
     });
   });
 });

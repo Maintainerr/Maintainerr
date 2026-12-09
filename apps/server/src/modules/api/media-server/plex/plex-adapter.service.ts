@@ -222,13 +222,30 @@ export class PlexAdapterService implements IMediaServerService {
       ? this.plexApi.getMetadata(itemId, false)
       : this.plexApi.getMetadata(itemId));
     if (!metadata) return undefined;
-    const item = PlexMapper.metadataToMediaItem(metadata);
-    if (readOptions.trashState) {
+    if (!readOptions.trashState) {
+      return PlexMapper.metadataToMediaItem(metadata);
+    }
+    // A trash state it cannot read through, or another item's row, decides
+    // nothing, as a failed read. The item's own row can be left for the reads
+    // that act on it, before its episodes are read: a copy cached meanwhile is
+    // newer and stays.
+    try {
+      const item = PlexMapper.metadataToMediaItem(metadata);
+      if (String(item.id) !== itemId) {
+        throw new Error(`Plex sent item ${item.id} for ${itemId}`);
+      }
+      if (readOptions.reuseMetadata) {
+        this.plexApi.rememberMetadata(itemId, metadata);
+      }
       await this.flagTrashedShowsAndSeasons([metadata], [item], {
         abortSignal: readOptions.abortSignal,
       });
+      return item;
+    } catch (error) {
+      readOptions.abortSignal?.throwIfAborted();
+      this.logger.debug(error);
+      return undefined;
     }
-    return item;
   }
 
   async getMetadataBatch(itemIds: string[]): Promise<MediaItem[]> {

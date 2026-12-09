@@ -728,6 +728,16 @@ export class PlexApiService {
   }
 
   /**
+   * Leaves an item read past the cache, once its caller has checked it, for
+   * the cached reads of it that follow.
+   */
+  public rememberMetadata(key: string, metadata: PlexMetadata): void {
+    this.plexClient.remember(`/library/metadata/${key}`, {
+      MediaContainer: { Metadata: [metadata] },
+    });
+  }
+
+  /**
    * Guid arrays for many items in one request. Verified on PMS 1.43.3: 240 ids
    * answer in one response, and an unresolvable id is left out of it rather
    * than failing the batch.
@@ -854,7 +864,16 @@ export class PlexApiService {
         signal,
       );
 
-      return response.MediaContainer.Metadata ?? [];
+      const children = response.MediaContainer.Metadata ?? [];
+      // A list that counts children but holds none is unreadable, not empty.
+      const counted =
+        response.MediaContainer.totalSize ?? response.MediaContainer.size ?? 0;
+      if (children.length === 0 && counted > 0) {
+        throw new Error(
+          `Plex counted ${counted} children of ${key}, sent none`,
+        );
+      }
+      return children;
     } catch (error) {
       // A stopped run, not a failed read.
       signal?.throwIfAborted();
@@ -2293,7 +2312,12 @@ export class PlexApiService {
         `/library/metadata/${plexId}`,
         false,
       );
-      return Boolean(response?.MediaContainer?.Metadata?.[0]);
+      // Only a 404 says the item is gone. A 200 without it, such as a proxy's
+      // sign-in page or a container that holds no row, says nothing.
+      if (!response?.MediaContainer?.Metadata?.[0]) {
+        throw new Error(`Plex sent no item ${plexId}`);
+      }
+      return true;
     } catch (error) {
       // plexApi._request wraps the AxiosError as Error with `cause`
       // pointing at the original; the response status lives there.

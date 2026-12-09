@@ -255,6 +255,18 @@ describe('PlexApiService.getMetadata', () => {
     ]);
   });
 
+  it('answers nothing for a child list that counts children but holds none', async () => {
+    const queryAll = jest.fn().mockResolvedValue({
+      MediaContainer: { size: 2, totalSize: 2 },
+    });
+
+    (service as any).plexClient = { queryAll };
+
+    await expect(
+      service.getChildrenMetadata('season-1', false),
+    ).resolves.toBeUndefined();
+  });
+
   it('stops a collection read with the run and passes the stop on', async () => {
     const run = new AbortController();
     // As axios answers a request cancelled in flight.
@@ -630,6 +642,17 @@ describe('PlexApiService.getMetadata', () => {
       (service as any).plexClient = { query };
 
       await expect(service.itemExists('123')).rejects.toBe(wrapped);
+    });
+
+    // Only a 404 says the item is gone.
+    it.each([
+      ["a proxy's sign-in page", '<html>Sign in</html>'],
+      ['a container without the row', { MediaContainer: { size: 1 } }],
+    ])('rethrows a 200 with %s', async (description, answer) => {
+      const query = jest.fn().mockResolvedValue(answer);
+      (service as any).plexClient = { query };
+
+      await expect(service.itemExists('123')).rejects.toThrow();
     });
 
     it('rethrows network errors with no response status', async () => {

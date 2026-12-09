@@ -64,6 +64,14 @@ class PlexApi {
     }
   }
 
+  /** Leaves `response` as the cached answer to `options`, as `query` would. */
+  remember<T>(options: RequestOptions | string, response: T): void {
+    if (typeof options === 'string') {
+      options = { uri: options };
+    }
+    this.cache.data.set(this.serializeCacheKey(options), response);
+  }
+
   /**
    * Queries all items with the given options, will fetch all pages.
    *

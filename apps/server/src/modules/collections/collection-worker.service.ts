@@ -4,6 +4,7 @@ import {
   CollectionHandlerStartedEventDto,
   MaintainerrEvent,
   MediaItem,
+  MediaServerFeature,
 } from '@maintainerr/contracts';
 import { Injectable } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
@@ -42,6 +43,7 @@ import { Collection } from './entities/collection.entities';
 import {
   CollectionMedia,
   hasCollectionMediaManualMembership,
+  hasCollectionMediaRuleMembership,
 } from './entities/collection_media.entities';
 import { ServarrAction } from './interfaces/collection.interface';
 
@@ -158,6 +160,57 @@ export class CollectionWorkerService extends TaskBase {
 
       return !isMediaItemExcluded(cascade, item);
     });
+  }
+
+  /**
+   * A member only its rule keeps, read past the cache, and why it is not
+   * handled yet: a file can go into the trash after the last rule run, which
+   * holds such a member only from the next run on (#4207). A read that answers
+   * nothing holds it too, unless the server confirms the item is gone, which
+   * leaves the member to the handler as before.
+   */
+  private async readTrashState(
+    mediaServer: IMediaServerService,
+    mediaServerId: string,
+  ): Promise<{ item?: MediaItem; holdReason?: string }> {
+    let item: MediaItem | undefined;
+    try {
+      item = await mediaServer.getMetadata(mediaServerId, {
+        trashState: true,
+        reuseMetadata: true,
+      });
+    } catch (error) {
+      // Outside the read contract, which answers undefined: handled as before.
+      this.logger.debug(error);
+      return {};
+    }
+    if (item) {
+      if (!item.trashed) {
+        return { item };
+      }
+      return {
+        item,
+        holdReason: item.trashedUnconfirmed
+          ? 'its trash state could not be read'
+          : "it is in the media server's trash",
+      };
+    }
+    let gone = false;
+    try {
+      gone = !(await mediaServer.itemExists(mediaServerId));
+    } catch (error) {
+      this.logger.debug(error);
+    }
+    if (!gone) {
+      return { holdReason: 'its trash state could not be read' };
+    }
+    // Gone: a cached copy, if any, still names it in the notification.
+    try {
+      return { item: await mediaServer.getMetadata(mediaServerId) };
+    } catch (error) {
+      this.logger.debug(error);
+      return {};
+    }
   }
 
   protected async executeTask() {
@@ -330,6 +383,8 @@ export class CollectionWorkerService extends TaskBase {
         emitProgressedEvent();
       }
 
+      const readsTrash = mediaServer.supportsFeature(MediaServerFeature.TRASH);
+
       for (const collectionGroup of collectionHandleMediaGroup) {
         const collection = collectionGroup.collection;
         const collectionMedia = collectionGroup.mediaToHandle;
@@ -349,6 +404,14 @@ export class CollectionWorkerService extends TaskBase {
         // Memoizes only the full-library listings the id fallback reads; every
         // identity lookup and post-deletion read stays fresh.
         const libraryReads = new ArrLookupCache();
+        let heldInTrash = 0;
+        const countProcessed = () => {
+          if (progressedEvent) {
+            progressedEvent.processingCollection!.processedMedias++;
+            progressedEvent.processedMedias++;
+          }
+          emitProgressedEvent();
+        };
 
         for (const media of collectionMedia) {
           // Snapshot the metadata before handling: a delete-style action removes
@@ -356,11 +419,33 @@ export class CollectionWorkerService extends TaskBase {
           // title lookup would come back empty and fall back to a generic
           // "no longer exists" message (#3249). Best-effort - an unresolved
           // snapshot just defers to that lookup, preserving prior behaviour.
+          // A member only its rule keeps is read for its trash state instead.
           let mediaData: MediaItem | undefined;
-          try {
-            mediaData = await mediaServer.getMetadata(media.mediaServerId);
-          } catch (error) {
-            this.logger.debug(error);
+          let holdReason: string | undefined;
+          if (
+            readsTrash &&
+            hasCollectionMediaRuleMembership(media) &&
+            !hasCollectionMediaManualMembership(media)
+          ) {
+            ({ item: mediaData, holdReason } = await this.readTrashState(
+              mediaServer,
+              media.mediaServerId,
+            ));
+          } else {
+            try {
+              mediaData = await mediaServer.getMetadata(media.mediaServerId);
+            } catch (error) {
+              this.logger.debug(error);
+            }
+          }
+
+          if (holdReason) {
+            heldInTrash++;
+            this.logger.debug(
+              `Deferring media with id ${media.mediaServerId} in collection '${collection.title}': ${holdReason}`,
+            );
+            countProcessed();
+            continue;
           }
 
           let result: HandleMediaResult = 'failed';
@@ -411,11 +496,13 @@ export class CollectionWorkerService extends TaskBase {
             }
           }
 
-          if (progressedEvent) {
-            progressedEvent.processingCollection!.processedMedias++;
-            progressedEvent.processedMedias++;
-          }
-          emitProgressedEvent();
+          countProcessed();
+        }
+
+        if (heldInTrash > 0) {
+          this.logger.log(
+            `Deferring ${heldInTrash} media item(s) in collection '${collection.title}' to the next run: in the media server's trash, or their trash state could not be read`,
+          );
         }
 
         // handle notification

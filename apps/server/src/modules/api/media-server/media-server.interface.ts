@@ -60,6 +60,9 @@ export interface MediaServerReadOptions {
   // current data rather than a cache. Plex reads their episodes for it, so
   // only the callers that decide on it ask.
   trashState?: boolean;
+  // With trashState: leave a checked answer for the cached reads of the same
+  // item that act on the decision, as the collection handler's do.
+  reuseMetadata?: boolean;
 }
 
 export interface IMediaServerService {
