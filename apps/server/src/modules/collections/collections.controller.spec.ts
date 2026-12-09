@@ -37,10 +37,18 @@ describe('CollectionsController', () => {
     arrAction: ServarrAction.UNMONITOR_DELETE_EXISTING,
   };
 
+  const radarrCollection = {
+    ...episodeCollection,
+    type: 'movie' as const,
+    libraryId: '1',
+    title: 'Movies',
+  };
+
   const collectionsService = {
     createCollectionWithChildren: jest.fn(),
     updateCollection: jest.fn(),
     getCollectionRecord: jest.fn(),
+    sendsToRadarr: jest.fn(),
     getCollectionMediaRecord: jest.fn(),
     MediaCollectionActionWithContext: jest.fn(),
     bulkMediaCollectionAction: jest.fn(),
@@ -167,6 +175,73 @@ describe('CollectionsController', () => {
       expect(collectionsService[write]).not.toHaveBeenCalled();
     },
   );
+
+  // Radarr runs it as Delete, and the API documents it for every *arr. The PUT
+  // leaves the Radarr server out, so the stored one decides.
+  it.each([
+    {
+      route: 'POST',
+      save: () =>
+        controller.createCollection({
+          collection: { ...radarrCollection, radarrSettingsId: 1 },
+        }),
+      write: 'createCollectionWithChildren' as const,
+    },
+    {
+      route: 'PUT',
+      save: () => controller.updateCollection({ ...radarrCollection, id: 43 }),
+      write: 'updateCollection' as const,
+    },
+  ])(
+    "$route saves Radarr's unmonitor and delete existing as Delete",
+    async ({ save, write }) => {
+      collectionsService.getCollectionRecord.mockResolvedValue(
+        createCollection({ id: 43, type: 'movie', radarrSettingsId: 1 }),
+      );
+      collectionsService.sendsToRadarr.mockResolvedValue(true);
+
+      await save();
+
+      expect(collectionsService[write].mock.calls[0][0]).toMatchObject({
+        arrAction: ServarrAction.DELETE,
+        additionalArrSettingsIds: null,
+      });
+    },
+  );
+
+  // The handler sends a show library's items to Sonarr or Sportarr whatever
+  // type the request names, so the alias would run their whole-item Delete.
+  it('refuses a movie collection in a library that is not a movie library the action it sent', async () => {
+    collectionsService.sendsToRadarr.mockResolvedValue(false);
+
+    await expect(
+      controller.createCollection({
+        collection: {
+          ...radarrCollection,
+          libraryId: '2',
+          radarrSettingsId: 1,
+        },
+      }),
+    ).rejects.toThrow('UNMONITOR_DELETE_EXISTING is not supported');
+    expect(collectionsService.sendsToRadarr).toHaveBeenCalledWith(
+      expect.objectContaining({ libraryId: '2', radarrSettingsId: 1 }),
+    );
+  });
+
+  // Radarr cannot take a show's actions, so nothing is converted, and the
+  // refusal names the action that was sent.
+  it('refuses a show collection with only a Radarr server the action it sent', async () => {
+    await expect(
+      controller.createCollection({
+        collection: {
+          ...episodeCollection,
+          type: 'show',
+          title: 'Shows',
+          radarrSettingsId: 1,
+        },
+      }),
+    ).rejects.toThrow('UNMONITOR_DELETE_EXISTING is not supported');
+  });
 
   it('allows manual removal actions without a collection id', async () => {
     collectionsService.MediaCollectionActionWithContext.mockResolvedValue({

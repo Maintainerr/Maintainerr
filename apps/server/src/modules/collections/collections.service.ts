@@ -53,6 +53,7 @@ import { OverlayProcessorService } from '../overlays/overlay-processor.service';
 import { Exclusion } from '../rules/entities/exclusion.entities';
 import { RuleGroup } from '../rules/entities/rule-group.entities';
 import { SettingsDataService } from '../settings/settings-data.service';
+import { referencesExist } from './arr-action-support';
 import { CollectionPosterService } from './collection-poster.service';
 import { Collection } from './entities/collection.entities';
 import {
@@ -211,6 +212,29 @@ export class CollectionsService {
    */
   private async getMediaServerType(): Promise<MediaServerType | null> {
     return this.mediaServerFactory.getConfiguredServerType();
+  }
+
+  /**
+   * Whether the collection handler sends a collection's items to its Radarr
+   * server, in a save that can be written: a movie library, and every server
+   * and overlay template it names existing. False when any cannot be read.
+   */
+  async sendsToRadarr(
+    collection: Parameters<typeof referencesExist>[1] & { libraryId: string },
+  ): Promise<boolean> {
+    try {
+      if (!(await referencesExist(this.connection, collection))) {
+        return false;
+      }
+      const libraries = await (await this.getMediaServer()).getLibraries();
+      return (libraries ?? []).some(
+        (library) =>
+          library.id === collection.libraryId && library.type === 'movie',
+      );
+    } catch (error) {
+      this.logger.debug(error);
+      return false;
+    }
   }
 
   async getCollection(id?: number, title?: string) {
