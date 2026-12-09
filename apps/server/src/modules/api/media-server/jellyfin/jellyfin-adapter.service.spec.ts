@@ -10,6 +10,7 @@ import {
   jellyfinWatchSnapshotCacheKey,
 } from './jellyfin.constants';
 import { NO_TIMEOUT } from '../../lib/httpTimeouts';
+import { withRunSnapshots } from '../../lib/runSnapshots';
 import { JellyfinAdapterService } from './jellyfin-adapter.service';
 import { JELLYFIN_BATCH_SIZE, JELLYFIN_CACHE_TTL } from './jellyfin.constants';
 
@@ -1037,6 +1038,28 @@ describe('JellyfinAdapterService', () => {
       // persisting it would read as an empty show for the whole TTL.
       jellyfinApiMocks.getItems.mockRejectedValue(new Error('boom'));
 
+      await expect(
+        service.getChildrenMetadata('season-1', 'episode'),
+      ).resolves.toEqual([]);
+      expect(jellyfinCacheMocks.data.set).not.toHaveBeenCalled();
+    });
+
+    // A proxy in front of Jellyfin can answer 200 with a sign-in page. A strict
+    // read must fail on it, or a show counts as having no episodes.
+    it('treats a 200 without an item list as a failed read', async () => {
+      jellyfinApiMocks.getSeasons.mockResolvedValue({
+        data: '<html>Sign in</html>',
+      });
+      jellyfinApiMocks.getItems.mockResolvedValue({
+        data: { TotalRecordCount: 1 },
+      });
+
+      await expect(
+        service.getChildrenMetadata('show-1', 'season', true),
+      ).rejects.toThrow();
+      await expect(
+        service.getChildrenMetadata('season-1', 'episode', true),
+      ).rejects.toThrow();
       await expect(
         service.getChildrenMetadata('season-1', 'episode'),
       ).resolves.toEqual([]);
@@ -2194,6 +2217,31 @@ describe('JellyfinAdapterService', () => {
 
       const items = await service.getPlaylistItems('playlist-other');
       expect(items.map(({ id }) => id)).toEqual(['movie-3']);
+    });
+
+    // A show read across two snapshots counts against both, and a client a
+    // settings save cleared must not answer "in no playlist".
+    it("keeps a rule run's playlists through a Test Media reset and a settings save", async () => {
+      const itemIds = async () =>
+        (await service.getPlaylistItems('playlist-other')).map(({ id }) => id);
+
+      const reads = await withRunSnapshots(async () => {
+        const before = await itemIds();
+        jellyfinApiMocks.getPlaylistItems.mockImplementation(
+          async (args: { userId: string; playlistId: string }) => {
+            const response = await readPlaylist(args);
+            response.data.Items.push({ Id: 'movie-4', Type: 'Movie' });
+            return response;
+          },
+        );
+        service.resetMetadataCache();
+        const afterReset = await itemIds();
+        service.uninitialize();
+        return [before, afterReset, await itemIds()];
+      });
+
+      expect(reads).toEqual([['movie-3'], ['movie-3'], ['movie-3']]);
+      await expect(service.getPlaylists('')).rejects.toThrow();
     });
 
     // A rule run flushes the caches when it starts, and a read still pending
