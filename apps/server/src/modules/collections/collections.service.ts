@@ -213,6 +213,22 @@ export class CollectionsService {
     return this.mediaServerFactory.getConfiguredServerType();
   }
 
+  /**
+   * Whether the collection handler sends this library's items to Radarr: a
+   * movie library. False when the libraries cannot be read.
+   */
+  async isMovieLibrary(libraryId: string): Promise<boolean> {
+    try {
+      const libraries = await (await this.getMediaServer()).getLibraries();
+      return (libraries ?? []).some(
+        (library) => library.id === libraryId && library.type === 'movie',
+      );
+    } catch (error) {
+      this.logger.debug(error);
+      return false;
+    }
+  }
+
   async getCollection(id?: number, title?: string) {
     try {
       if (title) {

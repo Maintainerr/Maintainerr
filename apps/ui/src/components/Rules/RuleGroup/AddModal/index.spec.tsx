@@ -10,6 +10,7 @@ import {
 import type { IConstants } from '../../../../contexts/constants-context'
 import { buildQuerySuccessResult } from '../../../../test-utils/queryResults'
 import { fireEvent, render, screen } from '../../../../test-utils/render'
+import { buildRuleGroup } from '../../../../test-utils/ruleGroups'
 import AddModal, {
   getStoredLibraryFallbackState,
   ruleGroupFormSchema,
@@ -222,6 +223,61 @@ describe('ruleGroupFormSchema', () => {
 })
 
 describe('AddModal', () => {
+  // The server saves it as that Delete too, so Save must not refuse it. A
+  // group the API created in a movie library may have no media type.
+  it.each([['movie' as const], [undefined]])(
+    'opens a Radarr rule saved with unmonitor and delete existing as Delete (media type %s)',
+    (dataType) => {
+      vi.mocked(useMediaServerLibraries).mockReturnValue(
+        buildQuerySuccessResult<MediaLibrary[]>([
+          { id: 'movies', title: 'Movies', type: 'movie' },
+        ]),
+      )
+      vi.mocked(useRuleConstants).mockReturnValue(
+        buildQuerySuccessResult<IConstants>({ applications: [] }),
+      )
+      vi.mocked(useServarrSettings).mockImplementation((type) =>
+        buildQuerySuccessResult<IServarrSetting[]>(
+          type === 'radarr'
+            ? [{ id: 1, serverName: 'radarr 1', url: '', apiKey: '' }]
+            : [],
+        ),
+      )
+
+      render(
+        <MemoryRouter>
+          <AddModal
+            onCancel={vi.fn()}
+            onSuccess={vi.fn()}
+            editData={buildRuleGroup({
+              libraryId: 'movies',
+              dataType,
+              collection: {
+                libraryId: 'movies',
+                title: 'Movies',
+                isActive: true,
+                type: 'movie',
+                arrAction: ServarrAction.UNMONITOR_DELETE_EXISTING,
+                radarrSettingsId: 1,
+                media: [],
+                manualCollection: false,
+                manualCollectionName: '',
+                addDate: new Date(0),
+                handledMediaAmount: 0,
+                lastDurationInSeconds: 0,
+                keepLogsForMonths: 6,
+              },
+            })}
+          />
+        </MemoryRouter>,
+      )
+
+      expect(
+        screen.getByLabelText<HTMLSelectElement>('Radarr action').value,
+      ).toBe(String(ServarrAction.DELETE))
+    },
+  )
+
   // Radarr server 2 and Sonarr server 2 are different servers.
   it('drops the additional servers ticked for the previous library', () => {
     vi.mocked(useMediaServerLibraries).mockReturnValue(

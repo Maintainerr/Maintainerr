@@ -28,6 +28,7 @@ import {
   OverlayTemplate,
   parseCollectionSortKey,
   SERVARR_ACTIONS,
+  savedArrAction,
   ServarrAction,
   servarrActionManager,
   supportedServarrActions,
@@ -439,8 +440,18 @@ const buildFormDefaults = (editData?: IRuleGroup): RuleGroupFormValues => ({
   name: editData?.name ?? '',
   description: editData?.description ?? '',
   libraryId: editData?.libraryId ? editData.libraryId.toString() : '',
-  dataType: editData?.dataType ? editData.dataType.toString() : '',
-  arrAction: editData?.collection?.arrAction ?? undefined,
+  // A group saved without a media type (the API asks for one only in a TV
+  // library) takes its collection's.
+  dataType: editData?.dataType ?? editData?.collection?.type ?? '',
+  // A Radarr rule saved with "unmonitor and delete existing" opens as the
+  // Delete it runs, which the server saves it as too.
+  arrAction:
+    editData?.collection?.arrAction == null
+      ? undefined
+      : savedArrAction({
+          ...editData.collection,
+          type: editData.dataType ?? editData.collection.type,
+        }),
   deleteAfterDays: editData?.collection?.deleteAfterDays ?? undefined,
   keepLogsForMonths: editData?.collection?.keepLogsForMonths ?? 6,
   tautulliWatchedPercentOverride:
