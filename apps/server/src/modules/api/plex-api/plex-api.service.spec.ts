@@ -16,6 +16,7 @@ import { NO_TIMEOUT } from '../lib/httpTimeouts';
 import PlexApi from '../lib/plexApi';
 import { PlexApiService } from './plex-api.service';
 import { PlexTvApi } from '../lib/plextvApi';
+import { withRunSnapshots } from '../lib/runSnapshots';
 
 const createDeferred = () => {
   let resolve: () => void;
@@ -1749,6 +1750,24 @@ describe('PlexApiService.getPlaylists', () => {
     service.resetMetadataCache('1');
 
     expect(await titles('2')).toEqual(['Sample Playlist B']);
+  });
+
+  // A show read across two snapshots counts against both.
+  it("keeps a rule run's playlists through Test Media's reset", async () => {
+    const reads = await withRunSnapshots(async () => {
+      const before = await titles('3');
+      query.mockImplementation(async ({ uri }: { uri: string }) => {
+        const response = await readItems({ uri });
+        if (uri.includes('101')) {
+          response.MediaContainer.Metadata.push({ ratingKey: '3' });
+        }
+        return response;
+      });
+      service.resetMetadataCache('3');
+      return [before, await titles('3')];
+    });
+
+    expect(reads).toEqual([[], []]);
   });
 
   // A rule run flushes the caches when it starts, and a read still pending

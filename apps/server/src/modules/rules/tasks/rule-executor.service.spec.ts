@@ -12,6 +12,8 @@ import {
   createPlexLibraryItem,
   createPlexMetadata,
 } from '../../../../test/utils/data';
+import cacheManager from '../../api/lib/cache';
+import { readSnapshot } from '../../api/lib/runSnapshots';
 import { MediaServerFactory } from '../../api/media-server/media-server.factory';
 import { PlexAdapterService } from '../../api/media-server/plex/plex-adapter.service';
 import PlexApi from '../../api/lib/plexApi';
@@ -185,6 +187,7 @@ describe('RuleExecutorService', () => {
       recentlyHandledMedia,
       servarrTagService,
       tracearrApi,
+      comparatorFactory,
     };
   };
 
@@ -355,6 +358,48 @@ describe('RuleExecutorService', () => {
     ).resolves.toEqual({ status: 'success' });
 
     expect(tracearrApi.prefetchHistory).toHaveBeenCalledTimes(1);
+  });
+
+  // Test Media flushes the playlist cache, and a long run outlives its expiry;
+  // a show read across two snapshots counts against both.
+  it('keeps one playlist snapshot for the whole run, across pages', async () => {
+    const { service, rulesService, comparatorFactory, mediaServer } =
+      createService(MediaServerType.PLEX);
+    // One item more than a page, so the run evaluates two pages.
+    mediaServer.getLibraryContents.mockResolvedValue({
+      items: [],
+      totalSize: 51,
+    });
+    const ruleGroup = {
+      id: 13,
+      name: 'Playlist group',
+      isActive: true,
+      libraryId: 'library-1',
+      useRules: true,
+      rules: [],
+      collectionId: 1,
+      collection: { title: 'Test Collection' },
+    };
+    rulesService.getRuleGroup.mockResolvedValue(ruleGroup as any);
+    rulesService.getRuleGroupById.mockResolvedValue(ruleGroup as any);
+    let reads = 0;
+    const read = () => Promise.resolve(++reads);
+    const seen: number[] = [];
+    (
+      comparatorFactory.create().executeRulesWithData as jest.Mock
+    ).mockImplementation(async () => {
+      seen.push(await readSnapshot('plexplaylists', 'playlists', read));
+      cacheManager.getCache('plexplaylists').data.flushAll();
+      return {
+        stats: [],
+        data: [],
+        transientFailureMediaIds: new Set<string>(),
+      };
+    });
+
+    await service.executeForRuleGroups(13, new AbortController().signal);
+
+    expect(seen).toEqual([1, 1]);
   });
 
   it('emits a single failed rule notification when collection handling fails', async () => {

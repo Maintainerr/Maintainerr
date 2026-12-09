@@ -64,6 +64,7 @@ import { createPrefetchProgressReporter } from '../../../../utils/prefetch-progr
 import cacheManager, { type Cache } from '../../lib/cache';
 import { applyHttpRetry } from '../../lib/httpRetry';
 import { NO_TIMEOUT } from '../../lib/httpTimeouts';
+import { readSnapshot } from '../../lib/runSnapshots';
 import {
   isBlankMediaServerId,
   isForeignServerId,
@@ -1176,9 +1177,15 @@ export class JellyfinAdapterService implements IMediaServerService {
           enableUserData: true,
         });
 
+        // A 200 without a list (a proxy's sign-in page, say) is a failed
+        // read, not a show without seasons.
+        const seasons = response.data.Items;
+        if (!Array.isArray(seasons)) {
+          throw new Error(`Jellyfin returned no item list for ${parentId}`);
+        }
         return this.cacheChildren(
           cacheKey,
-          (response.data.Items || []).map(JellyfinMapper.toMediaItem),
+          seasons.map(JellyfinMapper.toMediaItem),
         );
       }
 
@@ -1206,9 +1213,13 @@ export class JellyfinAdapterService implements IMediaServerService {
           childType === 'episode' ? [LocationType.Virtual] : undefined,
       });
 
+      const items = response.data.Items;
+      if (!Array.isArray(items)) {
+        throw new Error(`Jellyfin returned no item list for ${parentId}`);
+      }
       return this.cacheChildren(
         cacheKey,
-        (response.data.Items || [])
+        items
           .filter((item) => !isMissingEpisodePlaceholder(item))
           .map(JellyfinMapper.toMediaItem),
       );
@@ -2708,36 +2719,23 @@ export class JellyfinAdapterService implements IMediaServerService {
    * playlist".
    */
   async getPlaylists(libraryId: string): Promise<MediaPlaylist[]> {
-    if (!this.api) return [];
-
     const snapshot = await this.getPlaylistSnapshot(libraryId);
     return [...snapshot.values()].map(({ playlist }) => playlist);
   }
 
   /** Items of any user's playlist. Throws like getPlaylists. */
   async getPlaylistItems(playlistId: string): Promise<MediaItem[]> {
-    if (!this.api) return [];
-
     // Library id '' is the unfiltered listing, so every playlist is in it.
     const snapshot = await this.getPlaylistSnapshot('');
     return [...(snapshot.get(playlistId)?.items.values() ?? [])];
   }
 
-  /**
-   * One read per rule run, shared by concurrent callers and kept if it fails.
-   * The pending read itself is cached, so the flush at a run's start also drops
-   * a read that began before the run.
-   */
   private getPlaylistSnapshot(
     libraryId: string,
   ): Promise<JellyfinPlaylistSnapshot> {
-    const cache = cacheManager.getCache('jellyfinplaylists').data;
-    let snapshot = cache.get<Promise<JellyfinPlaylistSnapshot>>(libraryId);
-    if (snapshot === undefined) {
-      snapshot = this.fetchPlaylistSnapshot(libraryId);
-      cache.set(libraryId, snapshot);
-    }
-    return snapshot;
+    return readSnapshot('jellyfinplaylists', libraryId, () =>
+      this.fetchPlaylistSnapshot(libraryId),
+    );
   }
 
   private async fetchPlaylistSnapshot(
@@ -2746,6 +2744,9 @@ export class JellyfinAdapterService implements IMediaServerService {
     const snapshot: JellyfinPlaylistSnapshot = new Map();
 
     try {
+      // Without a client every user lists no playlists, which would look
+      // like a complete read; a settings save clears it mid-run.
+      if (!this.api) throw new Error('Jellyfin API not initialized');
       const users = await this.getUsers(true);
       const readUsers = await this.mapUsersBatched(async (user) => {
         // Jellyfin playlists are not library-specific, but we filter by

@@ -26,6 +26,7 @@ import { Settings } from '../../settings/entities/settings.entities';
 import { SettingsDataService } from '../../settings/settings-data.service';
 import PlexApi from '../lib/plexApi';
 import PlexTvApi, { PlexTokenValidation, PlexUser } from '../lib/plextvApi';
+import { readSnapshot } from '../lib/runSnapshots';
 import { CollectionHubSettingsDto } from './dto/collection-hub-settings.dto';
 import { EPlexDataType } from './enums/plex-data-type-enum';
 import {
@@ -1292,20 +1293,10 @@ export class PlexApiService {
     return [...(snapshot.get(ratingKey) ?? [])];
   }
 
-  /**
-   * One read per rule run, shared by concurrent callers and kept if it fails.
-   * The pending read itself is cached, so the flush at a run's start also drops
-   * a read that began before the run.
-   */
   private getPlaylistSnapshot(): Promise<PlexPlaylistSnapshot> {
-    const cache = cacheManager.getCache('plexplaylists').data;
-    let snapshot =
-      cache.get<Promise<PlexPlaylistSnapshot>>(VIDEO_PLAYLISTS_URI);
-    if (snapshot === undefined) {
-      snapshot = this.fetchPlaylistSnapshot();
-      cache.set(VIDEO_PLAYLISTS_URI, snapshot);
-    }
-    return snapshot;
+    return readSnapshot('plexplaylists', VIDEO_PLAYLISTS_URI, () =>
+      this.fetchPlaylistSnapshot(),
+    );
   }
 
   private async fetchPlaylistSnapshot(): Promise<PlexPlaylistSnapshot> {
