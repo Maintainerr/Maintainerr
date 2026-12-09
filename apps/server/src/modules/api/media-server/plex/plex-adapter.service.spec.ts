@@ -1119,7 +1119,7 @@ describe('PlexAdapterService', () => {
       (client as any).axios.defaults.adapter = async (config: any) => {
         requested.push(config.url);
         return {
-          data: answer(requested.length),
+          data: await answer(requested.length),
           status: 200,
           statusText: 'OK',
           headers: {},
@@ -1145,6 +1145,52 @@ describe('PlexAdapterService', () => {
         id: '11',
       });
       expect(requested).toHaveLength(1);
+    });
+
+    // Test Media empties an item's cache while its episodes are read, and a
+    // browse caches it again: that copy is newer than the one read before.
+    it('keeps a copy cached while its episodes are read', async () => {
+      const season = (index: number) => ({
+        MediaContainer: {
+          Metadata: [
+            createPlexMetadata({
+              ratingKey: '11',
+              type: 'season',
+              index,
+              deletedAt: 100,
+              leafCount: 2,
+            }),
+          ],
+        },
+      });
+      const { plex, requested } = realPlex(async (request) => {
+        if (request === 2) {
+          plex.resetMetadataCache('11');
+          await plex.getMetadata('11');
+          return {
+            MediaContainer: {
+              size: 2,
+              Metadata: [
+                createPlexMetadata({
+                  ratingKey: '31',
+                  type: 'episode',
+                  deletedAt: 100,
+                }),
+                createPlexMetadata({ ratingKey: '32', type: 'episode' }),
+              ],
+            },
+          };
+        }
+        return season(request === 1 ? 2 : 3);
+      });
+
+      await expect(
+        plex.getMetadata('11', { trashState: true, reuseMetadata: true }),
+      ).resolves.toMatchObject({ index: 2 });
+      await expect(plex.getMetadata('11')).resolves.toMatchObject({
+        index: 3,
+      });
+      expect(requested).toHaveLength(3);
     });
 
     // Test Media's read: a slow one must not replace the handler's newer copy.

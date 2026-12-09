@@ -226,19 +226,20 @@ export class PlexAdapterService implements IMediaServerService {
       return PlexMapper.metadataToMediaItem(metadata);
     }
     // A trash state it cannot read through, or another item's row, decides
-    // nothing, as a failed read. A checked one can be left for the reads that
-    // act on it.
+    // nothing, as a failed read. The item's own row can be left for the reads
+    // that act on it, before its episodes are read: a copy cached meanwhile is
+    // newer and stays.
     try {
       const item = PlexMapper.metadataToMediaItem(metadata);
       if (String(item.id) !== itemId) {
         throw new Error(`Plex sent item ${item.id} for ${itemId}`);
       }
-      await this.flagTrashedShowsAndSeasons([metadata], [item], {
-        abortSignal: readOptions.abortSignal,
-      });
       if (readOptions.reuseMetadata) {
         this.plexApi.rememberMetadata(itemId, metadata);
       }
+      await this.flagTrashedShowsAndSeasons([metadata], [item], {
+        abortSignal: readOptions.abortSignal,
+      });
       return item;
     } catch (error) {
       readOptions.abortSignal?.throwIfAborted();
