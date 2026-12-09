@@ -2,6 +2,7 @@ import {
   ArrDiskspaceResource,
   DISKSPACE_REMAINING_PERCENT_PROPERTY,
   DISKSPACE_REMAINING_PROPERTY,
+  hasReliableTotalSpace,
   normalizeDiskPath,
 } from '@maintainerr/contracts';
 import { RuleDto } from '../dtos/rule.dto';
@@ -49,7 +50,9 @@ export function computeDiskspaceGiB(
     return parseFloat((totalFree / GiB).toFixed(1));
   }
 
-  if (diskspace.some((entry) => entry.hasAccurateTotalSpace === false)) {
+  // One entry without a total would add its free space to the percentage but
+  // nothing to the total it is divided by (#4049).
+  if (!diskspace.every(hasReliableTotalSpace)) {
     return null;
   }
 
