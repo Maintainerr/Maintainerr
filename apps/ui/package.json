@@ -29,7 +29,7 @@
     "@tanstack/react-query": "^5.108.5",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
-    "axios": "^1.21.1",
+    "axios": "^1.22.0",
     "bowser": "^2.15.1",
     "clsx": "^2.1.1",
     "compare-versions": "^6.1.1",
