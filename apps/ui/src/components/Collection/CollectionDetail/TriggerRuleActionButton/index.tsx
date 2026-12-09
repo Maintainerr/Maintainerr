@@ -1,7 +1,7 @@
 import { PlayIcon } from '@heroicons/react/solid'
 import { t as globalT } from '@lingui/core/macro'
 import { Trans, useLingui } from '@lingui/react/macro'
-import { savedArrAction, ServarrAction } from '@maintainerr/contracts'
+import { effectiveArrAction, ServarrAction } from '@maintainerr/contracts'
 import { useQueryClient } from '@tanstack/react-query'
 import {
   invalidateCollectionQueries,
@@ -20,9 +20,8 @@ interface TriggerRuleActionButtonProps {
 const getActionSummary = (collection: ICollection) => {
   // Sportarr-managed collections hold leagues/events rather than shows.
   const isSportarr = collection.sportarrSettingsId != null
-  // The action the handler runs: a Radarr movie collection's "unmonitor and
-  // delete existing" is a Delete.
-  switch (savedArrAction(collection)) {
+  // What the handler runs: Radarr's "unmonitor and delete existing" deletes.
+  switch (effectiveArrAction(collection)) {
     case ServarrAction.DELETE:
       return collection.type === 'show'
         ? isSportarr

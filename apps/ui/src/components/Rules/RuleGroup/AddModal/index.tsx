@@ -17,6 +17,7 @@ import {
   Application,
   DEFAULT_OVERLAY_SCOPE,
   DELETE_AFTER_MAX_DAYS,
+  effectiveArrAction,
   isValidMediaItemType,
   leftoverCleanupScope,
   MediaItemType,
@@ -28,7 +29,6 @@ import {
   OverlayTemplate,
   parseCollectionSortKey,
   SERVARR_ACTIONS,
-  savedArrAction,
   ServarrAction,
   servarrActionManager,
   supportedServarrActions,
@@ -258,8 +258,6 @@ const buildSportarrEpisodeActionOptions = () =>
   })
 
 // The editor flags, and Save refuses, what the server refuses on save (#4137).
-// A Radarr movie collection's "unmonitor and delete existing" goes as stored:
-// the server saves it as the Delete it runs where Radarr runs it.
 const isSupportedArrAction = (data: {
   dataType: string
   arrAction?: number
@@ -273,7 +271,7 @@ const isSupportedArrAction = (data: {
     data.dataType,
     servarrActionManager(data.dataType, data),
   ).includes(
-    savedArrAction({
+    effectiveArrAction({
       ...data,
       type: data.dataType,
       arrAction: data.arrAction,
@@ -448,9 +446,7 @@ const buildFormDefaults = (editData?: IRuleGroup): RuleGroupFormValues => ({
   name: editData?.name ?? '',
   description: editData?.description ?? '',
   libraryId: editData?.libraryId ? editData.libraryId.toString() : '',
-  // A group saved without a media type (the API asks for one only in a TV
-  // library) takes its collection's.
-  dataType: editData?.dataType ?? editData?.collection?.type ?? '',
+  dataType: editData?.dataType ? editData.dataType.toString() : '',
   arrAction: editData?.collection?.arrAction ?? undefined,
   deleteAfterDays: editData?.collection?.deleteAfterDays ?? undefined,
   keepLogsForMonths: editData?.collection?.keepLogsForMonths ?? 6,
@@ -618,6 +614,18 @@ const AddModal = (props: AddModal) => {
     sonarrSettingsId,
     sportarrSettingsId,
   })
+  // A stored "unmonitor and delete existing" is the Delete Radarr runs; the
+  // Radarr action field shows it as Delete and the form keeps it as stored.
+  const shownRadarrAction =
+    arrActionValue != null && isValidMediaItemType(selectedType)
+      ? effectiveArrAction({
+          type: selectedType,
+          arrAction: arrActionValue,
+          radarrSettingsId,
+          sonarrSettingsId,
+          sportarrSettingsId,
+        })
+      : arrActionValue
   const hasSelectedRadarrServer = radarrSettingsId != null
   const hasSelectedSonarrServer = sonarrSettingsId != null
   const additionalArrSettingsIds = useWatch({
@@ -730,24 +738,6 @@ const AddModal = (props: AddModal) => {
     librariesLoading,
     librariesError,
   )
-
-  // A Radarr rule saved with "unmonitor and delete existing" shows the Delete
-  // it runs in a movie library. The form keeps the stored action, for the
-  // server to decide on save with the library as it is then.
-  const shownArrAction =
-    arrActionValue != null &&
-    isValidMediaItemType(selectedType) &&
-    libraries?.some(
-      (lib) => lib.id === selectedLibraryId && lib.type === 'movie',
-    )
-      ? savedArrAction({
-          type: selectedType,
-          arrAction: arrActionValue,
-          radarrSettingsId,
-          sonarrSettingsId,
-          sportarrSettingsId,
-        })
-      : arrActionValue
 
   const { data: constants, isLoading: constantsLoading } = useRuleConstants()
 
@@ -1314,20 +1304,20 @@ const AddModal = (props: AddModal) => {
                       mediaServerName={mediaServerName}
                       accActionError={errors.arrAction?.message}
                       actionUnsupported={arrActionUnsupported}
-                      arrAction={shownArrAction}
+                      arrAction={shownRadarrAction}
                       settingIdError={errors.radarrSettingsId?.message}
                       settingId={radarrSettingsId}
                       onUpdate={(
                         arrAction: number,
                         settingId?: number | null,
                       ) => {
-                        // Another Radarr server keeps a stored action that is
-                        // only shown as Delete, for the server to check.
-                        const kept =
-                          settingId != null && arrAction === shownArrAction
+                        // Choosing another Radarr server hands back the shown
+                        // action; keep the stored one.
                         handleUpdateArrAction(
                           'Radarr',
-                          kept ? (arrActionValue ?? arrAction) : arrAction,
+                          settingId != null && arrAction === shownRadarrAction
+                            ? (arrActionValue ?? arrAction)
+                            : arrAction,
                           settingId,
                         )
                       }}

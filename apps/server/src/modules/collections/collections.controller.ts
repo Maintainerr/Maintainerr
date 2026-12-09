@@ -57,10 +57,7 @@ import {
   ExecutionLockService,
   RULES_COLLECTIONS_EXECUTION_LOCK_KEY,
 } from '../tasks/execution-lock.service';
-import {
-  assertSupportedArrAction,
-  withSavedArrAction,
-} from './arr-action-support';
+import { assertSupportedArrAction } from './arr-action-support';
 import { CollectionHandler } from './collection-handler';
 import {
   CollectionPosterService,
@@ -304,10 +301,9 @@ export class CollectionsController {
     @Body(new ZodValidationPipe(createCollectionBodySchema))
     request: CreateCollectionBody,
   ) {
-    const collection = await this.savedCollection(request.collection);
-    assertSupportedArrAction(collection);
+    assertSupportedArrAction(request.collection);
     await this.collectionService.createCollectionWithChildren(
-      collection,
+      request.collection,
       request.media,
     );
   }
@@ -346,40 +342,11 @@ export class CollectionsController {
     request: UpdateCollectionBody,
   ) {
     // An *arr server left out of the body keeps its stored value.
-    const merged = {
+    assertSupportedArrAction({
       ...(await this.collectionService.getCollectionRecord(request.id)),
       ...request,
-    };
-    const saved = await this.savedCollection(merged);
-    assertSupportedArrAction(saved);
-    return this.collectionService.updateCollection(
-      saved === merged
-        ? request
-        : {
-            ...request,
-            arrAction: saved.arrAction,
-            additionalArrSettingsIds: saved.additionalArrSettingsIds,
-          },
-    );
-  }
-
-  /**
-   * The collection as it is saved (`withSavedArrAction`), where the handler
-   * sends its items to Radarr, in a save that can be written
-   * (`sendsToRadarr`). Anywhere else the action stays as sent, for the check
-   * to refuse.
-   */
-  private async savedCollection<
-    T extends Parameters<typeof withSavedArrAction>[0] & {
-      libraryId: string;
-      overlayTemplateId?: number | null;
-    },
-  >(collection: T): Promise<T> {
-    const saved = withSavedArrAction(collection);
-    return saved !== collection &&
-      (await this.collectionService.sendsToRadarr(collection))
-      ? saved
-      : collection;
+    });
+    return this.collectionService.updateCollection(request);
   }
 
   @Post('/handle')

@@ -4235,46 +4235,6 @@ describe('CollectionsService', () => {
 
   // A library id used to discard the type filter, so the add modal listed the
   // same collection once per type it asked for.
-  // Radarr's "unmonitor and delete existing" is saved as the Delete it runs
-  // only where the handler sends the items to that server, in a save that can
-  // be written (999 does not exist here).
-  describe('sendsToRadarr', () => {
-    it.each([
-      { named: { radarrSettingsId: 1 }, type: 'movie', sends: true },
-      { named: { radarrSettingsId: 999 }, type: 'movie', sends: false },
-      {
-        named: { radarrSettingsId: 1, sonarrSettingsId: 999 },
-        type: 'movie',
-        sends: false,
-      },
-      {
-        named: { radarrSettingsId: 1, overlayTemplateId: 999 },
-        type: 'movie',
-        sends: false,
-      },
-      {
-        named: { radarrSettingsId: 1, sportarrSettingsId: 999 },
-        type: 'movie',
-        sends: false,
-      },
-      { named: { radarrSettingsId: 1 }, type: 'show', sends: false },
-    ])(
-      'is $sends for $named in a $type library',
-      async ({ named, type, sends }) => {
-        dataSource.getRepository.mockReturnValue({
-          existsBy: ({ id }: { id: number }) => Promise.resolve(id !== 999),
-        } as never);
-        mediaServer.getLibraries.mockResolvedValue([
-          { id: '1', title: 'Library', type } as never,
-        ]);
-
-        await expect(
-          service.sendsToRadarr({ libraryId: '1', ...named }),
-        ).resolves.toBe(sends);
-      },
-    );
-  });
-
   describe('getCollections filtering', () => {
     it.each([
       [
