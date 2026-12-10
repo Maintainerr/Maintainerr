@@ -2916,7 +2916,7 @@ __metadata:
     "@tailwindcss/forms": "npm:^0.5.11"
     "@tailwindcss/typography": "npm:^0.5.20"
     "@tailwindcss/vite": "npm:^4.3.5"
-    "@tanstack/eslint-plugin-query": "npm:^5.108.4"
+    "@tanstack/eslint-plugin-query": "npm:^5.108.6"
     "@tanstack/react-query": "npm:^5.108.6"
     "@testing-library/dom": "npm:^10.4.2"
     "@testing-library/react": "npm:^16.3.3"
@@ -5238,9 +5238,9 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@tanstack/eslint-plugin-query@npm:^5.108.4":
-  version: 5.108.4
-  resolution: "@tanstack/eslint-plugin-query@npm:5.108.4"
+"@tanstack/eslint-plugin-query@npm:^5.108.6":
+  version: 5.108.6
+  resolution: "@tanstack/eslint-plugin-query@npm:5.108.6"
   dependencies:
     "@typescript-eslint/utils": "npm:^8.71.0"
   peerDependencies:
@@ -5249,7 +5249,7 @@ __metadata:
   peerDependenciesMeta:
     typescript:
       optional: true
-  checksum: 10c0/3f12d5ed7f01ce7e2f86f21553818b958183f7f88a17b2b253e7bf4c6d665f2c83f6b0489397be9c57af4fb157a7371478e3f83bece164dc39fb380e0869f18d
+  checksum: 10c0/e53da1f5860d156d7833d772f1543e81b3fe8a6644fec941ef8cde86a6bbbb36f4e777babeb4feade2171d23102f4d60cddd5c3be13536cbec56365dc7b3f94c
   languageName: node
   linkType: hard
 
