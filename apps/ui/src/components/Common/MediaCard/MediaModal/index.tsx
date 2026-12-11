@@ -7,10 +7,12 @@ import {
   type MediaItemType,
   type MediaWatchStats,
   type MediaProviderIds,
+  type ServarrMediaLink,
 } from '@maintainerr/contracts'
 import { Trans, useLingui } from '@lingui/react/macro'
 import React, { memo, useEffect, useMemo, useState } from 'react'
 import { useMetadataOverview } from '../../../../api/metadata'
+import { useServarrMediaLinks } from '../../../../api/servarr'
 import { useWatchStats } from '../../../../api/watchStats'
 import useCloseOnEscape from '../../../../hooks/useCloseOnEscape'
 import { useLockBodyScroll } from '../../../../hooks/useLockBodyScroll'
@@ -159,6 +161,41 @@ const ProviderIdBadge = ({
       {label}
     </a>
   )
+}
+
+const ServarrLinks = ({ links }: { links: ServarrMediaLink[] }) => {
+  const { t } = useLingui()
+  const showServerName = links.length > 1
+
+  return links.map((link) => {
+    const provider = link.service === 'radarr' ? 'Radarr' : 'Sonarr'
+    const label = `${t`Open on ${{ provider }}`}: ${link.serverName}`
+
+    return (
+      <a
+        key={`${link.service}-${link.serverId}`}
+        href={link.url}
+        target="_blank"
+        rel="noopener noreferrer"
+        aria-label={label}
+        title={label}
+        className="mt-1 flex h-8 w-32 items-center justify-center gap-2 rounded-lg bg-black/70 p-1 shadow-lg"
+      >
+        <img
+          src={`${basePath}/icons_logos/${link.service}.svg`}
+          alt={provider}
+          width={24}
+          height={24}
+          className="h-6 w-6 shrink-0 object-contain"
+        />
+        {showServerName ? (
+          <span className="truncate text-xs text-zinc-100">
+            {link.serverName}
+          </span>
+        ) : null}
+      </a>
+    )
+  })
 }
 
 interface BackdropResult {
@@ -382,6 +419,10 @@ const MediaModalContent: React.FC<ModalContentProps> = memo(
       tracearrStatsPath,
       !!tracearrUrl,
     )
+    const { data: matchedServarrLinks, isError: servarrLinksFailed } =
+      useServarrMediaLinks(id)
+    const servarrLinks = servarrLinksFailed ? [] : (matchedServarrLinks ?? [])
+    const multipleServarrLinks = servarrLinks.length > 1
     const tautulliItemUrl = `${tautulliModalUrl}/info?rating_key=${id}&source=history`
     const providerLogo = useMemo(() => {
       if (!isCurrentBackdrop || !backdropResult.provider) return null
@@ -879,6 +920,13 @@ const MediaModalContent: React.FC<ModalContentProps> = memo(
                       </a>
                     </div>
                   )}
+                  {/* Short backdrops and multiple instances use the body
+                      below so the badges cannot cover the genres. */}
+                  {!multipleServarrLinks ? (
+                    <div className="hidden sm:[@media(min-height:36rem)]:block">
+                      <ServarrLinks links={servarrLinks} />
+                    </div>
+                  ) : null}
                 </div>
                 {/* One row of genres on a phone. Wrapped, they ran past the
                     short backdrop and the overflow sliced them in half. The cap
@@ -907,6 +955,14 @@ const MediaModalContent: React.FC<ModalContentProps> = memo(
                 </h2>
               </div>
             </div>
+
+            {servarrLinks.length > 0 ? (
+              <div
+                className={`mt-3 flex flex-wrap gap-2 ${multipleServarrLinks ? '' : 'sm:[@media(min-height:36rem)]:hidden'}`}
+              >
+                <ServarrLinks links={servarrLinks} />
+              </div>
+            ) : null}
 
             <div className="mt-2 text-gray-300">
               <p>{summaryText}</p>

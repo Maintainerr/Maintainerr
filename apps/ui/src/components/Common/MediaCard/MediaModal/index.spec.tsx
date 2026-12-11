@@ -1,7 +1,13 @@
-import { MediaServerType, type MediaItem } from '@maintainerr/contracts'
+import {
+  MediaServerType,
+  type MediaItem,
+  type MediaItemType,
+  type ServarrMediaLink,
+} from '@maintainerr/contracts'
 import { QueryClientProvider } from '@tanstack/react-query'
 import {
   fireEvent,
+  act,
   render as renderComponent,
   screen,
   waitFor,
@@ -26,6 +32,7 @@ const render = (ui: ReactNode) => {
 
   return {
     ...result,
+    queryClient,
     rerender: (node: ReactNode) => result.rerender(withClient(node)),
   }
 }
@@ -65,6 +72,183 @@ describe('MediaModal', () => {
       isSetupComplete: false,
       isNotConfigured: true,
     })
+  })
+
+  it.each([
+    {
+      mediaType: 'movie' as MediaItemType,
+      service: 'radarr' as const,
+      provider: 'Radarr',
+      route: 'movie/123',
+    },
+    {
+      mediaType: 'show' as MediaItemType,
+      service: 'sonarr' as const,
+      provider: 'Sonarr',
+      route: 'series/sample-series',
+    },
+  ])(
+    'links the $mediaType to each matching $provider instance',
+    async ({ mediaType, service, provider, route }) => {
+      const links: ServarrMediaLink[] = [
+        {
+          service,
+          serverId: 1,
+          serverName: 'HD',
+          url: `https://${service}.example/${service}/${route}`,
+        },
+        {
+          service,
+          serverId: 2,
+          serverName: 'UHD',
+          url: `https://${service}-uhd.example/${route}`,
+        },
+      ]
+      getApiHandlerMock.mockImplementation((path: string) =>
+        Promise.resolve(path === '/servarr/media/93/links' ? links : {}),
+      )
+
+      render(
+        <MediaModal
+          onClose={() => {}}
+          id={93}
+          mediaType={mediaType}
+          title="Sample title"
+          summary="Sample description"
+        />,
+      )
+
+      for (const matched of links) {
+        const link = await screen.findByRole('link', {
+          name: `Open on ${provider}: ${matched.serverName}`,
+        })
+        expect(link.getAttribute('href')).toBe(matched.url)
+        expect(link.getAttribute('target')).toBe('_blank')
+        expect(link.getAttribute('rel')).toBe('noopener noreferrer')
+        expect(screen.getByText(matched.serverName)).toBeTruthy()
+      }
+      expect(getApiHandlerMock).toHaveBeenCalledWith(
+        '/servarr/media/93/links',
+        expect.any(AbortSignal),
+      )
+    },
+  )
+
+  it.each(['missing', 'unavailable'] as const)(
+    'removes a service link when its record becomes %s without blocking the popup',
+    async (outcome) => {
+      const links: ServarrMediaLink[] = [
+        {
+          service: 'radarr',
+          serverId: 1,
+          serverName: 'HD',
+          url: 'https://radarr.example/movie/123',
+        },
+      ]
+      let current = true
+      getApiHandlerMock.mockImplementation((path: string) => {
+        if (path !== '/servarr/media/93/links') {
+          return Promise.resolve({})
+        }
+        return current
+          ? Promise.resolve(links)
+          : outcome === 'missing'
+            ? Promise.resolve([])
+            : Promise.reject(new Error('Service unavailable'))
+      })
+      const { queryClient } = render(
+        <MediaModal
+          onClose={() => {}}
+          id={93}
+          mediaType="movie"
+          title="Sample title"
+          summary="Sample description"
+        />,
+      )
+      await screen.findAllByRole('link', { name: 'Open on Radarr: HD' })
+
+      current = false
+      await act(async () => {
+        await queryClient.invalidateQueries({
+          queryKey: ['servarr', 'mediaLinks'],
+        })
+      })
+
+      await waitFor(() => {
+        expect(
+          screen.queryByRole('link', { name: 'Open on Radarr: HD' }),
+        ).toBeNull()
+      })
+      expect(screen.getByText('Sample description')).toBeTruthy()
+      expect(screen.getByRole('button', { name: 'Close' })).toBeTruthy()
+    },
+  )
+
+  it('hides the previous item link while resolving a different item', async () => {
+    const nextLinks = createDeferred<ServarrMediaLink[]>()
+    getApiHandlerMock.mockImplementation((path: string) => {
+      if (path === '/servarr/media/93/links') {
+        return Promise.resolve([
+          {
+            service: 'radarr',
+            serverId: 1,
+            serverName: 'HD',
+            url: 'https://radarr.example/movie/123',
+          },
+        ])
+      }
+      if (path === '/servarr/media/94/links') {
+        return nextLinks.promise
+      }
+      return Promise.resolve({})
+    })
+    const { rerender } = render(
+      <MediaModal
+        onClose={() => {}}
+        id={93}
+        mediaType="movie"
+        title="Sample movie"
+        summary="Sample description"
+      />,
+    )
+    await screen.findAllByRole('link', { name: 'Open on Radarr: HD' })
+
+    rerender(
+      <MediaModal
+        onClose={() => {}}
+        id={94}
+        mediaType="show"
+        title="Sample series"
+        summary="Sample description"
+      />,
+    )
+
+    await waitFor(() => {
+      expect(
+        screen.queryByRole('link', { name: 'Open on Radarr: HD' }),
+      ).toBeNull()
+    })
+    nextLinks.resolve([
+      {
+        service: 'sonarr',
+        serverId: 2,
+        serverName: 'TV',
+        url: 'https://sonarr.example/series/sample-series',
+      },
+    ])
+    const currentLinks = await screen.findAllByRole('link', {
+      name: 'Open on Sonarr: TV',
+    })
+    expect(
+      currentLinks.every(
+        (link) =>
+          link.getAttribute('href') ===
+          'https://sonarr.example/series/sample-series',
+      ),
+    ).toBe(true)
+    expect(
+      screen.queryByRole('link', { name: 'Open on Radarr: HD' }),
+    ).toBeNull()
   })
 
   it('clears the previous provider badge until the current backdrop request resolves', async () => {

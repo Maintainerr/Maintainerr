@@ -1,4 +1,4 @@
-import { QualityProfile } from '@maintainerr/contracts'
+import { QualityProfile, type ServarrMediaLink } from '@maintainerr/contracts'
 import { useQuery, UseQueryOptions } from '@tanstack/react-query'
 import GetApiHandler from '../utils/ApiHandler'
 
@@ -51,3 +51,23 @@ export const useQualityProfiles = (
 }
 
 export type UseQualityProfilesResult = ReturnType<typeof useQualityProfiles>
+
+export const useServarrMediaLinks = (mediaId: number | string) => {
+  const normalizedId = String(mediaId)
+
+  return useQuery<ServarrMediaLink[]>({
+    queryKey: ['servarr', 'mediaLinks', normalizedId],
+    queryFn: async ({ signal }) => {
+      const links = await GetApiHandler<ServarrMediaLink[]>(
+        `/servarr/media/${encodeURIComponent(normalizedId)}/links`,
+        signal,
+      )
+
+      return Array.isArray(links) ? links : []
+    },
+    enabled: normalizedId.length > 0,
+    retry: false,
+    refetchOnWindowFocus: false,
+    staleTime: 60000,
+  })
+}
