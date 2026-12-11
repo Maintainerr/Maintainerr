@@ -40,7 +40,7 @@
     "@types/express": "^5.0.6",
     "axios": "^1.22.0",
     "better-sqlite3": "^13.2.0",
-    "canvas": "^3.2.3",
+    "canvas": "^3.2.4",
     "chalk": "^4.1.2",
     "compression": "^1.8.2",
     "cron-validator": "^1.4.0",
