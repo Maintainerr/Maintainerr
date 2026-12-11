@@ -26,7 +26,7 @@
     "@lingui/react": "^6.12.0",
     "@maintainerr/contracts": "workspace:^",
     "@monaco-editor/react": "^4.7.0",
-    "@tanstack/react-query": "^5.108.6",
+    "@tanstack/react-query": "^5.108.7",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
     "axios": "^1.22.0",
