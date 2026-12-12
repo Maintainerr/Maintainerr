@@ -19,6 +19,7 @@ import {
   PlexMetadata,
 } from '../../api/plex-api/interfaces/media.interface';
 import { PlexApiService } from '../../api/plex-api/plex-api.service';
+import { ArrLookupCache } from '../helpers/arr-lookup-cache';
 import { MetadataRuleValueService } from './metadata-rule-value.service';
 import { PlexGetterService } from './plex-getter.service';
 
@@ -1098,6 +1099,40 @@ describe('PlexGetterService', () => {
       await expect(
         service.get(30, libItem, 'movie', ruleGroup),
       ).resolves.toBeUndefined();
+    });
+
+    // A read per item made plex.tv answer 429 (#4256).
+    it('reads each watchlist once per run, a failed read included (id 28)', async () => {
+      plexApi.getMetadata.mockResolvedValue(
+        makeMetadata({
+          ratingKey: 'movie-1',
+          type: 'movie',
+          guid: 'plex://movie/movieuuid',
+        }),
+      );
+      plexApi.getCorrectedUsers.mockResolvedValue([
+        makePlexUser({ plexId: 1, username: 'alice', uuid: 'uuid-a' }),
+        makePlexUser({ plexId: 2, username: 'bob', uuid: 'uuid-b' }),
+      ]);
+      plexApi.getWatchlistIdsForUser.mockImplementation(async (uuid) =>
+        uuid === 'uuid-a' ? [] : undefined,
+      );
+      const run = new ArrLookupCache();
+      const read = () =>
+        service.get(
+          28,
+          createMediaItem({ id: 'movie-1', type: 'movie' }),
+          'movie',
+          createRuleGroupDto({ dataType: 'movie' }),
+          run,
+        );
+
+      await expect(Promise.all([read(), read()])).resolves.toEqual([
+        undefined,
+        undefined,
+      ]);
+      await expect(read()).resolves.toBeUndefined();
+      expect(plexApi.getWatchlistIdsForUser).toHaveBeenCalledTimes(2);
     });
 
     it('skips users whose watchlist Plex will not share and keeps evaluating the rest (ids 28 and 30)', async () => {
