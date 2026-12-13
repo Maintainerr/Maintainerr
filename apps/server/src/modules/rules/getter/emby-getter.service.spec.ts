@@ -168,6 +168,32 @@ describe('EmbyGetterService', () => {
       ).resolves.toBeUndefined();
     });
 
+    // The run's lookup cache keeps one playlist snapshot for the whole run (#4232).
+    it('reads playlists through the run lookup cache (id 21)', async () => {
+      const movie = createMediaItem({ id: 'movie-1', type: 'movie' });
+      const run = new ArrLookupCache();
+      embyAdapter.getMetadata.mockResolvedValue(movie);
+      embyAdapter.getPlaylists.mockResolvedValue([
+        { id: 'playlist-1', title: 'Sample Playlist', itemCount: 1 },
+      ]);
+      embyAdapter.getPlaylistItems.mockResolvedValue([movie]);
+
+      await expect(
+        embyGetterService.get(
+          21,
+          movie,
+          'movie',
+          createRuleGroupDto({ dataType: 'movie' }),
+          run,
+        ),
+      ).resolves.toEqual(['Sample Playlist']);
+      expect(embyAdapter.getPlaylists).toHaveBeenCalledWith('', run);
+      expect(embyAdapter.getPlaylistItems).toHaveBeenCalledWith(
+        'playlist-1',
+        run,
+      );
+    });
+
     // A season or episode reads these from its show or season. One that cannot
     // be read is a failed read: answering a value would drop the item from its
     // collection on a blip.

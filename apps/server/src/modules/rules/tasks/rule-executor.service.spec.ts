@@ -12,8 +12,6 @@ import {
   createPlexLibraryItem,
   createPlexMetadata,
 } from '../../../../test/utils/data';
-import cacheManager from '../../api/lib/cache';
-import { readSnapshot } from '../../api/lib/runSnapshots';
 import { MediaServerFactory } from '../../api/media-server/media-server.factory';
 import { PlexAdapterService } from '../../api/media-server/plex/plex-adapter.service';
 import PlexApi from '../../api/lib/plexApi';
@@ -22,6 +20,7 @@ import { TracearrApiService } from '../../api/tracearr-api/tracearr-api.service'
 import { CollectionsService } from '../../collections/collections.service';
 import { RecentlyHandledMediaService } from '../../collections/recently-handled-media.service';
 import { SettingsDataService } from '../../settings/settings-data.service';
+import type { ArrLookupCache } from '../helpers/arr-lookup-cache';
 import { RuleComparatorServiceFactory } from '../helpers/rule.comparator.service';
 import { RulesService } from '../rules.service';
 import { RuleExecutorProgressService } from './rule-executor-progress.service';
@@ -360,8 +359,7 @@ describe('RuleExecutorService', () => {
     expect(tracearrApi.prefetchHistory).toHaveBeenCalledTimes(1);
   });
 
-  // Test Media flushes the playlist cache, and a long run outlives its expiry;
-  // a show read across two snapshots counts against both.
+  // A show read across two playlist snapshots counts against both.
   it('keeps one playlist snapshot for the whole run, across pages', async () => {
     const { service, rulesService, comparatorFactory, mediaServer } =
       createService(MediaServerType.PLEX);
@@ -387,15 +385,16 @@ describe('RuleExecutorService', () => {
     const seen: number[] = [];
     (
       comparatorFactory.create().executeRulesWithData as jest.Mock
-    ).mockImplementation(async () => {
-      seen.push(await readSnapshot('plexplaylists', 'playlists', read));
-      cacheManager.getCache('plexplaylists').data.flushAll();
-      return {
-        stats: [],
-        data: [],
-        transientFailureMediaIds: new Set<string>(),
-      };
-    });
+    ).mockImplementation(
+      async (_group, _data, _progress, _signal, runReads: ArrLookupCache) => {
+        seen.push(await runReads.memoize('plex:playlists', read));
+        return {
+          stats: [],
+          data: [],
+          transientFailureMediaIds: new Set<string>(),
+        };
+      },
+    );
 
     await service.executeForRuleGroups(13, new AbortController().signal);
 
