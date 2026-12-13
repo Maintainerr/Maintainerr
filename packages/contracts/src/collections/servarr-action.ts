@@ -134,7 +134,7 @@ export const effectiveArrAction = (collection: {
  * need not share. The editor offers the option for exactly these and the
  * server clears it for anything else.
  */
-export const supportsAdditionalArrInstances = (
+const supportsAdditionalArrInstances = (
   type: MediaItemType,
   arrAction: ServarrAction | undefined,
   manager: ServarrActionManager | undefined,

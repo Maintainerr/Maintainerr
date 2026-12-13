@@ -6,7 +6,6 @@ import {
   MediaItem,
   MediaItemType,
   MediaLibrary,
-  MediaPlaylist,
   MediaServerFeature,
   MediaServerStatus,
   MediaServerType,
@@ -449,17 +448,6 @@ export interface IMediaServerService {
     buffer: Buffer,
     contentType: string,
   ): Promise<void>;
-
-  /**
-   * Get watchlist items for a user.
-   * Only available on Plex (requires Plex.tv API).
-   */
-  getWatchlistForUser?(userId: string): Promise<string[]>;
-
-  /**
-   * Get playlists in a library.
-   */
-  getPlaylists(libraryId: string): Promise<MediaPlaylist[]>;
 
   /**
    * Delete an item from disk.

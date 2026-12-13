@@ -53,12 +53,6 @@ class PGPEncryptor extends Transform {
       );
       let privateKey: openpgp.PrivateKey | undefined;
 
-      // Just return the message if there is no one to encrypt for
-      if (!validPublicKeys.length) {
-        this.push(message);
-        return callback();
-      }
-
       // Only sign the message if private key and password exist
       if (this.signingKey && this.password) {
         privateKey = await openpgp.decryptKey({
@@ -180,13 +174,7 @@ class PGPEncryptor extends Transform {
 }
 
 export const openpgpEncrypt = (options: EncryptorOptions) => {
-  // Disabling this line because I don't want to fix it but I am tired
-  // of seeing the lint warning
-
   return function (mail: any, callback: () => unknown): void {
-    if (!options.encryptionKeys.length) {
-      setImmediate(callback);
-    }
     mail.message.transform(
       () =>
         new PGPEncryptor({
