@@ -2708,11 +2708,6 @@ export class JellyfinAdapterService implements IMediaServerService {
     throw new Error('Collection sort not supported on Jellyfin');
   }
 
-  // OPTIONAL: SERVER-SPECIFIC FEATURES (Not supported)
-
-  // getWatchlistForUser is not implemented for Jellyfin
-  // as it doesn't have a watchlist API
-
   /**
    * Every user's playlists, because Jellyfin lists only the playlists the
    * reader can see. Throws when a read fails, so it never counts as "in no
