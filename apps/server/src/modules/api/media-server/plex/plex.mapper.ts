@@ -5,7 +5,6 @@ import {
   MediaItem,
   MediaItemType,
   MediaLibrary,
-  MediaPlaylist,
   MediaProviderIds,
   MediaRating,
   MediaServerStatus,
@@ -15,10 +14,7 @@ import {
   isValidMediaItemType,
 } from '@maintainerr/contracts';
 import { EPlexDataType } from '../../plex-api/enums/plex-data-type-enum';
-import {
-  PlexCollection,
-  PlexPlaylist,
-} from '../../plex-api/interfaces/collection.interface';
+import { PlexCollection } from '../../plex-api/interfaces/collection.interface';
 import {
   PlexActor,
   PlexGenre,
@@ -369,22 +365,6 @@ export class PlexMapper {
       // read undefined as "unknown" rather than as a mismatch.
       type: isValidMediaItemType(plex.subtype) ? plex.subtype : undefined,
       libraryId: undefined, // Not available on PlexCollection directly
-    };
-  }
-
-  /**
-   * Convert Plex playlist to MediaPlaylist.
-   */
-  static toMediaPlaylist(plex: PlexPlaylist): MediaPlaylist {
-    return {
-      id: plex.ratingKey,
-      title: plex.title,
-      summary: plex.summary,
-      smart: plex.smart,
-      itemCount: plex.leafCount || plex.itemCount || 0,
-      durationMs: plex.duration,
-      addedAt: plex.addedAt ? new Date(plex.addedAt * 1000) : undefined,
-      updatedAt: plex.updatedAt ? new Date(plex.updatedAt * 1000) : undefined,
     };
   }
 
