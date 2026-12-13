@@ -490,11 +490,19 @@ export class JellyfinGetterService {
         }
 
         case 'playlists': {
-          return await this.getPlaylistCount(metadata.id, metadata.type);
+          return await this.getPlaylistCount(
+            metadata.id,
+            metadata.type,
+            arrLookupCache,
+          );
         }
 
         case 'playlist_names': {
-          return await this.getPlaylistNames(metadata.id, metadata.type);
+          return await this.getPlaylistNames(
+            metadata.id,
+            metadata.type,
+            arrLookupCache,
+          );
         }
 
         case 'sw_collections_including_parent': {
@@ -1060,16 +1068,21 @@ export class JellyfinGetterService {
   private async getPlaylistCount(
     itemId: string,
     type: MediaItemType,
+    arrLookupCache?: ArrLookupCache,
   ): Promise<number> {
-    const names = await this.getPlaylistNames(itemId, type);
+    const names = await this.getPlaylistNames(itemId, type, arrLookupCache);
     return names.length;
   }
 
   private async getPlaylistNames(
     itemId: string,
     type: MediaItemType,
+    arrLookupCache?: ArrLookupCache,
   ): Promise<string[]> {
-    const playlists = await this.jellyfinAdapter.getPlaylists('');
+    const playlists = await this.jellyfinAdapter.getPlaylists(
+      '',
+      arrLookupCache,
+    );
     const matchingPlaylists: string[] = [];
 
     // Build set of IDs to match against playlist contents
@@ -1102,7 +1115,10 @@ export class JellyfinGetterService {
 
     // Check each playlist for matching items
     for (const playlist of playlists) {
-      const items = await this.jellyfinAdapter.getPlaylistItems(playlist.id);
+      const items = await this.jellyfinAdapter.getPlaylistItems(
+        playlist.id,
+        arrLookupCache,
+      );
       if (items.some((item) => targetIds.has(item.id))) {
         matchingPlaylists.push(playlist.title);
       }
