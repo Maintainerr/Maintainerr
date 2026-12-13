@@ -15,6 +15,7 @@ const LIBRARY_ID = 'lib-1';
 import cacheManager from '../../api/lib/cache';
 import { JellyfinAdapterService } from '../../api/media-server/jellyfin/jellyfin-adapter.service';
 import { MaintainerrLogger } from '../../logging/logs.service';
+import { ArrLookupCache } from '../helpers/arr-lookup-cache';
 import { JellyfinGetterService } from './jellyfin-getter.service';
 import { MetadataRuleValueService } from './metadata-rule-value.service';
 
@@ -1794,22 +1795,34 @@ describe('JellyfinGetterService', () => {
         },
       );
 
+      const run = new ArrLookupCache();
       const names = await jellyfinGetterService.get(
         21,
         mediaItem,
         'movie',
         createRuleGroupDto({ dataType: 'movie', libraryId: LIBRARY_ID }),
+        run,
       );
       const count = await jellyfinGetterService.get(
         20,
         mediaItem,
         'movie',
         createRuleGroupDto({ dataType: 'movie', libraryId: LIBRARY_ID }),
+        run,
       );
 
       expect(names).toEqual(['Friday Queue']);
       expect(count).toBe(1);
-      expect(jellyfinAdapter.getPlaylists).toHaveBeenCalledWith('');
+      // The run's lookup cache keeps one snapshot for the whole run (#4232).
+      expect(jellyfinAdapter.getPlaylists.mock.calls).toEqual([
+        ['', run],
+        ['', run],
+      ]);
+      expect(
+        jellyfinAdapter.getPlaylistItems.mock.calls.every(
+          ([, memo]) => memo === run,
+        ),
+      ).toBe(true);
     });
 
     it('playlist_names (id: 21) matches show playlists through descendant episodes', async () => {

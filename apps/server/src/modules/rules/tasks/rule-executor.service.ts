@@ -11,7 +11,6 @@ import {
 import { Injectable } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import cacheManager from '../../api/lib/cache';
-import { withRunSnapshots } from '../../api/lib/runSnapshots';
 import { MediaServerFactory } from '../../api/media-server/media-server.factory';
 import { IMediaServerService } from '../../api/media-server/media-server.interface';
 import { TracearrApiService } from '../../api/tracearr-api/tracearr-api.service';
@@ -182,16 +181,7 @@ export class RuleExecutorService {
     );
   }
 
-  public executeForRuleGroups(
-    ruleGroupId: number,
-    abortSignal: AbortSignal,
-  ): Promise<RuleExecutionResult> {
-    return withRunSnapshots(() =>
-      this.executeRuleGroup(ruleGroupId, abortSignal),
-    );
-  }
-
-  private async executeRuleGroup(
+  public async executeForRuleGroups(
     ruleGroupId: number,
     abortSignal: AbortSignal,
   ): Promise<RuleExecutionResult> {

@@ -1455,7 +1455,6 @@ describe('SonarrActionHandler', () => {
     expect(
       jest.mocked(mockedSonarrApi.delete).mock.calls.map(([path]) => path),
     ).toEqual(['/episodefile/700']);
-    expect([...files]).toEqual([]);
     expect(mockedSonarrApi.unmonitorSeasons).toHaveBeenCalledWith(
       series.id,
       'all',

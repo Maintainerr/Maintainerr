@@ -64,7 +64,7 @@ import { createPrefetchProgressReporter } from '../../../../utils/prefetch-progr
 import cacheManager, { type Cache } from '../../lib/cache';
 import { applyHttpRetry } from '../../lib/httpRetry';
 import { NO_TIMEOUT } from '../../lib/httpTimeouts';
-import { readSnapshot } from '../../lib/runSnapshots';
+import type { ArrLookupCache } from '../../../rules/helpers/arr-lookup-cache';
 import {
   isBlankMediaServerId,
   isForeignServerId,
@@ -310,7 +310,6 @@ export class JellyfinAdapterService implements IMediaServerService {
     // Clear the cache when uninitializing
     this.cache.flush();
     cacheManager.getCache('jellyfinwatchhistory').data.flushAll();
-    cacheManager.getCache('jellyfinplaylists').data.flushAll();
   }
 
   isSetup(): boolean {
@@ -2708,33 +2707,37 @@ export class JellyfinAdapterService implements IMediaServerService {
     throw new Error('Collection sort not supported on Jellyfin');
   }
 
-  // OPTIONAL: SERVER-SPECIFIC FEATURES (Not supported)
-
-  // getWatchlistForUser is not implemented for Jellyfin
-  // as it doesn't have a watchlist API
-
   /**
    * Every user's playlists, because Jellyfin lists only the playlists the
    * reader can see. Throws when a read fails, so it never counts as "in no
-   * playlist".
+   * playlist". A rule run's lookup cache keeps one read, a failed one
+   * included, for the whole run.
    */
-  async getPlaylists(libraryId: string): Promise<MediaPlaylist[]> {
-    const snapshot = await this.getPlaylistSnapshot(libraryId);
+  async getPlaylists(
+    libraryId: string,
+    arrLookupCache?: ArrLookupCache,
+  ): Promise<MediaPlaylist[]> {
+    const snapshot = await this.getPlaylistSnapshot(libraryId, arrLookupCache);
     return [...snapshot.values()].map(({ playlist }) => playlist);
   }
 
-  /** Items of any user's playlist. Throws like getPlaylists. */
-  async getPlaylistItems(playlistId: string): Promise<MediaItem[]> {
+  /** Items of any user's playlist. Throws and is kept like getPlaylists. */
+  async getPlaylistItems(
+    playlistId: string,
+    arrLookupCache?: ArrLookupCache,
+  ): Promise<MediaItem[]> {
     // Library id '' is the unfiltered listing, so every playlist is in it.
-    const snapshot = await this.getPlaylistSnapshot('');
+    const snapshot = await this.getPlaylistSnapshot('', arrLookupCache);
     return [...(snapshot.get(playlistId)?.items.values() ?? [])];
   }
 
   private getPlaylistSnapshot(
     libraryId: string,
+    arrLookupCache?: ArrLookupCache,
   ): Promise<JellyfinPlaylistSnapshot> {
-    return readSnapshot('jellyfinplaylists', libraryId, () =>
-      this.fetchPlaylistSnapshot(libraryId),
+    const read = () => this.fetchPlaylistSnapshot(libraryId);
+    return (
+      arrLookupCache?.memoize(`jellyfin:playlists:${libraryId}`, read) ?? read()
     );
   }
 
@@ -2881,8 +2884,6 @@ export class JellyfinAdapterService implements IMediaServerService {
     // state, so it has to go too - otherwise a manual mark-watched would stay
     // invisible for the rest of the batch, which is exactly #3274.
     cacheManager.getCache('jellyfinwatchhistory').data.flushAll();
-    // Test Media resets through here, so it reads playlists fresh.
-    cacheManager.getCache('jellyfinplaylists').data.flushAll();
 
     if (itemId) {
       // Watch-history entries are keyed per item. Season/show getters
