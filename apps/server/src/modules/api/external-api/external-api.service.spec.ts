@@ -88,5 +88,32 @@ describe('ExternalApiService', () => {
       expect(first).toEqual(validObject);
       expect(second).toEqual(validObject);
     });
+
+    // Unhandled, a failed background refresh reached main.ts, which logs it as
+    // an ERROR asking users to report a bug.
+    it('keeps answering from the cache when a rolling refresh fails', async () => {
+      const { service, cache } = createServiceWithCache();
+      (service as any).axios = {
+        get: jest.fn().mockRejectedValue(new Error('connect ECONNREFUSED')),
+      };
+      // An hour-long entry written 11 s ago, past the 10 s rolling buffer.
+      cache.set(
+        (service as any).serializeCacheKey('/diskspace'),
+        [{ path: '/data' }],
+        3600 - 11,
+      );
+      const unhandled = jest.fn();
+      process.on('unhandledRejection', unhandled);
+      try {
+        await expect(
+          service.getRolling('/diskspace', undefined, 3600),
+        ).resolves.toEqual([{ path: '/data' }]);
+        await new Promise((resolve) => setImmediate(resolve));
+
+        expect(unhandled).not.toHaveBeenCalled();
+      } finally {
+        process.off('unhandledRejection', unhandled);
+      }
+    });
   });
 });

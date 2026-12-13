@@ -998,6 +998,41 @@ describe('PlexGetterService', () => {
       expect(result).toEqual(['Road Trip', 'Road Trip', 'Finale']);
     });
 
+    // The run's lookup cache keeps one playlist snapshot for the whole run (#4232).
+    it.each([
+      [20, 'show'],
+      [21, 'show'],
+      [20, 'movie'],
+      [21, 'movie'],
+    ] as const)(
+      'reads playlists through the run lookup cache (id %i, %s)',
+      async (id, type) => {
+        plexApi.getMetadata.mockResolvedValue(
+          makeMetadata({ ratingKey: 'item-1', type }),
+        );
+        plexApi.getChildrenMetadata.mockImplementation(async (ratingKey) =>
+          ratingKey === 'item-1'
+            ? [makeMetadata({ ratingKey: 'season-1', type: 'season' })]
+            : [makeMetadata({ ratingKey: 'episode-1', type: 'episode' })],
+        );
+        plexApi.getPlaylists.mockResolvedValue([makePlaylist()]);
+        const run = new ArrLookupCache();
+
+        await service.get(
+          id,
+          createMediaItem({ id: 'item-1', type }),
+          type,
+          createRuleGroupDto({ dataType: type }),
+          run,
+        );
+
+        expect(plexApi.getPlaylists).toHaveBeenCalled();
+        expect(
+          plexApi.getPlaylists.mock.calls.every(([, memo]) => memo === run),
+        ).toBe(true);
+      },
+    );
+
     it('returns watchlisted users and boolean watchlisted state using grandparent Plex GUIDs (ids 28 and 30)', async () => {
       const episode = makeMetadata({
         ratingKey: 'episode-1',
