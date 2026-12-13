@@ -219,6 +219,7 @@ export class PlexGetterService {
               for (const episode of episodes) {
                 const playlists = await this.plexApi.getPlaylists(
                   episode.ratingKey,
+                  arrLookupCache,
                 );
 
                 // add if it doesn't exist yet
@@ -233,6 +234,7 @@ export class PlexGetterService {
           } else {
             const playlists = await this.plexApi.getPlaylists(
               metadata.ratingKey,
+              arrLookupCache,
             );
             return playlists.length;
           }
@@ -252,6 +254,7 @@ export class PlexGetterService {
               for (const episode of episodes) {
                 const playlists = await this.plexApi.getPlaylists(
                   episode.ratingKey,
+                  arrLookupCache,
                 );
 
                 // add if it doesn't exist yet
@@ -266,6 +269,7 @@ export class PlexGetterService {
           } else {
             const playlists = await this.plexApi.getPlaylists(
               metadata.ratingKey,
+              arrLookupCache,
             );
             return trimRulePropertyNames(
               playlists ? playlists.map((el) => el.title) : [],
