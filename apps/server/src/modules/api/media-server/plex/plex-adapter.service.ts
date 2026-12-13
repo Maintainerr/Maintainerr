@@ -6,7 +6,6 @@ import {
   MediaItem,
   MediaItemType,
   MediaLibrary,
-  MediaPlaylist,
   MediaProviderIds,
   MediaServerFeature,
   MediaServerStatus,
@@ -1048,22 +1047,6 @@ export class PlexAdapterService implements IMediaServerService {
           `failed item ids: ${failedItemIds.join(', ')}`,
       );
     }
-  }
-
-  async getWatchlistForUser(userId: string): Promise<string[]> {
-    // PlexApiService.getWatchlistIdsForUser requires both userId and username
-    // but returns PlexCommunityWatchList[] with id, key, title, type
-    // For now, we can't call this without username - log for debugging
-    this.logger.debug(
-      `getWatchlistForUser called for user ${userId}, but this method requires username which is not available`,
-    );
-    return [];
-  }
-
-  async getPlaylists(libraryId: string): Promise<MediaPlaylist[]> {
-    const playlists = await this.plexApi.getPlaylists(libraryId);
-    if (!playlists) return [];
-    return playlists.map(PlexMapper.toMediaPlaylist);
   }
 
   async deleteFromDisk(itemId: string): Promise<void> {
