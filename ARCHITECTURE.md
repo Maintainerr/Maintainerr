@@ -22,10 +22,9 @@ Maintainerr/
 |   `-- ui/                  # Vite React UI, routes, client API calls
 |-- packages/
 |   `-- contracts/           # Shared DTOs, Zod schemas, enums, and types
-|-- docs/                    # Feature-level technical notes
 |-- docker/                  # Docker helper configuration
 |-- tools/                   # Release and maintenance scripts
-|   `-- dev/                 # Local dev mocks (fake Plex/Jellyfin) and DB seed
+|   `-- dev/                 # Local dev mocks (media servers, *arr, Seerr) and DB seed
 |-- .codex/config.toml       # Codex project MCP server config
 |-- .mcp.json                # Claude Code project MCP server config
 |-- .vscode/mcp.json         # VS Code MCP server config mirror
@@ -54,6 +53,7 @@ flowchart LR
   API --> Ombi["Ombi"]
   API --> Tautulli["Tautulli"]
   API --> Streamystats["Streamystats"]
+  API --> Tracearr["Tracearr"]
   API --> Metadata["TMDB / TVDB / Sportarr"]
   API --> GitHub["GitHub releases"]
 ```
@@ -72,7 +72,7 @@ React Router, TanStack Query, React Hook Form, TailwindCSS, and Headless UI.
 - `src/router.tsx` is the route source of truth. It uses eager shell routes and
   lazy feature pages with preload support.
 - `src/main.tsx` wires the global provider stack:
-  `QueryClientProvider -> EventsProvider -> TaskStatusProvider -> SearchContextProvider -> RouterProvider`.
+  `LocaleProvider -> QueryClientProvider -> EventsProvider -> TaskStatusProvider -> SearchContextProvider -> RouterProvider`.
 - `src/utils/ApiHandler.tsx` centralises API base path handling and Axios REST
   helpers.
 - `src/contexts/events-context.tsx` opens the reconnecting SSE stream and
@@ -245,14 +245,16 @@ yarn build
 ```
 
 Closest quality gates should run in this order where applicable: lint,
-typecheck, tests, then build. For doc-only changes, a targeted Prettier check is
-usually enough.
+typecheck, tests, then build. Doc-only changes need formatting, link and
+consistency checks (`implementation.instructions.md`, PR workflow item 9).
 
 GitHub CI mirrors the root workspace workflow on Node.js 26: the formatting
 and TypeScript lint jobs run `corepack install`, `corepack enable`, and
 `yarn --immutable`, while the quality workflow also includes a separate
-`yaml-lint` job running `yamllint -s .`; the test workflow builds `packages/*`
-before `yarn turbo test`. The development image workflow builds the production
+`yaml-lint` job running `yamllint -s .`, plus `yarn check-node-version` and
+`yarn check-types`; the test workflow builds `packages/*` before `yarn turbo test`
+and then runs the server's `test:e2e`, and the translation-catalog workflow runs
+the UI's `i18n:check`. The development image workflow builds the production
 `Dockerfile` for `linux/amd64` and `linux/arm64`.
 
 Testing conventions:
@@ -264,10 +266,10 @@ Testing conventions:
 - Project MCP server config lives in `.codex/config.toml`, `.mcp.json`, and
   `.vscode/mcp.json`; keep them in sync. The GitHub MCP server is read-only,
   and Playwright screenshots should be saved under `.playwright-mcp/`.
-- End-to-end checks of media-server-dependent flows use the dev mocks and DB
-  seed under `tools/dev/` (`fake-plex.mjs` / `fake-jellyfin.mjs` +
-  `seed-db.mjs`) to drive the UI with Playwright against deterministic data;
-  see `AGENTS.md` for the workflow.
+- End-to-end checks of media-server-dependent flows run against the real Podman
+  lab, with Playwright for the UI. The dev mocks and DB seed under `tools/dev/`
+  give deterministic data as a supplement, or as a reported fallback when a lab
+  service is unavailable; see `AGENTS.md` for the workflow.
 
 See `CONTRIBUTING.md` for setup, branching, and pull request expectations.
 

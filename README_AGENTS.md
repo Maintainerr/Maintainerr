@@ -14,6 +14,7 @@ CLAUDE
        │      ├─→ implementation.instructions.md   [standing]
        │      ├─→ project-notes.instructions.md    [standing]
        │      ├─→ release-review.instructions.md    [task-specific]
+       │      ├─→ i18n.instructions.md              [task-specific]
        │      └─→ ARCHITECTURE.md                   [task-specific]
        └─→ implementation.instructions.md  +  project-notes.instructions.md
               (named directly → read before any code, can't be missed)
@@ -25,6 +26,7 @@ COPILOT
        └─→ implementation.instructions.md  +  project-notes.instructions.md  (named)
   also auto-applies via applyTo:"**" → implementation.instructions.md, project-notes.instructions.md
        release-review → applyTo scoped to CHANGELOGs/release workflows (not every file)
+       i18n → applyTo apps/ui/**
 
 CURSOR
   auto-loads → .cursor/rules/project.mdc  (alwaysApply: true)
@@ -36,6 +38,7 @@ CODEX
        ├─→ implementation.instructions.md   [standing]
        ├─→ project-notes.instructions.md    [standing]
        ├─→ release-review.instructions.md    [task-specific]
+       ├─→ i18n.instructions.md              [task-specific]
        └─→ ARCHITECTURE.md                   [task-specific]
 
 
