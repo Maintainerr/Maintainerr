@@ -7,16 +7,47 @@ import {
   type OverlayTemplate,
   type OverlayTemplateMode,
 } from '@maintainerr/contracts';
+import * as fs from 'fs';
+import { tmpdir } from 'os';
+import * as path from 'path';
 import {
   createCollection,
   createCollectionMedia,
   createMockLogger,
 } from '../../../test/utils/data';
+import { dataDir } from '../../app/config/dataDir';
 import {
   ExecutionLockService,
   OVERLAY_EXECUTION_LOCK_KEY,
 } from '../tasks/execution-lock.service';
 import { OverlayProcessorService } from './overlay-processor.service';
+
+// Backups are real files here, in a folder of their own.
+jest.mock('../../app/config/dataDir', () => {
+  const { mkdtempSync } = jest.requireActual<typeof import('fs')>('fs');
+  const { join } = jest.requireActual<typeof import('path')>('path');
+  const { tmpdir } = jest.requireActual<typeof import('os')>('os');
+  return {
+    ...jest.requireActual('../../app/config/dataDir'),
+    dataDir: mkdtempSync(join(tmpdir(), 'maintainerr-overlays-')),
+  };
+});
+
+const originals = path.join(dataDir, 'overlays', 'originals');
+
+afterEach(() => {
+  if (dataDir.startsWith(path.join(tmpdir(), 'maintainerr-overlays-'))) {
+    for (const entry of fs.readdirSync(dataDir)) {
+      fs.rmSync(path.join(dataDir, entry), { recursive: true, force: true });
+    }
+  }
+});
+
+afterAll(() => {
+  if (dataDir.startsWith(path.join(tmpdir(), 'maintainerr-overlays-'))) {
+    fs.rmSync(dataDir, { recursive: true, force: true });
+  }
+});
 
 const makeTemplate = (
   overrides: Partial<OverlayTemplate> = {},
@@ -622,6 +653,234 @@ describe('OverlayProcessorService', () => {
     );
   });
 
+  it('refuses a backup name outside the backup folder and still applies the next item', async () => {
+    const collection = createCollection({
+      id: 1,
+      type: 'movie',
+      deleteAfterDays: 30,
+      arrAction: ServarrAction.DELETE,
+    });
+    collection.collectionMedia = ['../outside', 'nested/item', '42'].map(
+      (mediaServerId) => createCollectionMedia(collection, { mediaServerId }),
+    );
+    const provider = makeProvider({
+      downloadImage: jest.fn().mockResolvedValue(Buffer.from('original')),
+    });
+    const stateService = {
+      getItemState: jest.fn().mockResolvedValue(null),
+      markProcessed: jest.fn().mockResolvedValue(undefined),
+    };
+
+    const service = new OverlayProcessorService(
+      makeProviderFactory(provider) as any,
+      makeMediaServerFactory() as any,
+      {} as any,
+      {} as any,
+      { getSettings: jest.fn().mockResolvedValue({ enabled: true }) } as any,
+      stateService as any,
+      {
+        renderFromTemplate: jest.fn().mockResolvedValue({
+          buffer: Buffer.from('rendered'),
+          contentType: 'image/jpeg',
+        }),
+      } as any,
+      {
+        resolveForCollection: jest.fn().mockResolvedValue(makeTemplate()),
+      } as any,
+      { emit: jest.fn() } as any,
+      createMockLogger(),
+      new ExecutionLockService(),
+    );
+
+    const result = await service.processCollection(collection);
+
+    expect(result).toMatchObject({ processed: 1, errors: 2 });
+    expect(provider.uploadImage.mock.calls).toEqual([
+      ['42', Buffer.from('rendered'), 'image/jpeg'],
+    ]);
+    expect(fs.readdirSync(path.join(dataDir, 'overlays'))).toEqual([
+      'originals',
+    ]);
+    expect(fs.readdirSync(originals)).toEqual(['42.jpg']);
+    expect(fs.readFileSync(path.join(originals, '42.jpg'), 'utf8')).toBe(
+      'original',
+    );
+  });
+
+  it.each([
+    ['overlays', path.join(dataDir, 'overlays'), 'originals'],
+    ['originals', originals, '.'],
+  ])(
+    'neither backs up nor resets through a linked %s folder',
+    async (_, link, backups) => {
+      const provider = makeProvider({
+        downloadImage: jest.fn().mockResolvedValue(Buffer.from('original')),
+      });
+      const service = new OverlayProcessorService(
+        makeProviderFactory(provider) as any,
+        makeMediaServerFactory() as any,
+        {} as any,
+        {} as any,
+        {} as any,
+        {
+          getAllStates: jest.fn().mockResolvedValue([]),
+          markProcessed: jest.fn(),
+        } as any,
+        {
+          renderFromTemplate: jest.fn().mockResolvedValue({
+            buffer: Buffer.from('rendered'),
+            contentType: 'image/jpeg',
+          }),
+        } as any,
+        {} as any,
+        { emit: jest.fn() } as any,
+        createMockLogger(),
+        new ExecutionLockService(),
+      );
+      const elsewhere = path.join(dataDir, 'elsewhere');
+      const resolved = path.join(elsewhere, backups);
+      fs.mkdirSync(resolved, { recursive: true });
+      fs.writeFileSync(path.join(resolved, 'other.jpg'), 'unrelated artwork');
+      fs.mkdirSync(path.dirname(link), { recursive: true });
+      fs.symlinkSync(elsewhere, link, 'dir');
+
+      const applied = await service.applyTemplateOverlay(
+        '42',
+        1,
+        new Date(),
+        makeTemplate(),
+        provider as any,
+      );
+      await service.resetAllOverlays();
+
+      expect(applied).toBe(false);
+      expect(provider.uploadImage).not.toHaveBeenCalled();
+      expect(service.lastResult).toMatchObject({ reverted: 0, errors: 1 });
+      expect(fs.readdirSync(resolved)).toEqual(['other.jpg']);
+    },
+  );
+
+  // Another writer can change the folder while an item is downloaded or
+  // rendered: nothing outside it is written or deleted, and only that item
+  // fails. 'a.jpg' outside is what a followed link would reach.
+  it.each([
+    [
+      'a file link appears during the download',
+      'download',
+      (elsewhere: string) => {
+        fs.mkdirSync(originals, { recursive: true });
+        fs.symlinkSync(
+          path.join(elsewhere, 'a.jpg'),
+          path.join(originals, 'a.jpg'),
+        );
+      },
+      { processed: 1, errors: 1 },
+      true,
+    ],
+    [
+      'the overlays folder becomes a link during the download',
+      'download',
+      (elsewhere: string) => {
+        fs.symlinkSync(elsewhere, path.dirname(originals), 'dir');
+      },
+      { processed: 0, errors: 2 },
+      false,
+    ],
+    [
+      'the folder becomes a link during a failed render',
+      'render',
+      (elsewhere: string) => {
+        fs.rmSync(originals, { recursive: true });
+        fs.symlinkSync(elsewhere, originals, 'dir');
+      },
+      { processed: 0, errors: 2 },
+      false,
+    ],
+    [
+      'the backup becomes a link during a failed render',
+      'render',
+      (elsewhere: string) => {
+        fs.rmSync(path.join(originals, 'a.jpg'));
+        fs.symlinkSync(
+          path.join(elsewhere, 'a.jpg'),
+          path.join(originals, 'a.jpg'),
+        );
+      },
+      { processed: 1, errors: 1 },
+      true,
+    ],
+  ] as const)(
+    'keeps backups inside their folder when %s',
+    async (_, during, change, expected, linkKept) => {
+      const elsewhere = path.join(dataDir, 'elsewhere');
+      fs.mkdirSync(elsewhere);
+      fs.writeFileSync(path.join(elsewhere, 'a.jpg'), 'unrelated artwork');
+      const rendered = {
+        buffer: Buffer.from('rendered'),
+        contentType: 'image/jpeg',
+      };
+      const collection = createCollection({
+        id: 1,
+        type: 'movie',
+        deleteAfterDays: 30,
+        arrAction: ServarrAction.DELETE,
+      });
+      collection.collectionMedia = ['a', 'b'].map((mediaServerId) =>
+        createCollectionMedia(collection, { mediaServerId }),
+      );
+      const provider = makeProvider({
+        downloadImage: jest
+          .fn()
+          .mockImplementationOnce(async () => {
+            if (during === 'download') change(elsewhere);
+            return Buffer.from('original');
+          })
+          .mockResolvedValue(Buffer.from('original')),
+      });
+
+      const service = new OverlayProcessorService(
+        makeProviderFactory(provider) as any,
+        makeMediaServerFactory() as any,
+        {} as any,
+        {} as any,
+        { getSettings: jest.fn().mockResolvedValue({ enabled: true }) } as any,
+        {
+          getItemState: jest.fn().mockResolvedValue(null),
+          markProcessed: jest.fn().mockResolvedValue(undefined),
+        } as any,
+        {
+          renderFromTemplate: jest
+            .fn()
+            .mockImplementationOnce(async () => {
+              if (during !== 'render') return rendered;
+              change(elsewhere);
+              throw new Error('render failed');
+            })
+            .mockResolvedValue(rendered),
+        } as any,
+        {
+          resolveForCollection: jest.fn().mockResolvedValue(makeTemplate()),
+        } as any,
+        { emit: jest.fn() } as any,
+        createMockLogger(),
+        new ExecutionLockService(),
+      );
+
+      const result = await service.processCollection(collection);
+
+      expect(result).toMatchObject(expected);
+      expect(fs.readdirSync(elsewhere)).toEqual(['a.jpg']);
+      expect(fs.readFileSync(path.join(elsewhere, 'a.jpg'), 'utf8')).toBe(
+        'unrelated artwork',
+      );
+      expect(
+        fs
+          .lstatSync(path.join(originals, 'a.jpg'), { throwIfNoEntry: false })
+          ?.isSymbolicLink() ?? false,
+      ).toBe(linkKept);
+    },
+  );
+
   it('drops the backup it just took when the render fails, so reset cannot restore it', async () => {
     const provider = makeProvider({
       downloadImage: jest.fn().mockResolvedValue(Buffer.from('poster')),
@@ -724,11 +983,12 @@ describe('OverlayProcessorService', () => {
     },
   );
 
-  it('restores a saved original that no state row claims during reset-all', async () => {
+  it('restores saved originals on reset, untracked ones too, and nothing outside or linked', async () => {
     const stateService = {
-      getAllStates: jest
-        .fn()
-        .mockResolvedValue([{ collectionId: 1, mediaServerId: 'media-1' }]),
+      getAllStates: jest.fn().mockResolvedValue([
+        { collectionId: 1, mediaServerId: '../other' },
+        { collectionId: 1, mediaServerId: 'media-1' },
+      ]),
       removeState: jest.fn().mockResolvedValue(undefined),
     };
     const provider = makeProvider();
@@ -750,27 +1010,23 @@ describe('OverlayProcessorService', () => {
 
     // media-2 was uploaded but its state write failed: without this, nothing
     // ever takes it off the media server again (#3549).
-    jest
-      .spyOn(service as any, 'listBackedUpItemIds')
-      .mockReturnValue(['media-1', 'media-2']);
-    jest
-      .spyOn(service as any, 'loadOriginalPoster')
-      .mockReturnValue(Buffer.from('poster'));
-    jest
-      .spyOn(service as any, 'deleteOriginalPoster')
-      .mockImplementation(() => {});
+    fs.mkdirSync(originals, { recursive: true });
+    const other = path.join(dataDir, 'overlays', 'other.jpg');
+    fs.writeFileSync(other, 'unrelated artwork');
+    fs.symlinkSync(other, path.join(originals, 'linked.jpg'));
+    fs.writeFileSync(path.join(originals, 'media-1.jpg'), 'poster');
+    fs.writeFileSync(path.join(originals, 'media-2.jpg'), 'untracked poster');
 
     await service.resetAllOverlays();
 
-    expect(provider.uploadImage).toHaveBeenCalledTimes(2);
-    expect(provider.uploadImage).toHaveBeenNthCalledWith(
-      2,
-      'media-2',
-      expect.any(Buffer),
-      'image/jpeg',
-    );
-    expect(stateService.removeState).toHaveBeenCalledTimes(1);
-    expect(stateService.removeState).toHaveBeenCalledWith(1, 'media-1');
+    expect(provider.uploadImage.mock.calls).toEqual([
+      ['media-1', Buffer.from('poster'), 'image/jpeg'],
+      ['media-2', Buffer.from('untracked poster'), 'image/jpeg'],
+    ]);
+    expect(service.lastResult).toMatchObject({ reverted: 2, errors: 2 });
+    expect(fs.readFileSync(other, 'utf8')).toBe('unrelated artwork');
+    expect(fs.readdirSync(originals)).toEqual(['linked.jpg']);
+    expect(stateService.removeState.mock.calls).toEqual([[1, 'media-1']]);
   });
 
   it('leaves a run alone when reset is asked for while one is in progress', async () => {

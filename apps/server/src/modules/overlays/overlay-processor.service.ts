@@ -1,6 +1,7 @@
 import {
   DEFAULT_OVERLAY_SCOPE,
   getCollectionDeleteDate,
+  isSafeFilename,
   MaintainerrEvent,
   MediaItem,
   MediaItemType,
@@ -57,6 +58,11 @@ type CoveredChildren = {
   latest: Date;
   showId?: string;
 };
+
+const BACKUP_SUFFIX = '.jpg';
+
+const isMissing = (error: unknown): boolean =>
+  (error as NodeJS.ErrnoException | undefined)?.code === 'ENOENT';
 
 @Injectable()
 export class OverlayProcessorService {
@@ -365,8 +371,48 @@ export class OverlayProcessorService {
     return path.join(this.dataDir, 'overlays', 'originals');
   }
 
+  /**
+   * The id becomes a filename, so one that could name anything but a file in
+   * the backup folder is refused. Real Plex, Jellyfin and Emby ids all pass.
+   */
   private getOriginalPosterPath(mediaServerId: string): string {
-    return path.join(this.getOriginalsDir(), `${mediaServerId}.jpg`);
+    if (!isSafeFilename(mediaServerId)) {
+      throw new Error(
+        `Refusing a poster backup name for item ${JSON.stringify(mediaServerId)}`,
+      );
+    }
+    return path.join(
+      this.getOriginalsDir(),
+      `${mediaServerId}${BACKUP_SUFFIX}`,
+    );
+  }
+
+  /** lstat, or null when nothing is there. Never follows a link. */
+  private lstatOrNull(entryPath: string): fs.Stats | null {
+    try {
+      return fs.lstatSync(entryPath);
+    } catch (error) {
+      if (isMissing(error)) return null;
+      throw error;
+    }
+  }
+
+  /**
+   * False when the folder is not there yet; throws when it, or the overlays
+   * folder above it, is a link or anything but a directory.
+   */
+  private originalsDirExists(): boolean {
+    for (const dir of [
+      path.dirname(this.getOriginalsDir()),
+      this.getOriginalsDir(),
+    ]) {
+      const stat = this.lstatOrNull(dir);
+      if (!stat) return false;
+      if (!stat.isDirectory()) {
+        throw new Error(`${dir} is not a plain directory`);
+      }
+    }
+    return true;
   }
 
   private async saveOriginalPoster(
@@ -374,31 +420,53 @@ export class OverlayProcessorService {
     buffer: Buffer,
   ): Promise<string> {
     const filePath = this.getOriginalPosterPath(mediaServerId);
-    fs.mkdirSync(path.dirname(filePath), { recursive: true });
-    fs.writeFileSync(filePath, buffer);
+    // Checked again here, before anything is created: the folders or the
+    // entry can change while the poster downloads. 'wx' creates only, so it
+    // neither follows a link nor replaces a backup that appeared meanwhile.
+    if (!this.originalsDirExists()) {
+      fs.mkdirSync(this.getOriginalsDir(), { recursive: true });
+    }
+    fs.writeFileSync(filePath, buffer, { flag: 'wx' });
     return filePath;
   }
 
+  /** Null when there is no backup; throws when the entry is not a plain file. */
   private loadOriginalPoster(mediaServerId: string): Buffer | null {
-    const p = this.getOriginalPosterPath(mediaServerId);
-    if (fs.existsSync(p)) return fs.readFileSync(p);
-    return null;
+    const filePath = this.getOriginalPosterPath(mediaServerId);
+    if (!this.originalsDirExists()) return null;
+    const stat = this.lstatOrNull(filePath);
+    if (!stat) return null;
+    if (!stat.isFile()) {
+      throw new Error(`The poster backup ${filePath} is not a plain file`);
+    }
+    return fs.readFileSync(filePath);
   }
 
   private deleteOriginalPoster(mediaServerId: string): void {
-    const p = this.getOriginalPosterPath(mediaServerId);
-    if (fs.existsSync(p)) fs.unlinkSync(p);
+    const filePath = this.getOriginalPosterPath(mediaServerId);
+    if (!this.originalsDirExists()) return;
+    // A plain file only: an entry that became anything else is left alone.
+    if (this.lstatOrNull(filePath)?.isFile()) fs.unlinkSync(filePath);
   }
 
-  /** Every item whose original poster is still saved on disk. */
-  private listBackedUpItemIds(): string[] {
-    const dir = this.getOriginalsDir();
-    if (!fs.existsSync(dir)) return [];
-    const suffix = '.jpg';
-    return fs
-      .readdirSync(dir)
-      .filter((name) => name.length > suffix.length && name.endsWith(suffix))
-      .map((name) => name.slice(0, -suffix.length));
+  /**
+   * Every item whose original poster is still saved on disk, or null when the
+   * folder cannot be read. A link is listed too, so restoring it fails and
+   * counts instead of passing unseen.
+   */
+  private listBackedUpItemIds(): string[] | null {
+    try {
+      if (!this.originalsDirExists()) return [];
+      return fs
+        .readdirSync(this.getOriginalsDir())
+        .filter((name) => name.endsWith(BACKUP_SUFFIX))
+        .map((name) => name.slice(0, -BACKUP_SUFFIX.length))
+        .filter((mediaServerId) => isSafeFilename(mediaServerId));
+    } catch (error) {
+      this.logger.warn('Cannot read the saved original posters');
+      this.logger.debug(error);
+      return null;
+    }
   }
 
   private async getOverlayCollections(): Promise<
@@ -981,12 +1049,14 @@ export class OverlayProcessorService {
       // A saved original no state row claims is an upload whose state write
       // failed; the backup is the only record left that the artwork may have
       // been changed, so reset owns it too (#3549).
+      const backedUp = this.listBackedUpItemIds();
+      if (!backedUp) summary.errors++;
       const targets = [
         ...allStates.map((state) => ({
           collectionId: state.collectionId as number | null,
           mediaServerId: state.mediaServerId,
         })),
-        ...this.listBackedUpItemIds()
+        ...(backedUp ?? [])
           .filter((mediaServerId) => !tracked.has(mediaServerId))
           .map((mediaServerId) => ({ collectionId: null, mediaServerId })),
       ];
@@ -1044,7 +1114,14 @@ export class OverlayProcessorService {
     provider: IOverlayProvider,
   ): Promise<boolean | 'unchanged'> {
     let posterBuf: Buffer;
-    const savedOriginal = this.loadOriginalPoster(itemId);
+    let savedOriginal: Buffer | null;
+    try {
+      savedOriginal = this.loadOriginalPoster(itemId);
+    } catch (error) {
+      this.logger.warn(`Cannot use a poster backup for ${itemId}, skipping`);
+      this.logger.debug(error);
+      return false;
+    }
     if (savedOriginal) {
       posterBuf = savedOriginal;
     } else {
@@ -1062,7 +1139,13 @@ export class OverlayProcessorService {
         this.logger.debug(error);
         return false;
       }
-      await this.saveOriginalPoster(itemId, posterBuf);
+      try {
+        await this.saveOriginalPoster(itemId, posterBuf);
+      } catch (error) {
+        this.logger.warn(`Cannot save the original poster for ${itemId}`);
+        this.logger.debug(error);
+        return false;
+      }
     }
 
     // Build render context - raw data; per-element formatting is done by the render service
@@ -1089,7 +1172,13 @@ export class OverlayProcessorService {
       // Nothing was uploaded, so a backup this pass just took records no
       // change. Leaving it would have reset restoring - and on Plex selecting
       // - a poster the item still has.
-      if (!savedOriginal) this.deleteOriginalPoster(itemId);
+      if (!savedOriginal) {
+        try {
+          this.deleteOriginalPoster(itemId);
+        } catch (cleanupError) {
+          this.logger.debug(cleanupError);
+        }
+      }
       return false;
     }
 
