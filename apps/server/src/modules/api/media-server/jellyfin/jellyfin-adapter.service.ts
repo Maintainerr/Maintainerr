@@ -22,6 +22,7 @@ import {
   getUserApi,
 } from '@jellyfin/sdk/lib/utils/api/index.js';
 import {
+  isSafeFilename,
   MediaServerFeature,
   MediaServerType,
   stripTrailingSlashes,
@@ -2860,9 +2861,11 @@ export class JellyfinAdapterService implements IMediaServerService {
       );
     }
 
-    if (!itemId || itemId.trim() === '') {
+    // One plain id, the rule poster backups use: a blank id, "." or ".."
+    // would resolve to a route other than this single-item delete.
+    if (!isSafeFilename(itemId)) {
       throw new Error(
-        'deleteFromDisk called with empty itemId - aborting to prevent unintended deletion',
+        `deleteFromDisk called with an unsafe itemId ${JSON.stringify(itemId)} - aborting to prevent unintended deletion`,
       );
     }
 

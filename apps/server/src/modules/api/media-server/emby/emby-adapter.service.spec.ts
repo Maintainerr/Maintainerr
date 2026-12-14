@@ -135,8 +135,8 @@ describe('EmbyAdapterService', () => {
   });
 
   describe('deleteFromDisk', () => {
-    it.each(['', '   '])(
-      'refuses a blank item id (%j) rather than calling /Items/',
+    it.each(['', '   ', '.', '..', '42/../7'])(
+      'refuses an item id that is not one plain id (%j) rather than calling another route',
       async (itemId) => {
         setHttp();
 

@@ -1,6 +1,7 @@
 import {
   CollectionVisibilitySettings,
   CreateCollectionParams,
+  isSafeFilename,
   LibraryQueryOptions,
   MediaCollection,
   MediaItem,
@@ -1050,9 +1051,11 @@ export class PlexAdapterService implements IMediaServerService {
   }
 
   async deleteFromDisk(itemId: string): Promise<void> {
-    if (!itemId || itemId.trim() === '') {
+    // One plain id, the rule poster backups use: a blank id, "." or ".."
+    // would resolve to a route other than this single-item delete.
+    if (!isSafeFilename(itemId)) {
       throw new Error(
-        'deleteFromDisk called with empty itemId - aborting to prevent unintended deletion',
+        `deleteFromDisk called with an unsafe itemId ${JSON.stringify(itemId)} - aborting to prevent unintended deletion`,
       );
     }
 
