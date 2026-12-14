@@ -80,6 +80,18 @@ describe('PlexAdapterService', () => {
     });
   });
 
+  describe('deleteFromDisk', () => {
+    it.each(['', '   ', '.', '..', '42/../7'])(
+      'refuses an item id that is not one plain id (%j)',
+      async (itemId) => {
+        await expect(service.deleteFromDisk(itemId)).rejects.toThrow(
+          'aborting to prevent unintended deletion',
+        );
+        expect(plexApi.deleteMediaFromDisk).not.toHaveBeenCalled();
+      },
+    );
+  });
+
   describe('refreshItemMetadata', () => {
     it('should reject blank item ids before calling PlexApiService', async () => {
       await expect(service.refreshItemMetadata('   ')).rejects.toThrow(

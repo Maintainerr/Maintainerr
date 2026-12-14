@@ -1,4 +1,5 @@
 import {
+  isSafeFilename,
   MediaServerFeature,
   MediaServerType,
   type CollectionVisibilitySettings,
@@ -1793,11 +1794,11 @@ export class EmbyAdapterService implements IMediaServerService {
   async deleteFromDisk(itemId: string): Promise<void> {
     if (!this.http) throw new Error('Emby not initialized');
 
-    // Same guard as the Jellyfin adapter: a blank id would leave `/Items/`,
-    // which is a different route from the single-item delete this intends.
-    if (!itemId || itemId.trim() === '') {
+    // One plain id, the rule poster backups use: a blank id, "." or ".."
+    // would resolve to a route other than this single-item delete.
+    if (!isSafeFilename(itemId)) {
       throw new Error(
-        'deleteFromDisk called with empty itemId - aborting to prevent unintended deletion',
+        `deleteFromDisk called with an unsafe itemId ${JSON.stringify(itemId)} - aborting to prevent unintended deletion`,
       );
     }
 
