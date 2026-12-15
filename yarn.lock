@@ -2957,7 +2957,7 @@ __metadata:
     eslint-config-prettier: "npm:^10.2.0"
     eslint-plugin-react-hooks: "npm:^7.1.1"
     jsdom: "npm:^31.2.0"
-    konva: "npm:^10.13.0"
+    konva: "npm:^10.14.0"
     lodash-es: "npm:^4.18.1"
     monaco-editor: "npm:0.58.0"
     prettier: "npm:^3.10.2"
@@ -11437,9 +11437,9 @@ __metadata:
   languageName: node
   linkType: hard
 
-"konva@npm:^10.13.0":
-  version: 10.13.0
-  resolution: "konva@npm:10.13.0"
+"konva@npm:^10.14.0":
+  version: 10.14.0
+  resolution: "konva@npm:10.14.0"
   peerDependencies:
     "@napi-rs/canvas": ^1.1.0
     canvas: ^3.0.0
@@ -11451,7 +11451,7 @@ __metadata:
       optional: true
     skia-canvas:
       optional: true
-  checksum: 10c0/31055a49da9712dba889926bc7558bec62093db90d16e94ac1c33f4713709cc792d38f674c42b2dbac003b47e7853bec30d905f008afd61bb914a3b9552be869
+  checksum: 10c0/a88125bd3d5e02989bfbf2924dfc7cfba3b86b97534e882397bc221345ecc4869433537a70e33f361f3174f100fbcd6842647bf1001e172565cc8846c5bea7ad
   languageName: node
   linkType: hard
 
