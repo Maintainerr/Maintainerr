@@ -147,6 +147,8 @@ describe('OverlayProcessorService', () => {
       { emit: jest.fn() } as any,
       createMockLogger(),
       new ExecutionLockService(),
+      {} as any,
+      {} as any,
     );
 
     // Out of Date's range: the sum used to be an Invalid Date, which is truthy,
@@ -204,6 +206,8 @@ describe('OverlayProcessorService', () => {
       { emit: jest.fn() } as any,
       createMockLogger(),
       new ExecutionLockService(),
+      {} as any,
+      {} as any,
     );
 
     const collection = createCollection({
@@ -251,6 +255,8 @@ describe('OverlayProcessorService', () => {
       eventEmitter as any,
       createMockLogger(),
       new ExecutionLockService(),
+      {} as any,
+      {} as any,
     );
 
     const collection = createCollection({
@@ -304,6 +310,8 @@ describe('OverlayProcessorService', () => {
       { emit: jest.fn() } as any,
       createMockLogger(),
       new ExecutionLockService(),
+      {} as any,
+      {} as any,
     );
 
     const collection = createCollection({
@@ -389,6 +397,8 @@ describe('OverlayProcessorService', () => {
       eventEmitter as any,
       createMockLogger(),
       new ExecutionLockService(),
+      {} as any,
+      {} as any,
     );
 
     jest.spyOn(service, 'applyTemplateOverlay').mockResolvedValue(true);
@@ -456,6 +466,8 @@ describe('OverlayProcessorService', () => {
       eventEmitter as any,
       createMockLogger(),
       new ExecutionLockService(),
+      {} as any,
+      {} as any,
     );
 
     jest.spyOn(service, 'applyTemplateOverlay').mockResolvedValue(true);
@@ -539,6 +551,8 @@ describe('OverlayProcessorService', () => {
       eventEmitter as any,
       createMockLogger(),
       new ExecutionLockService(),
+      {} as any,
+      {} as any,
     );
 
     jest.spyOn(service, 'applyTemplateOverlay').mockResolvedValue(true);
@@ -573,6 +587,8 @@ describe('OverlayProcessorService', () => {
       eventEmitter as any,
       createMockLogger(),
       new ExecutionLockService(),
+      {} as any,
+      {} as any,
     );
 
     const result = await service.processAllCollections();
@@ -626,6 +642,8 @@ describe('OverlayProcessorService', () => {
       eventEmitter as any,
       createMockLogger(),
       new ExecutionLockService(),
+      {} as any,
+      {} as any,
     );
 
     jest
@@ -690,6 +708,8 @@ describe('OverlayProcessorService', () => {
       { emit: jest.fn() } as any,
       createMockLogger(),
       new ExecutionLockService(),
+      {} as any,
+      {} as any,
     );
 
     const result = await service.processCollection(collection);
@@ -736,6 +756,8 @@ describe('OverlayProcessorService', () => {
         { emit: jest.fn() } as any,
         createMockLogger(),
         new ExecutionLockService(),
+        {} as any,
+        {} as any,
       );
       const elsewhere = path.join(dataDir, 'elsewhere');
       const resolved = path.join(elsewhere, backups);
@@ -864,6 +886,8 @@ describe('OverlayProcessorService', () => {
         { emit: jest.fn() } as any,
         createMockLogger(),
         new ExecutionLockService(),
+        {} as any,
+        {} as any,
       );
 
       const result = await service.processCollection(collection);
@@ -903,6 +927,8 @@ describe('OverlayProcessorService', () => {
       { emit: jest.fn() } as any,
       createMockLogger(),
       new ExecutionLockService(),
+      {} as any,
+      {} as any,
     );
 
     jest.spyOn(service as any, 'loadOriginalPoster').mockReturnValue(null);
@@ -963,6 +989,8 @@ describe('OverlayProcessorService', () => {
         { emit: jest.fn() } as any,
         createMockLogger(),
         new ExecutionLockService(),
+        {} as any,
+        {} as any,
       );
 
       jest
@@ -982,6 +1010,108 @@ describe('OverlayProcessorService', () => {
       expect(stateService.markProcessed).toHaveBeenCalled();
     },
   );
+
+  it('renders the Seerr requesters of an episode from its show and its own season', async () => {
+    const provider = makeProvider({ downloadImage: jest.fn() });
+    const mediaServer = makeMediaServer({
+      getMetadata: jest.fn(async (id: string) =>
+        id === 'episode-1'
+          ? makeItem('episode-1', 'episode', {
+              grandparentId: 'show-1',
+              parentIndex: 2,
+            })
+          : makeItem('show-1', 'show'),
+      ),
+    });
+    const renderService = {
+      renderFromTemplate: jest.fn().mockResolvedValue({
+        buffer: Buffer.from('rendered'),
+        contentType: 'image/jpeg',
+      }),
+    };
+    const seerrApi = {
+      isConfigured: jest.fn().mockReturnValue(true),
+      getRequestedByUsernames: jest.fn().mockResolvedValue(['requester-a']),
+    };
+    const metadataService = {
+      resolveIdsFromMediaItemForService: jest
+        .fn()
+        .mockResolvedValue({ tmdb: 42 }),
+    };
+
+    const service = new OverlayProcessorService(
+      makeProviderFactory(provider) as any,
+      makeMediaServerFactory(mediaServer) as any,
+      {} as any,
+      {} as any,
+      {} as any,
+      { markProcessed: jest.fn() } as any,
+      renderService as any,
+      {} as any,
+      { emit: jest.fn() } as any,
+      createMockLogger(),
+      new ExecutionLockService(),
+      seerrApi as any,
+      metadataService as any,
+    );
+
+    jest
+      .spyOn(service as any, 'loadOriginalPoster')
+      .mockReturnValue(Buffer.from('original'));
+
+    const template = makeTemplate({
+      mode: 'titlecard',
+      elements: [
+        {
+          id: 'requester',
+          type: 'variable',
+          x: 0,
+          y: 0,
+          width: 100,
+          height: 20,
+          rotation: 0,
+          layerOrder: 0,
+          opacity: 1,
+          visible: true,
+          segments: [{ type: 'variable', field: 'requestedBy' }],
+          fontFamily: 'Inter',
+          fontPath: 'Inter-Bold.ttf',
+          fontSize: 12,
+          fontColor: '#ffffff',
+          fontWeight: 'bold',
+          textAlign: 'left',
+          verticalAlign: 'middle',
+          backgroundColor: null,
+          backgroundRadius: 0,
+          backgroundPadding: 0,
+          shadow: false,
+          uppercase: false,
+          dateFormat: 'MMM d',
+          language: 'en-US',
+          enableDaySuffix: false,
+          textToday: 'today',
+          textDay: 'in 1 day',
+          textDays: 'in {0} days',
+        },
+      ],
+    });
+
+    await service.applyTemplateOverlay(
+      'episode-1',
+      1,
+      new Date(),
+      template,
+      provider as any,
+    );
+
+    expect(
+      metadataService.resolveIdsFromMediaItemForService,
+    ).toHaveBeenCalledWith(expect.objectContaining({ id: 'show-1' }), 'seerr');
+    expect(seerrApi.getRequestedByUsernames).toHaveBeenCalledWith(42, 'tv', 2);
+    expect(renderService.renderFromTemplate.mock.calls[0][4]).toMatchObject({
+      requestedBy: ['requester-a'],
+    });
+  });
 
   it('restores saved originals on reset, untracked ones too, and nothing outside or linked', async () => {
     const stateService = {
@@ -1006,6 +1136,8 @@ describe('OverlayProcessorService', () => {
       { emit: jest.fn() } as any,
       createMockLogger(),
       new ExecutionLockService(),
+      {} as any,
+      {} as any,
     );
 
     // media-2 was uploaded but its state write failed: without this, nothing
@@ -1046,6 +1178,8 @@ describe('OverlayProcessorService', () => {
       { emit: jest.fn() } as any,
       createMockLogger(),
       executionLock,
+      {} as any,
+      {} as any,
     );
 
     // The lock is what a run holds, so that is what reset has to find taken.
@@ -1085,6 +1219,8 @@ describe('OverlayProcessorService', () => {
       eventEmitter as any,
       createMockLogger(),
       new ExecutionLockService(),
+      {} as any,
+      {} as any,
     );
 
     jest
@@ -1132,6 +1268,8 @@ describe('OverlayProcessorService', () => {
       { emit: jest.fn() } as any,
       createMockLogger(),
       executionLock,
+      {} as any,
+      {} as any,
     );
     const revert = jest
       .spyOn(service as any, 'revertMultipleItems')
@@ -1176,6 +1314,8 @@ describe('OverlayProcessorService', () => {
       { emit: jest.fn() } as any,
       createMockLogger(),
       executionLock,
+      {} as any,
+      {} as any,
     );
     let lockedDuringRevert: boolean | undefined;
     jest
@@ -1220,6 +1360,8 @@ describe('OverlayProcessorService', () => {
       eventEmitter as any,
       createMockLogger(),
       new ExecutionLockService(),
+      {} as any,
+      {} as any,
     );
 
     jest
@@ -1277,6 +1419,8 @@ describe('OverlayProcessorService', () => {
       eventEmitter as any,
       createMockLogger(),
       new ExecutionLockService(),
+      {} as any,
+      {} as any,
     );
 
     jest
@@ -1334,6 +1478,8 @@ describe('OverlayProcessorService', () => {
       eventEmitter as any,
       createMockLogger(),
       new ExecutionLockService(),
+      {} as any,
+      {} as any,
     );
 
     jest
@@ -1384,6 +1530,8 @@ describe('OverlayProcessorService', () => {
       eventEmitter as any,
       createMockLogger(),
       new ExecutionLockService(),
+      {} as any,
+      {} as any,
     );
 
     jest.spyOn(service as any, 'loadOriginalPoster').mockReturnValue(null);
@@ -1463,6 +1611,8 @@ describe('OverlayProcessorService', () => {
         { emit: jest.fn() } as any,
         createMockLogger(),
         new ExecutionLockService(),
+        {} as any,
+        {} as any,
       );
       const applySpy = jest
         .spyOn(service, 'applyTemplateOverlay')

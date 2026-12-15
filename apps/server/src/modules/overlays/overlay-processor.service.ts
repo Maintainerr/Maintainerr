@@ -27,10 +27,12 @@ import { resolveDescendants } from '../api/media-server/context-action.util';
 import { readItemPresence } from '../api/media-server/item-presence.util';
 import { MediaServerFactory } from '../api/media-server/media-server.factory';
 import type { IMediaServerService } from '../api/media-server/media-server.interface';
+import { SeerrApiService } from '../api/seerr-api/seerr-api.service';
 import { Collection } from '../collections/entities/collection.entities';
 import { CollectionMedia } from '../collections/entities/collection_media.entities';
 import { OverlayAppliedDto, OverlayRevertedDto } from '../events/events.dto';
 import { MaintainerrLogger } from '../logging/logs.service';
+import { MetadataService } from '../metadata/metadata.service';
 import {
   OverlayRenderService,
   TemplateRenderContext,
@@ -106,6 +108,8 @@ export class OverlayProcessorService {
     private readonly eventEmitter: EventEmitter2,
     private readonly logger: MaintainerrLogger,
     private readonly executionLock: ExecutionLockService,
+    private readonly seerrApi: SeerrApiService,
+    private readonly metadataService: MetadataService,
   ) {
     this.logger.setContext(OverlayProcessorService.name);
     this.dataDir = configDataDir;
@@ -1153,6 +1157,7 @@ export class OverlayProcessorService {
     const context: TemplateRenderContext = {
       deleteDate,
       daysLeft,
+      requestedBy: await this.resolveRequestedBy(itemId, template),
     };
 
     let result: OverlayResult;
@@ -1238,9 +1243,13 @@ export class OverlayProcessorService {
     // Sample context: 14 days in the future
     const sampleDate = new Date();
     sampleDate.setDate(sampleDate.getDate() + 14);
+    // The item's real requesters, or a sample name so the element can be
+    // placed on an item nobody requested.
+    const requestedBy = await this.resolveRequestedBy(itemId, template);
     const context: TemplateRenderContext = {
       deleteDate: sampleDate,
       daysLeft: 14,
+      requestedBy: requestedBy?.length ? requestedBy : ['username'],
     };
 
     return this.renderService.renderFromTemplate(
@@ -1250,5 +1259,79 @@ export class OverlayProcessorService {
       template.canvasHeight,
       context,
     );
+  }
+
+  // ── Requester lookup ──────────────────────────────────────────────────────
+
+  /**
+   * Seerr usernames of whoever requested the item, read only when the
+   * template shows {requestedBy}. Best-effort: a lookup that fails renders an
+   * empty name rather than skipping the overlay, like the pre-deletion
+   * notification does.
+   */
+  private async resolveRequestedBy(
+    itemId: string,
+    template: OverlayTemplate,
+  ): Promise<string[] | undefined> {
+    const usesRequestedBy = template.elements.some(
+      (el) =>
+        el.type === 'variable' &&
+        el.segments.some(
+          (seg) => seg.type === 'variable' && seg.field === 'requestedBy',
+        ),
+    );
+    if (!usesRequestedBy || !this.seerrApi.isConfigured()) {
+      return undefined;
+    }
+
+    try {
+      const mediaServer = await this.mediaServerFactory.getService();
+      const item = await mediaServer.getMetadata(itemId);
+      if (!item) {
+        return [];
+      }
+
+      // Seerr keys requests by the show's tmdb id, so a season or episode
+      // resolves its ids from the show. Switch on type, never on parentId:
+      // Emby/Jellyfin give a movie its library folder as parent.
+      const showId =
+        item.type === 'season'
+          ? item.parentId
+          : item.type === 'episode'
+            ? item.grandparentId
+            : undefined;
+      const idSource = showId ? await mediaServer.getMetadata(showId) : item;
+      if (!idSource) {
+        return [];
+      }
+
+      const ids = await this.metadataService.resolveIdsFromMediaItemForService(
+        idSource,
+        'seerr',
+      );
+      const tmdbId = ids?.tmdb as number | undefined;
+      if (!tmdbId) {
+        return [];
+      }
+
+      // Seerr tracks TV requests per season, so a season or episode only
+      // credits whoever requested its own season.
+      const season =
+        item.type === 'season'
+          ? item.index
+          : item.type === 'episode'
+            ? item.parentIndex
+            : undefined;
+
+      return await this.seerrApi.getRequestedByUsernames(
+        tmdbId,
+        item.type === 'movie' ? 'movie' : 'tv',
+        season,
+      );
+    } catch (error) {
+      this.logger.warn(`Could not read the Seerr requesters of ${itemId}`);
+      this.logger.debug(error);
+      return [];
+    }
   }
 }

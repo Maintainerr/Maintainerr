@@ -29,6 +29,11 @@ export interface TemplateRenderContext {
   deleteDate: Date;
   /** Number of days remaining */
   daysLeft: number;
+  /**
+   * Seerr usernames of the item's requesters. Only resolved when the template
+   * uses {requestedBy}; absent or empty renders as an empty string.
+   */
+  requestedBy?: string[];
 }
 
 @Injectable()
@@ -722,6 +727,8 @@ export class OverlayRenderService {
             return context.daysLeft.toString();
           case 'daysText':
             return this.formatElementDaysText(el, context.daysLeft);
+          case 'requestedBy':
+            return (context.requestedBy ?? []).join(', ');
           default:
             return '';
         }

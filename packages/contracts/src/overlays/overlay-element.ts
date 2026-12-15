@@ -50,6 +50,15 @@ export const shapeTypeValues = ['rectangle', 'ellipse'] as const
 
 // ── Variable segment ──────────────────────────────────────────────────────
 
+export const overlayVariableFields = [
+  'date',
+  'days',
+  'daysText',
+  'requestedBy',
+] as const
+
+export type OverlayVariableField = (typeof overlayVariableFields)[number]
+
 /**
  * A single segment inside a variable-text element.
  * Segments are concatenated at render time.
@@ -61,12 +70,14 @@ export const shapeTypeValues = ['rectangle', 'ellipse'] as const
  *   {date}      - formatted deletion date
  *   {days}      - integer days remaining
  *   {daysText}  - localised "today" / "in 1 day" / "in X days"
+ *   {requestedBy} - Seerr usernames of whoever requested the item, comma
+ *                   separated; empty when nobody did or Seerr is unreachable
  */
 export const variableSegmentSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('text'), value: z.string() }),
   z.object({
     type: z.literal('variable'),
-    field: z.enum(['date', 'days', 'daysText']),
+    field: z.enum(overlayVariableFields),
   }),
 ])
 

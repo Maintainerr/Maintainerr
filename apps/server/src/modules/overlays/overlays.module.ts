@@ -1,9 +1,11 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { MediaServerModule } from '../api/media-server/media-server.module';
+import { SeerrApiModule } from '../api/seerr-api/seerr-api.module';
 import { Collection } from '../collections/entities/collection.entities';
 import { CollectionMedia } from '../collections/entities/collection_media.entities';
 import { LogsModule } from '../logging/logs.module';
+import { MetadataModule } from '../metadata/metadata.module';
 import { TasksModule } from '../tasks/tasks.module';
 import { OverlayItemStateEntity } from './entities/overlay-item-state.entities';
 import { OverlaySettingsEntity } from './entities/overlay-settings.entities';
@@ -32,6 +34,9 @@ import { OverlayProviderModule } from './providers/overlay-provider.module';
     // server-specific wiring (Plex/Jellyfin providers + the factory).
     MediaServerModule,
     OverlayProviderModule,
+    // Read only for the {requestedBy} variable.
+    SeerrApiModule,
+    MetadataModule,
     TasksModule,
     LogsModule,
   ],

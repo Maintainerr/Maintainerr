@@ -1,5 +1,9 @@
 import { Trans, useLingui } from '@lingui/react/macro'
-import type { OverlayElement, VariableSegment } from '@maintainerr/contracts'
+import type {
+  OverlayElement,
+  OverlayVariableField,
+  VariableSegment,
+} from '@maintainerr/contracts'
 import {
   IMAGE_UPLOAD_MAX_LABEL,
   OVERLAY_IMAGE_ACCEPT,
@@ -270,13 +274,14 @@ function VariableProperties({
                 onChange={(e) =>
                   updateSegment(i, {
                     type: 'variable',
-                    field: e.target.value as 'date' | 'days' | 'daysText',
+                    field: e.target.value as OverlayVariableField,
                   })
                 }
               >
                 <option value="date">{'{date}'}</option>
                 <option value="days">{'{days}'}</option>
                 <option value="daysText">{'{daysText}'}</option>
+                <option value="requestedBy">{'{requestedBy}'}</option>
               </Select>
             )}
             <button
