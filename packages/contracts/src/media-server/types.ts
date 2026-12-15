@@ -122,6 +122,8 @@ export interface MediaItem {
   studios?: string[]
   maintainerrExclusionType?: 'specific' | 'global'
   maintainerrExclusionId?: number
+  /** Excluded, but the media server no longer has the item. */
+  maintainerrMissing?: boolean
   maintainerrIsManual?: boolean
   maintainerrCollections?: string[]
 }

@@ -7,15 +7,21 @@ import {
 } from '@maintainerr/contracts';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import {
+  createCollection,
+  createMediaItem,
   createMockLogger,
   createMockServarrTagService,
+  createRuleGroupDto,
 } from '../../../../test/utils/data';
 import { MediaServerFactory } from '../../api/media-server/media-server.factory';
 import { TracearrApiService } from '../../api/tracearr-api/tracearr-api.service';
 import { CollectionsService } from '../../collections/collections.service';
 import { RecentlyHandledMediaService } from '../../collections/recently-handled-media.service';
 import { SettingsDataService } from '../../settings/settings-data.service';
+import { Exclusion } from '../entities/exclusion.entities';
+import { RuleGroup } from '../entities/rule-group.entities';
 import type { ArrLookupCache } from '../helpers/arr-lookup-cache';
+import type { OrphanedExclusionScan } from '../helpers/exclusion-identity.helper';
 import { RuleComparatorServiceFactory } from '../helpers/rule.comparator.service';
 import { RulesService } from '../rules.service';
 import { RuleExecutorProgressService } from './rule-executor-progress.service';
@@ -29,6 +35,9 @@ describe('RuleExecutorService', () => {
       getUnavailableApplications: jest.fn().mockResolvedValue([]),
       resetCacheIfGroupUsesRuleThatRequiresIt: jest.fn(),
       getExclusions: jest.fn().mockResolvedValue([]),
+      reconcileExclusionsWithLibrary: jest
+        .fn()
+        .mockResolvedValue(new Set<string>()),
     } as unknown as jest.Mocked<RulesService>;
 
     const mediaServer = {
@@ -44,6 +53,8 @@ describe('RuleExecutorService', () => {
       // Both Plex and Jellyfin support the bulk prefetch, so the default mock
       // has to answer it; individual tests override to assert on the calls.
       prefetchWatchHistory: jest.fn().mockResolvedValue(undefined),
+      itemExists: jest.fn().mockResolvedValue(true),
+      getMetadataBatch: jest.fn().mockResolvedValue([]),
     };
 
     const mediaServerFactory = {
@@ -820,6 +831,7 @@ describe('RuleExecutorService', () => {
         addedMediaServerIds: new Set(),
         removedMediaServerIds: new Set(),
         serverChildren: [{ id: 'm-shared' }],
+        heldMediaServerIds: new Set(),
       },
     );
     expect(
@@ -1904,6 +1916,110 @@ describe('RuleExecutorService', () => {
       ],
       'local',
     );
+  });
+
+  // #4255: a movie listed under a new id while its exclusion is not moved yet.
+  describe('an excluded movie under a new id', () => {
+    const arrange = (useRules: boolean) => {
+      const context = createService(MediaServerType.JELLYFIN);
+      const {
+        rulesService,
+        collectionService,
+        comparatorFactory,
+        mediaServer,
+      } = context;
+      const folder = '/media/movies/Sample Movie (2019)';
+      const replacement = createMediaItem({
+        id: 'new',
+        type: 'movie',
+        path: `${folder}/b.mp4`,
+        providerIds: { tmdb: ['100'] },
+      });
+      rulesService.getRuleGroup.mockResolvedValue(
+        createRuleGroupDto({
+          id: 10,
+          libraryId: 'library-1',
+          dataType: 'movie',
+          isActive: true,
+          useRules,
+          collection: createCollection({ id: 1, type: 'movie' }),
+        }),
+      );
+      rulesService.getRuleGroupById.mockResolvedValue(
+        Object.assign(new RuleGroup(), {
+          id: 10,
+          collectionId: 1,
+          libraryId: 'library-1',
+          dataType: 'movie',
+          useRules,
+        }),
+      );
+      // The old id is gone.
+      mediaServer.itemExists.mockResolvedValue(false);
+      rulesService.getExclusions.mockResolvedValue([
+        Object.assign(new Exclusion(), {
+          id: 7,
+          mediaServerId: 'old',
+          type: 'movie',
+          tmdbId: 100,
+          path: `${folder}/a.mp4`,
+        }),
+      ]);
+      // Whatever the scan found is held, as for a match whose old id is unread.
+      rulesService.reconcileExclusionsWithLibrary.mockImplementation(
+        async (scan: OrphanedExclusionScan) =>
+          new Set(
+            scan
+              .orphans()
+              .flatMap(({ candidates }) => candidates.map(({ id }) => id)),
+          ),
+      );
+      mediaServer.getLibraryContents.mockResolvedValue({
+        items: [replacement],
+        totalSize: 1,
+      });
+      // Listed without its path, as Emby lists a collection's children.
+      mediaServer.getCollectionChildren.mockResolvedValue([
+        { ...replacement, path: undefined },
+      ]);
+      mediaServer.getMetadataBatch.mockResolvedValue([replacement]);
+      jest
+        .mocked(comparatorFactory.create().executeRulesWithData)
+        .mockResolvedValue({
+          stats: [],
+          data: [replacement],
+          transientFailureMediaIds: new Set<string>(),
+        });
+      collectionService.getCollectionMedia.mockResolvedValue([]);
+      return context;
+    };
+
+    // A run without rules reads no library, so it holds from the children.
+    it.each([true, false])(
+      'stays out of the collection (rules: %s)',
+      async (useRules) => {
+        const { service, collectionService } = arrange(useRules);
+
+        await service.executeForRuleGroups(10, new AbortController().signal);
+
+        expect(collectionService.addToCollection).not.toHaveBeenCalled();
+        expect(
+          collectionService.syncMediaServerChildrenToCollection,
+        ).not.toHaveBeenCalled();
+      },
+    );
+
+    // As in handleCollection: a run that cannot read its exclusions changes
+    // nothing. Read again later, they would know only the old id.
+    it('stays out when the run cannot read its exclusions', async () => {
+      const { service, rulesService, collectionService } = arrange(true);
+      rulesService.getExclusions.mockResolvedValueOnce(undefined);
+
+      await expect(
+        service.executeForRuleGroups(10, new AbortController().signal),
+      ).resolves.toMatchObject({ status: 'failed' });
+      expect(collectionService.addToCollection).not.toHaveBeenCalled();
+    });
   });
 
   it('preserves items dropped from resultData due to transient getter failure', async () => {

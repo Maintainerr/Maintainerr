@@ -9,7 +9,12 @@ import {
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { Mocked, TestBed } from '@suites/unit';
-import { DataSource, FindOperator, Repository } from 'typeorm';
+import {
+  DataSource,
+  FindOperator,
+  Repository,
+  SelectQueryBuilder,
+} from 'typeorm';
 import {
   createCollection,
   createCollectionMedia,
@@ -2327,6 +2332,37 @@ describe('CollectionsService', () => {
     );
   });
 
+  // #4255: what the rule run keeps out of the collection it syncs, as an
+  // excluded movie it may be under a new id, is not taken in there.
+  it('does not take in a child the rule run holds for the synced collection', async () => {
+    const shared = {
+      mediaServerId: 'shared-collection',
+      manualCollection: true,
+      manualCollectionName: 'Shared Collection',
+    };
+    const synced = createCollection({ id: 20, ...shared });
+    const sibling = createCollection({ id: 21, ...shared });
+    collectionRepo.find.mockResolvedValue([synced, sibling]);
+    collectionMediaRepo.find.mockResolvedValue([]);
+    ruleGroupRepo.find.mockResolvedValue([]);
+    exclusionRepo.find.mockResolvedValue([]);
+    jest.spyOn(service, 'clearRuleRemovedMarker').mockResolvedValue(undefined);
+    jest
+      .spyOn(service, 'CollectionLogRecordForChild')
+      .mockResolvedValue(undefined);
+
+    await service.reconcileSharedManualCollectionState(synced, {
+      serverChildren: [createMediaItem({ id: 'held', type: 'movie' })],
+      heldMediaServerIds: new Set(['held']),
+    });
+
+    expect(
+      (
+        collectionMediaRepo.save.mock.calls as unknown as [CollectionMedia][]
+      ).map(([row]) => [row.collectionId, row.mediaServerId]),
+    ).toEqual([[21, 'held']]);
+  });
+
   it('preserves local provenance for shared manual items while importing sibling shared rows', async () => {
     const collection = createCollection({
       id: 30,
@@ -3302,6 +3338,62 @@ describe('CollectionsService', () => {
     expect(result?.items.map((item) => item.mediaServerId)).toEqual([
       'show-2',
       'show-1',
+    ]);
+  });
+
+  // #4255: an exclusion whose item is gone is listed, so it can be removed.
+  // One the server could not answer for stays hidden.
+  it('lists an exclusion whose item is gone after the others', async () => {
+    const row = (id: number, mediaServerId: string) =>
+      Object.assign(new Exclusion(), {
+        id,
+        mediaServerId,
+        ruleGroupId: 10,
+        type: 'movie',
+      });
+    const cloneBuilder = {
+      orderBy: jest.fn().mockReturnThis(),
+      getRawAndEntities: jest.fn().mockResolvedValue({
+        entities: [row(1, 'gone'), row(2, 'unread'), row(3, 'present')],
+      }),
+    };
+    const queryBuilder = {
+      where: jest.fn().mockReturnThis(),
+      andWhere: jest.fn().mockReturnThis(),
+      orderBy: jest.fn().mockReturnThis(),
+      getCount: jest.fn().mockResolvedValue(3),
+      clone: jest.fn().mockReturnValue(cloneBuilder),
+    };
+    ruleGroupRepo.findOne.mockResolvedValue(
+      Object.assign(new RuleGroup(), { id: 10, dataType: 'movie' }),
+    );
+    exclusionRepo.createQueryBuilder.mockReturnValue(
+      queryBuilder as unknown as SelectQueryBuilder<Exclusion>,
+    );
+    mediaServer.getMetadataBatch.mockResolvedValue([
+      createMediaItem({ id: 'present', type: 'movie' }),
+    ]);
+    mediaServer.itemExists.mockImplementation(async (id) => {
+      if (id === 'unread') {
+        throw new Error('timeout');
+      }
+      return false;
+    });
+
+    const result = await service.getCollectionExclusionsWithServerDataAndPaging(
+      22,
+      { sort: 'title', sortOrder: 'asc' },
+    );
+
+    expect(result?.totalSize).toBe(2);
+    expect(
+      result?.items.map(({ mediaServerId, mediaData }) => [
+        mediaServerId,
+        Boolean(mediaData),
+      ]),
+    ).toEqual([
+      ['present', true],
+      ['gone', false],
     ]);
   });
 

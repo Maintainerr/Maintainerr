@@ -1,4 +1,13 @@
+import { getRepositoryToken } from '@nestjs/typeorm';
+import { Mocked, TestBed } from '@suites/unit';
+import { Repository } from 'typeorm';
 import { createMockLogger } from '../../../../test/utils/data';
+import { MediaServerFactory } from '../../api/media-server/media-server.factory';
+import { IMediaServerService } from '../../api/media-server/media-server.interface';
+import { Collection } from '../../collections/entities/collection.entities';
+import { SettingsOperationsService } from '../../settings/settings-operations.service';
+import { Exclusion } from '../entities/exclusion.entities';
+import { RulesService } from '../rules.service';
 import { RuleMaintenanceService } from './rule-maintenance.service';
 
 describe('RuleMaintenanceService', () => {
@@ -104,5 +113,44 @@ describe('RuleMaintenanceService', () => {
     await (service as any).executeTask();
 
     expect(rulesService.removeExclusion).not.toHaveBeenCalled();
+  });
+  // #4255: a rule run moves a movie's exclusion once the movie is listed under
+  // a new id. Until then, or for good, it stays listed as missing for the user
+  // to remove, even one recorded before its ids were kept.
+  it('keeps the exclusion of a gone movie', async () => {
+    const { unit, unitRef } = await TestBed.solitary(
+      RuleMaintenanceService,
+    ).compile();
+    unitRef
+      .get(SettingsOperationsService)
+      .testMediaServerConnection.mockResolvedValue(true);
+    const collectionRepo: Mocked<Repository<Collection>> = unitRef.get(
+      getRepositoryToken(Collection) as string,
+    );
+    collectionRepo.find.mockResolvedValue([]);
+    const rulesService = unitRef.get(RulesService);
+    rulesService.getRuleGroups.mockResolvedValue([]);
+    rulesService.getAllExclusions.mockResolvedValue([
+      Object.assign(new Exclusion(), {
+        id: 1,
+        mediaServerId: 'movie-1',
+        type: 'movie',
+      }),
+      Object.assign(new Exclusion(), {
+        id: 2,
+        mediaServerId: 'episode-1',
+        type: 'episode',
+        tvdbId: 200,
+        path: '/media/series/Sample Series/Season 01/a.mkv',
+      }),
+    ]);
+    unitRef.get(MediaServerFactory).getService.mockResolvedValue({
+      getMetadataBatch: jest.fn().mockResolvedValue([]),
+      itemExists: jest.fn().mockResolvedValue(false),
+    } as unknown as Mocked<IMediaServerService>);
+
+    await unit.execute();
+
+    expect(rulesService.removeExclusion.mock.calls).toEqual([[2]]);
   });
 });

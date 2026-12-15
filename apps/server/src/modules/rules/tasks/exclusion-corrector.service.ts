@@ -1,7 +1,11 @@
 import { MediaItemType } from '@maintainerr/contracts';
-import { Injectable, OnModuleInit } from '@nestjs/common';
+import {
+  Injectable,
+  OnApplicationBootstrap,
+  OnModuleInit,
+} from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { IsNull, Repository } from 'typeorm';
 import { readItemPresence } from '../../api/media-server/item-presence.util';
 import { MediaServerFactory } from '../../api/media-server/media-server.factory';
 import { Collection } from '../../collections/entities/collection.entities';
@@ -9,6 +13,11 @@ import { MaintainerrLogger } from '../../logging/logs.service';
 import { SettingsOperationsService } from '../../settings/settings-operations.service';
 import { Exclusion } from '../entities/exclusion.entities';
 import { RuleGroup } from '../entities/rule-group.entities';
+import {
+  libraryOfItem,
+  mergeExclusionIdentity,
+  sameIdentity,
+} from '../helpers/exclusion-identity.helper';
 import { RulesService } from '../rules.service';
 
 /**
@@ -23,7 +32,9 @@ const LEGACY_INT_TO_MEDIA_TYPE: Record<string, MediaItemType> = {
 };
 
 @Injectable()
-export class ExclusionTypeCorrectorService implements OnModuleInit {
+export class ExclusionTypeCorrectorService
+  implements OnModuleInit, OnApplicationBootstrap
+{
   constructor(
     private readonly mediaServerFactory: MediaServerFactory,
     private readonly settingsOperationsService: SettingsOperationsService,
@@ -45,13 +56,24 @@ export class ExclusionTypeCorrectorService implements OnModuleInit {
       // This MUST complete before the app accepts requests to prevent
       // the collection-clearing race condition (Bug #2358).
       await this.convertLegacyIntegerTypes();
+    } catch (error) {
+      this.logger.warn('Exclusion type corrections failed');
+      this.logger.debug(error);
+    }
+  }
 
+  // Not in onModuleInit: AppModule loads the settings in its own init, which
+  // runs after this module's, so setup read as incomplete and these reads
+  // never ran.
+  async onApplicationBootstrap() {
+    try {
       // Backfill null exclusion types by fetching metadata from the media server.
       // Only runs work when there are exclusions with null types (typically once
       // after migration). Subsequent startups return immediately.
       const isSetup = await this.settingsOperationsService.testSetup();
       if (isSetup) {
         await this.correctExclusionTypes();
+        await this.backfillExclusionIdentity();
       }
     } catch (error) {
       this.logger.warn('Exclusion type corrections failed');
@@ -168,5 +190,55 @@ export class ExclusionTypeCorrectorService implements OnModuleInit {
     await this.exclusionRepo.save(corrected);
 
     this.logger.log('Exclusion type backfill complete');
+  }
+
+  /**
+   * Completes what a movie exclusion records about its movie (#4255), so the
+   * movie is found again under a new id: rows written before that, and rows
+   * whose movie had no ids yet. Only a row whose item the server answers for
+   * is filled, and none is removed: a gone one stays for the rule run.
+   */
+  private async backfillExclusionIdentity() {
+    const exclusions = await this.exclusionRepo.find({
+      where: [
+        { type: 'movie', tmdbId: IsNull(), tvdbId: IsNull() },
+        { type: 'movie', path: IsNull() },
+      ],
+    });
+    if (exclusions.length === 0) {
+      return;
+    }
+
+    const mediaServer = await this.mediaServerFactory.getService();
+    const items = new Map(
+      (
+        await mediaServer.getMetadataBatch(
+          exclusions.map((exclusion) => exclusion.mediaServerId),
+        )
+      ).map((item) => [item.id, item]),
+    );
+
+    const libraries = await mediaServer.getLibraries();
+    const filled: Exclusion[] = [];
+    for (const exclusion of exclusions) {
+      const item = items.get(exclusion.mediaServerId);
+      if (!item) {
+        continue;
+      }
+      const identity = mergeExclusionIdentity(exclusion, item);
+      const libraryId =
+        exclusion.libraryId == null && libraryOfItem(item, libraries);
+      if (!sameIdentity(exclusion, identity) || libraryId) {
+        filled.push(
+          Object.assign(exclusion, identity, libraryId ? { libraryId } : {}),
+        );
+      }
+    }
+    if (filled.length > 0) {
+      await this.exclusionRepo.save(filled);
+      this.logger.log(
+        `Recorded provider ids for ${filled.length} movie exclusion(s)`,
+      );
+    }
   }
 }

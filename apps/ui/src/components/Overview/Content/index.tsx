@@ -185,6 +185,7 @@ const OverviewContent = (props: IOverviewContent) => {
                     props.collectionPage ? props.collectionPage : false
                   }
                   exclusionType={el.maintainerrExclusionType}
+                  missing={el.maintainerrMissing}
                   onRemove={props.onRemove}
                   onItemPostponed={props.onItemPostponed}
                   collectionId={props.collectionId}

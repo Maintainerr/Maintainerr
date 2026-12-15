@@ -73,7 +73,10 @@ export class RuleMaintenanceService extends TaskBase {
     );
 
     for (const exclusion of exclusions) {
-      if (missing.has(exclusion.mediaServerId)) {
+      // A movie can come back under a new id, which a rule run then moves its
+      // exclusion to (#4255). Until then, or for good, it stays listed as
+      // missing, for the user to remove.
+      if (missing.has(exclusion.mediaServerId) && exclusion.type !== 'movie') {
         await this.rulesService.removeExclusion(exclusion.id);
       }
     }

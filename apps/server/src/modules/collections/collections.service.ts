@@ -118,6 +118,9 @@ interface SharedManualCollectionReconciliationOptions {
   serverChildren?: MediaItem[];
   // What an add by hand asked for: shared even while in the trash.
   manualAddMediaServerIds?: Set<string>;
+  // What the rule run keeps out of this collection: an excluded movie it may
+  // be under a new id (#4255).
+  heldMediaServerIds?: ReadonlySet<string>;
 }
 
 /**
@@ -1095,6 +1098,13 @@ export class CollectionsService {
           continue;
         }
 
+        if (
+          linkedCollection.id === collection.id &&
+          options.heldMediaServerIds?.has(mediaServerId)
+        ) {
+          continue;
+        }
+
         await this.insertCollectionMediaMembership(
           linkedCollection.id,
           mediaServerId,
@@ -1563,14 +1573,14 @@ export class CollectionsService {
       return [];
     }
 
-    // One batched read for the rows and one for their deduped parents, not a
-    // request per row - the same shape as the collection media hydrate.
-    const metadataById = new Map<string, MediaItem>();
-    for (const mediaItem of await mediaServer.getMetadataBatch([
-      ...new Set(entities.map((el) => el.mediaServerId.toString())),
-    ])) {
-      metadataById.set(mediaItem.id, mediaItem);
-    }
+    // One batched read for the rows and one for their deduped parents - the
+    // same shape as the collection media hydrate. Only a row the batch did not
+    // answer for costs a request, to tell a gone item from an unread one.
+    const { found: metadataById, missing } = await readItemPresence(
+      mediaServer,
+      [...new Set(entities.map((el) => el.mediaServerId.toString()))],
+      (error) => this.logger.debug(error),
+    );
 
     const parentMetadataById = new Map<string, MediaItem>();
     const parentIds = [
@@ -1590,9 +1600,11 @@ export class CollectionsService {
       .map((el) => {
         const mediaItem = metadataById.get(el.mediaServerId.toString());
 
-        // A row the server did not answer for stays hidden, as before.
+        // A row whose item is confirmed gone is listed without media data, so
+        // the user can remove it (#4255). One the server did not answer for
+        // stays hidden, as before.
         if (!mediaItem) {
-          return undefined;
+          return missing.has(el.mediaServerId.toString()) ? el : undefined;
         }
 
         const parentId = mediaItem.grandparentId ?? mediaItem.parentId;
@@ -1856,16 +1868,20 @@ export class CollectionsService {
         mediaServer,
       );
 
-      const sortedItems = entitiesWithMediaData
-        .sort((leftItem, rightItem) =>
-          compareMediaItemsBySort(
-            leftItem.mediaData!,
-            rightItem.mediaData!,
-            sort,
-            sortOrder,
+      // A gone item has nothing to sort on, so it follows the others.
+      const sortedItems = [
+        ...entitiesWithMediaData
+          .filter((item) => item.mediaData)
+          .sort((leftItem, rightItem) =>
+            compareMediaItemsBySort(
+              leftItem.mediaData,
+              rightItem.mediaData,
+              sort,
+              sortOrder,
+            ),
           ),
-        )
-        .slice(offset, offset + size);
+        ...entitiesWithMediaData.filter((item) => !item.mediaData),
+      ].slice(offset, offset + size);
 
       return {
         totalSize: entitiesWithMediaData.length,

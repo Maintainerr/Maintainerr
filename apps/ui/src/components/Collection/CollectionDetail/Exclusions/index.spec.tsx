@@ -53,7 +53,7 @@ vi.mock('../../../Overview/Content', () => ({
     selectedMediaIds,
     onToggleSelection,
   }: {
-    data: Array<{ id: string; title: string }>
+    data: Array<{ id: string; title: string; maintainerrMissing?: boolean }>
     selectionMode?: boolean
     selectedMediaIds?: ReadonlySet<string>
     onToggleSelection?: (mediaId: string, selected: boolean) => void
@@ -62,6 +62,7 @@ vi.mock('../../../Overview/Content', () => ({
       {data.map((item) => (
         <span key={item.id}>
           {item.title}
+          {item.maintainerrMissing ? ' (missing)' : null}
           {selectionMode ? (
             <button
               data-testid={`select-${item.id}`}
@@ -203,5 +204,42 @@ describe('CollectionExclusions bulk removal', () => {
     expect(toast.error).toHaveBeenCalledWith(
       '1 item un-excluded. 1 item could not be un-excluded; the failed items stay selected.',
     )
+  })
+  // #4255: an exclusion whose item is gone comes without media data. It is
+  // still listed, by the file it recorded, so it can be removed.
+  it('lists an exclusion whose item is gone, so it can be removed', async () => {
+    getApiHandlerMock.mockImplementation(async (path: string) => ({
+      totalSize: 1,
+      items: path.includes('/content/1?')
+        ? [
+            {
+              id: 13,
+              mediaServerId: 'gone-1',
+              ruleGroupId: 5,
+              parent: 0,
+              type: 'movie',
+              path: '/media/movies/Sample Movie (2019)/Sample Movie (2019).mp4',
+            },
+          ]
+        : [],
+    }))
+    submittedOutcome = {
+      action: 'exclusion-remove',
+      succeededIds: ['gone-1'],
+      failedIds: [],
+    }
+
+    render(<CollectionExclusions collection={collection} />)
+
+    const card = 'Sample Movie (2019).mp4 (missing)'
+    await waitFor(() => expect(screen.getByText(card)).toBeTruthy())
+    fireEvent.click(screen.getByRole('button', { name: 'Select items' }))
+    fireEvent.click(screen.getByTestId('select-gone-1'))
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Add/Exclude selected (1)' }),
+    )
+    fireEvent.click(screen.getByTestId('media-action-submit'))
+
+    await waitFor(() => expect(screen.queryByText(card)).toBeNull())
   })
 })

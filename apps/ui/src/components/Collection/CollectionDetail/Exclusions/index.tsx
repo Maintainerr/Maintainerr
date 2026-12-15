@@ -3,6 +3,7 @@ import {
   MediaServerFeature,
   supportsFeature,
   type MediaItem,
+  type MediaItemType,
 } from '@maintainerr/contracts'
 import { useCallback } from 'react'
 import { ICollection } from '../..'
@@ -31,10 +32,14 @@ export interface IExclusionMedia {
   mediaServerId: string
   ruleGroupId: number
   parent: number
-  type: number
-  /** Server-agnostic media metadata */
+  type: MediaItemType
+  path: string | null
+  /** Server-agnostic media metadata, absent when the item is gone */
   mediaData?: MediaItem
 }
+
+const fileName = (path: string) =>
+  path.slice(Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\')) + 1)
 
 const CollectionExcludions = (props: ICollectionExclusions) => {
   const { t } = useLingui()
@@ -59,14 +64,20 @@ const CollectionExcludions = (props: ICollectionExclusions) => {
 
   const mapExclusionItems = useCallback((items: IExclusionMedia[]) => {
     return items.map((item) => {
-      if (item.mediaData) {
-        item.mediaData.maintainerrExclusionId = item.id
-        item.mediaData.maintainerrExclusionType = item.ruleGroupId
-          ? 'specific'
-          : 'global'
-      }
+      // A gone item is listed by what the exclusion recorded, so it can still
+      // be removed.
+      const media =
+        item.mediaData ??
+        ({
+          id: item.mediaServerId,
+          type: item.type,
+          title: item.path ? fileName(item.path) : item.mediaServerId,
+          maintainerrMissing: true,
+        } as MediaItem)
+      media.maintainerrExclusionId = item.id
+      media.maintainerrExclusionType = item.ruleGroupId ? 'specific' : 'global'
 
-      return item.mediaData ? item.mediaData : ({} as MediaItem)
+      return media
     })
   }, [])
 

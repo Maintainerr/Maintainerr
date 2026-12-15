@@ -34,12 +34,18 @@ import { SettingsDataService } from '../../settings/settings-data.service';
 import { Application, RuleConstants } from '../constants/rules.constants';
 import { RuleDto } from '../dtos/rule.dto';
 import { RuleGroupDto } from '../dtos/ruleGroup.dto';
+import { Exclusion } from '../entities/exclusion.entities';
 import { RuleGroup } from '../entities/rule-group.entities';
 import {
   buildExclusionCascadeSets,
   isMediaItemExcluded,
 } from '../helpers/exclusion-cascade.helper';
 import { ArrLookupCache } from '../helpers/arr-lookup-cache';
+import {
+  canReattachExclusion,
+  findHeldItems,
+  OrphanedExclusionScan,
+} from '../helpers/exclusion-identity.helper';
 import { RuleComparatorServiceFactory } from '../helpers/rule.comparator.service';
 import { RulesService } from '../rules.service';
 import { RuleExecutorProgressService } from './rule-executor-progress.service';
@@ -278,6 +284,9 @@ export class RuleExecutorService {
         addedMediaServerIds: new Set<string>(),
         removedMediaServerIds: new Set<string>(),
       };
+      // Set by a run that reads its library; without one, the sync below
+      // works the holds out from the collection's own children.
+      let exclusionHolds: ReadonlySet<string> | undefined;
 
       // Snapshot whether this collection was already linked to a media server
       // collection BEFORE this run. handleCollection below can link a freshly
@@ -352,11 +361,23 @@ export class RuleExecutorService {
         // and never handed to the collection/action phase below, so a deletion
         // can never read a pre-deletion entry from it.
         const arrLookupCache = new ArrLookupCache();
+        const exclusions = await this.rulesService.getExclusions(ruleGroup.id);
+        if (!exclusions) {
+          // As in handleCollection: an unread exclusion list fails the run.
+          throw new RuleExecutionFailure(
+            this.buildRuleHandlerFailedDto(ruleGroup),
+          );
+        }
+        const orphanScan = new OrphanedExclusionScan(
+          exclusions,
+          ruleGroup.libraryId,
+        );
 
         // Run rules data chunks of 50
         while (!this.mediaData.finished) {
           abortSignal.throwIfAborted();
           await this.getMediaData(ruleGroup.libraryId, abortSignal);
+          orphanScan.observe(this.mediaData.data);
 
           const ruleResult = await comparator.executeRulesWithData(
             ruleGroup,
@@ -381,9 +402,20 @@ export class RuleExecutorService {
         }
 
         abortSignal.throwIfAborted();
+        // A held item is kept out like a transient failure: not added, and a
+        // member stays put and is flagged, which the collection handler skips.
+        exclusionHolds = await this.rulesService.reconcileExclusionsWithLibrary(
+          orphanScan,
+          ruleGroup.libraryId,
+        );
+        for (const id of exclusionHolds) {
+          this.transientFailureMediaIds.add(id);
+        }
+
         collectionSyncChanges = await this.handleCollection(
           await this.rulesService.getRuleGroupById(ruleGroup.id), // refetch to get latest changes
           abortSignal,
+          exclusionHolds,
         );
 
         this.logger.log(`Execution of rules for '${ruleGroup.name}' done.`);
@@ -395,6 +427,7 @@ export class RuleExecutorService {
         collectionSyncChanges,
         collectionLinkedBeforeRun,
         abortSignal,
+        exclusionHolds,
       );
     } catch (error) {
       const executionBeingAborted =
@@ -446,6 +479,7 @@ export class RuleExecutorService {
     collectionSyncChanges: CollectionMembershipSyncChanges,
     collectionLinkedBeforeRun?: boolean,
     abortSignal?: AbortSignal,
+    exclusionHolds?: ReadonlySet<string>,
   ) {
     if (rulegroup && rulegroup.collectionId) {
       const syncContext = await this.getCollectionForMediaServerSync(
@@ -477,6 +511,9 @@ export class RuleExecutorService {
               removedMediaServerIds:
                 collectionSyncChanges.removedMediaServerIds,
               serverChildren: children,
+              heldMediaServerIds:
+                exclusionHolds ??
+                (await this.findHeldChildren(rulegroup, children)),
             },
           );
 
@@ -597,6 +634,9 @@ export class RuleExecutorService {
                 ),
             );
             const exclusionCascade = buildExclusionCascadeSets(exclusions);
+            const held =
+              exclusionHolds ??
+              (await this.findHeldChildren(rulegroup, children, exclusions));
             const missingManualChildren: CollectionMediaChange[] = [];
             const adoptedChildLabels: string[] = [];
 
@@ -629,7 +669,10 @@ export class RuleExecutorService {
                 }
 
                 // Skip items that are excluded
-                if (isMediaItemExcluded(exclusionCascade, child)) {
+                if (
+                  isMediaItemExcluded(exclusionCascade, child) ||
+                  held.has(childId)
+                ) {
                   continue;
                 }
 
@@ -783,6 +826,35 @@ export class RuleExecutorService {
     }
   }
 
+  // A run that did not read its library holds what it takes in from the
+  // collection's children, on the terms a library read holds them (#4255).
+  private async findHeldChildren(
+    rulegroup: RuleGroup,
+    children: MediaItem[],
+    exclusions?: Exclusion[],
+  ): Promise<Set<string>> {
+    const rows =
+      exclusions ?? (await this.rulesService.getExclusions(rulegroup.id));
+    if (!rows) {
+      throw new Error(
+        `Exclusions of rule group ${rulegroup.id} could not be read`,
+      );
+    }
+    if (!rows.some((row) => canReattachExclusion(row, rulegroup.libraryId))) {
+      return new Set<string>();
+    }
+    // Read as a library read answers: a collection's children can come
+    // without their path, as Emby's do.
+    const mediaServer = await this.getMediaServer();
+    return findHeldItems(
+      mediaServer,
+      rows,
+      await mediaServer.getMetadataBatch(children.map((child) => child.id)),
+      rulegroup.libraryId,
+      (error) => this.logger.debug(error),
+    );
+  }
+
   private async getCollectionForMediaServerSync(
     rulegroup: RuleGroup,
     collectionLinkedBeforeRun?: boolean,
@@ -906,6 +978,7 @@ export class RuleExecutorService {
   private async handleCollection(
     rulegroup: RuleGroup,
     abortSignal?: AbortSignal,
+    exclusionHolds: ReadonlySet<string> = new Set<string>(),
   ): Promise<CollectionMembershipSyncChanges> {
     try {
       let collection = await this.collectionService.getCollection(
@@ -929,7 +1002,10 @@ export class RuleExecutorService {
       const desiredMediaServerIds = new Set<string>();
 
       for (const item of this.resultData ?? []) {
-        if (!isMediaItemExcluded(exclusionCascade, item)) {
+        if (
+          !isMediaItemExcluded(exclusionCascade, item) &&
+          !exclusionHolds.has(item.id)
+        ) {
           desiredMediaServerIds.add(item.id);
         }
       }

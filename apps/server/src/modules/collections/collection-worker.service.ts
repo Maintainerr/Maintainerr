@@ -11,6 +11,7 @@ import { EventEmitter2 } from '@nestjs/event-emitter';
 import { InjectRepository } from '@nestjs/typeorm';
 import { LessThanOrEqual, Repository } from 'typeorm';
 import { delay } from '../../utils/delay';
+import { readItemPresence } from '../api/media-server/item-presence.util';
 import type { IMediaServerService } from '../api/media-server/media-server.interface';
 import { MediaServerFactory } from '../api/media-server/media-server.factory';
 import { SeerrApiService } from '../api/seerr-api/seerr-api.service';
@@ -26,6 +27,10 @@ import {
   buildExclusionCascadeSets,
   isMediaItemExcluded,
 } from '../rules/helpers/exclusion-cascade.helper';
+import {
+  findHeldItems,
+  sharesProviderIds,
+} from '../rules/helpers/exclusion-identity.helper';
 import { SettingsDataService } from '../settings/settings-data.service';
 import {
   ExecutionLockService,
@@ -160,6 +165,58 @@ export class CollectionWorkerService extends TaskBase {
 
       return !isMediaItemExcluded(cascade, item);
     });
+  }
+
+  /**
+   * What a rule run holds (#4255): a due movie that an excluded movie, gone
+   * under its old id, may be. Judged on the items as the server describes
+   * them, not on the ids cached with the members; one the server cannot
+   * answer for is held. A gone one is left to the handler as before, unless
+   * its cached ids are an excluded movie's: gone, it can only be acted on
+   * through them, which reaches that movie's own *arr entry.
+   */
+  private async dropHeldMovies(
+    mediaServer: IMediaServerService,
+    exclusions: Exclusion[],
+    dueMedia: CollectionMedia[],
+    libraryId: string,
+  ): Promise<CollectionMedia[]> {
+    if (
+      dueMedia.length === 0 ||
+      !exclusions.some(
+        (exclusion) =>
+          exclusion.type === 'movie' &&
+          (exclusion.tmdbId != null || exclusion.tvdbId != null),
+      )
+    ) {
+      return dueMedia;
+    }
+
+    const { found, missing } = await readItemPresence(
+      mediaServer,
+      dueMedia.map((media) => media.mediaServerId),
+      (error) => this.logger.debug(error),
+    );
+    const held = await findHeldItems(
+      mediaServer,
+      exclusions,
+      [...found.values()],
+      libraryId,
+      (error) => this.logger.debug(error),
+    );
+
+    return dueMedia.filter((media) =>
+      missing.has(media.mediaServerId)
+        ? !exclusions.some(
+            (exclusion) =>
+              exclusion.type === 'movie' &&
+              sharesProviderIds(exclusion, {
+                tmdbId: media.tmdbId ?? null,
+                tvdbId: media.tvdbId ?? null,
+              }),
+          )
+        : found.has(media.mediaServerId) && !held.has(media.mediaServerId),
+    );
   }
 
   /**
@@ -318,10 +375,15 @@ export class CollectionWorkerService extends TaskBase {
             hasCollectionMediaManualMembership(media),
         );
 
-        const eligibleMedia = await this.dropExcludedMedia(
+        const eligibleMedia = await this.dropHeldMovies(
           mediaServer,
           exclusionsFor(collection.id),
-          dueMedia,
+          await this.dropExcludedMedia(
+            mediaServer,
+            exclusionsFor(collection.id),
+            dueMedia,
+          ),
+          collection.libraryId,
         );
 
         // Defer any eligible media that is currently being streamed; it stays

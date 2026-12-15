@@ -204,6 +204,14 @@ describe('database migrations', () => {
         notnull: 0,
         dflt_value: null,
       });
+
+      // AddExclusionIdentity: empty until the item is read, so a row written
+      // before it still loads.
+      const exclusion = byName(await columns(ds, 'exclusion'));
+      expect(exclusion.tmdbId).toMatchObject(intNullable);
+      expect(exclusion.tvdbId).toMatchObject(intNullable);
+      expect(exclusion.path).toMatchObject(nullableVarchar);
+      expect(exclusion.libraryId).toMatchObject(nullableVarchar);
     } finally {
       await ds.destroy();
     }
@@ -216,54 +224,42 @@ describe('database migrations', () => {
     // emits a full create-temporary-table / copy / drop / rename rebuild for the
     // changed tables. A hand-written ALTER shortcut lacks it - this is the
     // cheapest signal the migration was generated rather than authored. The
-    // newest migration adds a collection column, so it rebuilds that table.
-    expect(src).toContain('CREATE TABLE "temporary_collection"');
+    // newest migration adds exclusion columns, so it rebuilds that table.
+    expect(src).toContain('CREATE TABLE "temporary_exclusion"');
   });
 
   // The rebuild in (3) drops and recreates the tables, so its INSERT...SELECT is
   // the only thing carrying an existing install's rows across. Every other test
   // here migrates an empty DB, where a rebuild that copies nothing looks
   // identical to one that copies correctly.
-  it('carry existing collections and what references them through the newest rebuild', async () => {
+  it('carry existing exclusions through the newest rebuild', async () => {
     const newest = all[all.length - 1];
     const ds = await makeDS(all.slice(0, -1).map((m) => m.cls)).initialize();
     try {
       await ds.runMigrations();
       await ds.query(
-        `INSERT INTO collection ("id", "libraryId", "title", "type", "mediaServerType", "arrAction", "deleteAfterDays", "overlayEnabled") VALUES (1, '2', 'Sample Series Collection', 'show', 'plex', 0, 30, 1)`,
-      );
-      await ds.query(
-        `INSERT INTO collection_media ("collectionId", "mediaServerId", "addDate") VALUES (1, 'show-1', '2026-10-01')`,
-      );
-      await ds.query(
-        `INSERT INTO overlay_item_state ("collectionId", "mediaServerId", "daysLeftShown") VALUES (1, 'episode-1', 12)`,
+        `INSERT INTO exclusion ("id", "mediaServerId", "ruleGroupId", "parent", "type") VALUES (1, 'movie-1', NULL, 'movie-1', 'movie')`,
       );
 
-      // Wrapped as the migration executor does, which turns foreign keys off
-      // so the dropped collection table cascades into neither table above.
       const runner = ds.createQueryRunner();
       await runner.beforeMigration();
       await new newest.cls().up(runner);
       await runner.afterMigration();
       await runner.release();
 
-      const [collection] = await ds.query(`SELECT * FROM collection`);
-      expect(collection).toMatchObject({
-        title: 'Sample Series Collection',
-        overlayEnabled: 1,
-        deleteAfterDays: 30,
-        overlayScope: 'all',
-        // Saved before the option existed: no additional *arr servers.
-        additionalArrSettingsIds: null,
-      });
-      expect(await ds.query(`SELECT * FROM collection_media`)).toEqual([
-        expect.objectContaining({ collectionId: 1, mediaServerId: 'show-1' }),
-      ]);
-      expect(await ds.query(`SELECT * FROM overlay_item_state`)).toEqual([
-        expect.objectContaining({
-          collectionId: 1,
-          mediaServerId: 'episode-1',
-        }),
+      expect(await ds.query(`SELECT * FROM exclusion`)).toEqual([
+        {
+          id: 1,
+          mediaServerId: 'movie-1',
+          ruleGroupId: null,
+          parent: 'movie-1',
+          type: 'movie',
+          // Written before the columns existed: learned at the next startup.
+          tmdbId: null,
+          tvdbId: null,
+          path: null,
+          libraryId: null,
+        },
       ]);
     } finally {
       await ds.destroy();
@@ -278,20 +274,16 @@ describe('database migrations', () => {
     const ds = await makeDS(all.map((m) => m.cls)).initialize();
     try {
       await ds.runMigrations();
-      expect(
-        byName(await columns(ds, 'collection')).additionalArrSettingsIds,
-      ).toBeDefined();
+      expect(byName(await columns(ds, 'exclusion')).tmdbId).toBeDefined();
       await ds.query(
-        `INSERT INTO collection ("libraryId", "title", "type", "additionalArrSettingsIds") VALUES ('2', 'Fresh', 'movie', '[2]')`,
+        `INSERT INTO exclusion ("mediaServerId", "type", "tmdbId", "path") VALUES ('movie-1', 'movie', 100, '/media/movies/a.mp4')`,
       );
 
       await ds.undoLastMigration();
 
-      expect(
-        byName(await columns(ds, 'collection')).additionalArrSettingsIds,
-      ).toBeUndefined();
-      const [row] = await ds.query(`SELECT "title" FROM collection`);
-      expect(row.title).toBe('Fresh');
+      expect(byName(await columns(ds, 'exclusion')).tmdbId).toBeUndefined();
+      const [row] = await ds.query(`SELECT "mediaServerId" FROM exclusion`);
+      expect(row.mediaServerId).toBe('movie-1');
       const [{ c }] = await ds.query(`SELECT COUNT(*) AS c FROM migrations`);
       expect(Number(c)).toBe(all.length - 1);
     } finally {

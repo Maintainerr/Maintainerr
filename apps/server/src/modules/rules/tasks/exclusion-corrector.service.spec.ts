@@ -1,4 +1,15 @@
-import { createMockLogger } from '../../../../test/utils/data';
+import { DataSource, Repository } from 'typeorm';
+import {
+  createMediaItem,
+  createMediaLibrary,
+  createMockLogger,
+} from '../../../../test/utils/data';
+import { MediaServerFactory } from '../../api/media-server/media-server.factory';
+import { Collection } from '../../collections/entities/collection.entities';
+import { SettingsOperationsService } from '../../settings/settings-operations.service';
+import { Exclusion } from '../entities/exclusion.entities';
+import { RuleGroup } from '../entities/rule-group.entities';
+import { RulesService } from '../rules.service';
 import { ExclusionTypeCorrectorService } from './exclusion-corrector.service';
 
 describe('ExclusionTypeCorrectorService', () => {
@@ -27,6 +38,7 @@ describe('ExclusionTypeCorrectorService', () => {
       createQueryBuilder: jest
         .fn()
         .mockReturnValue(createQueryBuilder(exclusions)),
+      find: jest.fn().mockResolvedValue([]),
       save: jest.fn().mockResolvedValue(undefined),
     };
 
@@ -139,12 +151,12 @@ describe('ExclusionTypeCorrectorService', () => {
     });
   });
 
-  describe('onModuleInit - correctExclusionTypes', () => {
+  describe('onApplicationBootstrap - correctExclusionTypes', () => {
     it('logs warning when correctExclusionTypes fails', async () => {
       const { service, settings } = createService({ isSetup: true });
       settings.testSetup.mockRejectedValue(new Error('connection refused'));
 
-      await service.onModuleInit();
+      await service.onApplicationBootstrap();
 
       expect(logger.warn).toHaveBeenCalledWith(
         'Exclusion type corrections failed',
@@ -169,7 +181,7 @@ describe('ExclusionTypeCorrectorService', () => {
           },
         });
 
-      await service.onModuleInit();
+      await service.onApplicationBootstrap();
 
       expect(exclusions[0].type).toBe('movie');
       expect(rulesService.removeExclusion).not.toHaveBeenCalled();
@@ -188,7 +200,7 @@ describe('ExclusionTypeCorrectorService', () => {
         },
       });
 
-      await service.onModuleInit();
+      await service.onApplicationBootstrap();
 
       expect(rulesService.removeExclusion).toHaveBeenCalledWith(1);
       // Saving the full list would re-insert the row removed above.
@@ -205,9 +217,84 @@ describe('ExclusionTypeCorrectorService', () => {
         },
       });
 
-      await service.onModuleInit();
+      await service.onApplicationBootstrap();
 
       expect(rulesService.removeExclusion).not.toHaveBeenCalled();
     });
+  });
+  // #4255: a movie exclusion learns what it lacks while its movie is still
+  // there, whether written before ids were kept or while its movie had none
+  // yet, and its library when the server names one (a folder is none). A gone
+  // one is left for the rule run. Real SQLite: the rows the startup reads are
+  // the behaviour.
+  it('completes what movie exclusions lack while their movie is there', async () => {
+    const ds = await new DataSource({
+      type: 'better-sqlite3',
+      database: ':memory:',
+      entities: [Exclusion],
+      synchronize: true,
+    }).initialize();
+    try {
+      const repo = ds.getRepository(Exclusion);
+      const path = '/media/movies/Sample Movie (2019)/a.mp4';
+      await repo.save([
+        { mediaServerId: '11', type: 'movie' },
+        { mediaServerId: '12', type: 'movie', path },
+        { mediaServerId: '13', type: 'movie' },
+      ]);
+      const removeExclusion = jest.fn();
+      const service = new ExclusionTypeCorrectorService(
+        {
+          getService: jest.fn().mockResolvedValue({
+            getMetadataBatch: jest.fn().mockResolvedValue(
+              [
+                ['11', '1'],
+                ['12', 'folder'],
+              ].map(([id, library]) =>
+                createMediaItem({
+                  id,
+                  type: 'movie',
+                  path,
+                  providerIds: { tmdb: ['100'], tvdb: [] },
+                  library: { id: library, title: '' },
+                }),
+              ),
+            ),
+            getLibraries: jest
+              .fn()
+              .mockResolvedValue([createMediaLibrary({ id: '1' })]),
+            itemExists: jest.fn().mockResolvedValue(false),
+          }),
+        } as unknown as MediaServerFactory,
+        {
+          testSetup: jest.fn().mockResolvedValue(true),
+        } as unknown as SettingsOperationsService,
+        { removeExclusion } as unknown as RulesService,
+        repo,
+        {} as Repository<Collection>,
+        {} as Repository<RuleGroup>,
+        logger,
+      );
+
+      await service.onApplicationBootstrap();
+
+      expect(
+        (await repo.find({ order: { id: 'ASC' } })).map(
+          ({ mediaServerId, tmdbId, path: stored, libraryId }) => [
+            mediaServerId,
+            tmdbId,
+            stored,
+            libraryId,
+          ],
+        ),
+      ).toEqual([
+        ['11', 100, path, '1'],
+        ['12', 100, path, null],
+        ['13', null, null, null],
+      ]);
+      expect(removeExclusion).not.toHaveBeenCalled();
+    } finally {
+      await ds.destroy();
+    }
   });
 });

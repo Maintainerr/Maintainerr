@@ -2466,6 +2466,10 @@ msgstr "Migrate rules to {pendingName}"
 msgid "Minimum is 0"
 msgstr "Minimum is 0"
 
+#: src/components/Common/MediaCard/index.tsx
+msgid "Missing"
+msgstr "Missing"
+
 #: src/utils/PlexAuth.ts
 msgid "Missing Plex client identifier. Refresh the page and try again."
 msgstr "Missing Plex client identifier. Refresh the page and try again."

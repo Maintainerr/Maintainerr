@@ -8,6 +8,7 @@ import {
   isPerUserProperty,
   leftoverCleanupScope,
   MaintainerrEvent,
+  type MediaItem,
   MediaItemType,
   MediaLibrary,
   MediaServerType,
@@ -32,6 +33,7 @@ import { DataSource, In, IsNull, Not, Repository } from 'typeorm';
 import { ArrTagItem, ServarrTagService } from '../actions/servarr-tag.service';
 import cacheManager from '../api/lib/cache';
 import { MediaServerFactory } from '../api/media-server/media-server.factory';
+import { readItemPresence } from '../api/media-server/item-presence.util';
 import { IMediaServerService } from '../api/media-server/media-server.interface';
 import { TracearrApiService } from '../api/tracearr-api/tracearr-api.service';
 import { assertSupportedArrAction } from '../collections/arr-action-support';
@@ -70,6 +72,14 @@ import { Exclusion } from './entities/exclusion.entities';
 import { RuleGroup } from './entities/rule-group.entities';
 import { Rules } from './entities/rules.entities';
 import { ArrLookupCache } from './helpers/arr-lookup-cache';
+import {
+  isExcludedMovieUnderNewId,
+  libraryOfItem,
+  mergeExclusionIdentity,
+  OrphanedExclusionScan,
+  readExclusionIdentity,
+  sameIdentity,
+} from './helpers/exclusion-identity.helper';
 import { unavailableRuleApplications } from './helpers/rule-application-availability.helper';
 import { RuleComparatorServiceFactory } from './helpers/rule.comparator.service';
 import { RuleYamlService } from './helpers/yaml.service';
@@ -1170,6 +1180,23 @@ export class RulesService {
       handleMedia = resolved;
       topLevelType = metaData.type;
     }
+    // Read at most once, and only for a movie. If the read fails, the first
+    // rule run that lists the movie records its library.
+    let libraries: MediaLibrary[] | undefined;
+    const libraryOf = async (
+      item: MediaItem | undefined,
+    ): Promise<string | null> => {
+      if (item?.type !== 'movie') {
+        return null;
+      }
+      try {
+        libraries ??= await mediaServer.getLibraries();
+      } catch (error) {
+        this.logger.debug(error);
+        libraries = [];
+      }
+      return libraryOfItem(item, libraries);
+    };
     try {
       // add all items
       for (const media of handleMedia) {
@@ -1201,6 +1228,7 @@ export class RulesService {
           },
         });
 
+        const libraryId = await libraryOf(metaData);
         await this.exclusionRepo.save([
           {
             ...old,
@@ -1213,6 +1241,8 @@ export class RulesService {
             parent: data.mediaId ? data.mediaId : null,
             // set media type
             type: metaData?.type,
+            ...(metaData ? readExclusionIdentity(metaData) : {}),
+            ...(libraryId ? { libraryId } : {}),
           },
         ]);
 
@@ -1834,6 +1864,117 @@ export class RulesService {
       this.logger.debug(error);
       return [];
     }
+  }
+
+  /**
+   * Brings a rule run's movie exclusions up to date with its library (#4255).
+   * A row the run listed keeps the ids it lacked and the library it was listed
+   * in. A row whose id is gone moves to its movie's new id only when that is
+   * certain: the old id is confirmed gone, one item may be the movie, it shares
+   * a provider id, and no row already excludes it in that scope. Otherwise
+   * nothing is moved or deleted, and the items it may be are returned for the
+   * run to keep out, so a guess never protects the wrong item or exposes the
+   * right one.
+   */
+  async reconcileExclusionsWithLibrary(
+    scan: OrphanedExclusionScan,
+    libraryId: string,
+  ): Promise<Set<string>> {
+    const held = new Set<string>();
+    const orphans = scan.orphans();
+    const candidateIds = [
+      ...new Set(
+        orphans.flatMap(({ candidates }) => candidates.map(({ id }) => id)),
+      ),
+    ];
+    try {
+      for (const { exclusion, item } of scan.listings()) {
+        const identity = mergeExclusionIdentity(exclusion, item);
+        if (
+          !sameIdentity(exclusion, identity) ||
+          exclusion.libraryId !== libraryId
+        ) {
+          await this.exclusionRepo.update(exclusion.id, {
+            ...identity,
+            libraryId,
+          });
+        }
+      }
+      if (orphans.length === 0) {
+        return held;
+      }
+
+      const { found, missing } = await readItemPresence(
+        await this.getMediaServer(),
+        orphans.map(({ exclusion }) => exclusion.mediaServerId),
+        (error) => this.logger.debug(error),
+      );
+      const rows = await this.exclusionRepo.find({
+        where: { mediaServerId: In(candidateIds) },
+      });
+      const excludes = (itemId: string, ruleGroupId: number | null) =>
+        rows.some(
+          (row) =>
+            row.mediaServerId === itemId &&
+            (row.ruleGroupId == null || row.ruleGroupId === ruleGroupId),
+        );
+
+      // Global rows first: one moved covers every scope that follows.
+      const ordered = [...orphans].sort(
+        (a, b) =>
+          Number(a.exclusion.ruleGroupId != null) -
+          Number(b.exclusion.ruleGroupId != null),
+      );
+      for (const { exclusion, candidates } of ordered) {
+        const oldId = exclusion.mediaServerId;
+        // Still on the server, so not this library's movie under a new id.
+        if (found.has(oldId)) {
+          continue;
+        }
+
+        const [item] = candidates;
+        if (
+          missing.has(oldId) &&
+          candidates.length === 1 &&
+          isExcludedMovieUnderNewId(exclusion, item)
+        ) {
+          // Already excluded there: the row stays listed as missing.
+          if (excludes(item.id, exclusion.ruleGroupId)) {
+            continue;
+          }
+          await this.exclusionRepo.update(exclusion.id, {
+            mediaServerId: item.id,
+            parent: exclusion.parent === oldId ? item.id : exclusion.parent,
+            ...mergeExclusionIdentity(exclusion, item),
+            libraryId,
+          });
+          rows.push({ ...exclusion, mediaServerId: item.id });
+          this.logger.log(
+            `Moved exclusion ${exclusion.id} from media ${oldId}, which is gone, to media ${item.id}: the same movie in the same folder`,
+          );
+          continue;
+        }
+
+        for (const { id } of candidates) {
+          held.add(id);
+        }
+      }
+    } catch (error) {
+      this.logger.warn(
+        'Could not check excluded movies that may have a new media server id',
+      );
+      this.logger.debug(error);
+      for (const id of candidateIds) {
+        held.add(id);
+      }
+    }
+
+    if (held.size > 0) {
+      this.logger.debug(
+        `Keeping ${held.size} item(s) out of the collection: each may be an excluded movie under a new id`,
+      );
+    }
+    return held;
   }
 
   private validateRule(rule: RuleDto): ReturnStatus {

@@ -2464,6 +2464,10 @@ msgstr "將規則遷移至 {pendingName}"
 msgid "Minimum is 0"
 msgstr "最小值為 0"
 
+#: src/components/Common/MediaCard/index.tsx
+msgid "Missing"
+msgstr ""
+
 #: src/utils/PlexAuth.ts
 msgid "Missing Plex client identifier. Refresh the page and try again."
 msgstr "缺少 Plex 用戶端識別碼，請重新整理頁面後重試。"

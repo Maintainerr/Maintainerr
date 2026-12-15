@@ -11,6 +11,7 @@ import {
 import {
   createCollection,
   createCollectionMedia,
+  createMediaItem,
 } from '../../../test/utils/data';
 import { MediaServerFactory } from '../api/media-server/media-server.factory';
 import { SeerrApiService } from '../api/seerr-api/seerr-api.service';
@@ -45,6 +46,7 @@ describe('CollectionWorkerService', () => {
   let logger: Mocked<MaintainerrLogger>;
   let mediaServerFactory: Mocked<MediaServerFactory>;
   let getMetadataBatch: jest.Mock;
+  let itemExists: jest.Mock;
 
   beforeEach(async () => {
     const { unit, unitRef } = await TestBed.solitary(
@@ -73,10 +75,12 @@ describe('CollectionWorkerService', () => {
     exclusionRepository.find.mockResolvedValue([]);
     ruleGroupRepository.find.mockResolvedValue([]);
     getMetadataBatch = jest.fn().mockResolvedValue([]);
+    itemExists = jest.fn().mockResolvedValue(true);
     mediaServerFactory.verifyConnection.mockResolvedValue({
       supportsFeature: jest.fn().mockReturnValue(false),
       getActiveSessions: jest.fn().mockResolvedValue(new Set<string>()),
       getMetadataBatch,
+      itemExists,
     } as any);
   });
 
@@ -265,6 +269,77 @@ describe('CollectionWorkerService', () => {
       await collectionWorkerService.execute();
 
       expect(getMetadataBatch).toHaveBeenCalledWith(['episode-1']);
+      expect(collectionHandler.handleMedia).not.toHaveBeenCalled();
+    });
+
+    // #4255: due under a new id before a rule run moved its exclusion, with no
+    // ids cached on the member and a stale read still answering for the old
+    // id. Only the old id, confirmed still on the server, shows it is another
+    // item.
+    it.each([
+      ['gone', false, 0],
+      ['still there', true, 1],
+    ])(
+      'holds a due movie an excluded movie may be unless its old id is %s',
+      async (_label, oldIdFound, handled) => {
+        const folder = '/media/movies/Sample Movie (2019)';
+        const collection = arrangeDueMember([
+          {
+            mediaServerId: 'old',
+            ruleGroupId: null,
+            type: 'movie',
+            tmdbId: 100,
+            path: `${folder}/a.mp4`,
+          },
+        ]);
+        collectionMediaRepository.find.mockResolvedValue([
+          createCollectionMedia(collection, {
+            mediaServerId: 'new',
+            tmdbId: null,
+          }),
+        ]);
+        getMetadataBatch.mockResolvedValue([
+          createMediaItem({
+            id: 'new',
+            type: 'movie',
+            path: `${folder}/b.mp4`,
+            providerIds: { tmdb: ['100'] },
+          }),
+          createMediaItem({ id: 'old', type: 'movie' }),
+        ]);
+        itemExists.mockImplementation(async (id: string) =>
+          id === 'old' ? oldIdFound : true,
+        );
+
+        await collectionWorkerService.execute();
+
+        expect(collectionHandler.handleMedia).toHaveBeenCalledTimes(handled);
+      },
+    );
+
+    // #4255: once its exclusion moved to the new id, a member still listing
+    // the gone old id could only be acted on through its cached ids, which
+    // reach the excluded movie's own *arr entry.
+    it('holds a gone member whose cached ids are an excluded movie', async () => {
+      const collection = arrangeDueMember([
+        {
+          mediaServerId: 'new',
+          ruleGroupId: null,
+          type: 'movie',
+          tmdbId: 100,
+          path: '/media/movies/Sample Movie (2019)/b.mp4',
+        },
+      ]);
+      collectionMediaRepository.find.mockResolvedValue([
+        createCollectionMedia(collection, {
+          mediaServerId: 'old',
+          tmdbId: 100,
+        }),
+      ]);
+      itemExists.mockResolvedValue(false);
+
+      await collectionWorkerService.execute();
+
       expect(collectionHandler.handleMedia).not.toHaveBeenCalled();
     });
 

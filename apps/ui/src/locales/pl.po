@@ -2466,6 +2466,10 @@ msgstr ""
 msgid "Minimum is 0"
 msgstr ""
 
+#: src/components/Common/MediaCard/index.tsx
+msgid "Missing"
+msgstr ""
+
 #: src/utils/PlexAuth.ts
 msgid "Missing Plex client identifier. Refresh the page and try again."
 msgstr ""
