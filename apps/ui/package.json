@@ -77,7 +77,7 @@
     "@typescript-eslint/eslint-plugin": "^8.74.0",
     "@typescript-eslint/parser": "^8.75.0",
     "@vitejs/plugin-react": "^6.3.1",
-    "eslint": "^10.16.0",
+    "eslint": "^10.17.0",
     "eslint-config-prettier": "^10.2.0",
     "eslint-plugin-react-hooks": "^7.1.1",
     "jsdom": "^31.2.0",
