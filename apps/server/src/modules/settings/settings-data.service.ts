@@ -121,6 +121,8 @@ export class SettingsDataService implements SettingDto {
 
   download_client_password: string;
 
+  download_client_api_key: string;
+
   download_client_delete_data: boolean;
 
   download_client_fallback_ratio: number;
@@ -192,6 +194,7 @@ export class SettingsDataService implements SettingDto {
       this.download_client_url = settingsDb?.download_client_url;
       this.download_client_username = settingsDb?.download_client_username;
       this.download_client_password = settingsDb?.download_client_password;
+      this.download_client_api_key = settingsDb?.download_client_api_key;
       this.download_client_delete_data =
         settingsDb?.download_client_delete_data ?? true;
       this.download_client_fallback_ratio =

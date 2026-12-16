@@ -16,6 +16,15 @@ const FORBIDDEN_MESSAGE =
   '(Maintainerr and qBittorrent often run on different Docker IPs). A reverse ' +
   'proxy or host-header validation can also cause this.';
 
+// qBittorrent answers 403 when it understands API key auth but rejects the
+// key: invalid, rotated (a regenerated key invalidates the previous one
+// immediately), or none configured.
+const API_KEY_UNAUTHORIZED_MESSAGE =
+  'The download client rejected the API key. It is invalid, was rotated (a ' +
+  'regenerated key invalidates the previous one immediately), or no API key ' +
+  'is configured in qBittorrent. Generate one under Options → Web UI → API ' +
+  'Key and paste it here.';
+
 /**
  * The qBittorrent `torrents/info` fields we read. `max_ratio` /
  * `max_seeding_time` are the EFFECTIVE limits qBittorrent enforces ("…until
@@ -75,12 +84,18 @@ const toDownloadClientTorrent = (
  * itself dates from 4.1, but the oldest usable version is 4.3.4: `content_path`
  * (cross-seed detection) only arrived in 4.3.1 and `seeding_time` in 4.3.4.
  *
- * qBittorrent uses cookie/session auth: `POST /api/v2/auth/login` issues a
- * session cookie that must accompany every subsequent request.
- * `ExternalApiService` has no cookie jar, so this helper keeps that cookie on
- * its own axios instance and re-logs in once on a 401/403. Calls go through
- * `this.axios` directly (not the cached `get`/`post` wrappers) so auth failures
- * surface and reads stay fresh.
+ * Two authentication methods, chosen by which credential is configured:
+ * an API key (qBittorrent v5.2.0+, `Authorization: Bearer <key>`, stateless -
+ * no login, no cookie) or username/password with cookie/session auth
+ * (`POST /api/v2/auth/login` issues a session cookie for every subsequent
+ * request). When both are given, the API key wins. API keys cannot touch the
+ * auth endpoints (qBittorrent answers 403), so the login flow is skipped
+ * entirely in key mode.
+ *
+ * `ExternalApiService` has no cookie jar, so this helper keeps the session
+ * cookie on its own axios instance and re-logs in once on a 401/403 (cookie
+ * mode only). Calls go through `this.axios` directly (not the cached
+ * `get`/`post` wrappers) so auth failures surface and reads stay fresh.
  */
 export class QbittorrentApi
   extends ExternalApiService
@@ -88,6 +103,7 @@ export class QbittorrentApi
 {
   private readonly username?: string;
   private readonly password?: string;
+  private readonly apiKey?: string;
   private authenticated = false;
 
   constructor(
@@ -95,7 +111,13 @@ export class QbittorrentApi
       url,
       username,
       password,
-    }: { url: string; username?: string; password?: string },
+      apiKey,
+    }: {
+      url: string;
+      username?: string;
+      password?: string;
+      apiKey?: string;
+    },
     protected readonly logger: MaintainerrLogger,
   ) {
     logger.setContext(QbittorrentApi.name);
@@ -110,6 +132,13 @@ export class QbittorrentApi
     });
     this.username = username;
     this.password = password;
+    this.apiKey = apiKey;
+    if (apiKey) {
+      // Stateless Bearer auth: every request carries the key, so there is no
+      // session to establish or refresh. (qBittorrent skips its CSRF checks
+      // for key-authenticated requests, so the Referer above is inert here.)
+      this.axios.defaults.headers.common['Authorization'] = `Bearer ${apiKey}`;
+    }
   }
 
   public async getVersion(config?: RawAxiosRequestConfig): Promise<string> {
@@ -216,6 +245,11 @@ export class QbittorrentApi
   }
 
   private async ensureAuth(config?: RawAxiosRequestConfig): Promise<void> {
+    // API key auth is stateless, and qBittorrent rejects keys on the auth
+    // endpoints with 403 - so there is nothing to log in to.
+    if (this.apiKey) {
+      return;
+    }
     if (!this.authenticated) {
       await this.login(config);
     }
@@ -229,6 +263,14 @@ export class QbittorrentApi
     try {
       return await fn();
     } catch (error) {
+      // A key cannot expire or be refreshed, and logging in with one is
+      // forbidden: report the rejection instead of retrying.
+      if (this.apiKey) {
+        if (error instanceof AxiosError && error.response?.status === 403) {
+          throw new Error(API_KEY_UNAUTHORIZED_MESSAGE);
+        }
+        throw error;
+      }
       // A stale/expired session returns 403 (or 401); re-login once and retry.
       if (
         error instanceof AxiosError &&

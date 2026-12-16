@@ -16,28 +16,35 @@ import {
   useServarrSettings,
   useTestDownloadClient,
 } from '../../../api/settings'
-import { hasArrServer } from '../../Services/useServices'
-import { ServiceUrlExamples } from '../../Forms/ServiceUrlExamples'
-import { ServiceBasePathInput } from '../../Forms/ServiceBasePathInput'
 import { getApiErrorMessage } from '../../../utils/ApiError'
+import { releaseVersion } from '../../../utils/version'
 import Badge from '../../Common/Badge'
 import SaveButton from '../../Common/SaveButton'
 import TestingButton from '../../Common/TestingButton'
 import { CheckboxGroup } from '../../Forms/CheckboxGroup'
 import { InputGroup } from '../../Forms/Input'
 import { SelectGroup } from '../../Forms/Select'
+import { ServiceBasePathInput } from '../../Forms/ServiceBasePathInput'
+import { ServiceUrlExamples } from '../../Forms/ServiceUrlExamples'
+import { hasArrServer } from '../../Services/useServices'
 import ServiceCard, { ServiceCardFooter } from '../ServiceCard'
 import {
   type SettingsFeedback,
   useSettingsFeedback,
 } from '../useSettingsFeedback'
-import { releaseVersion } from '../../../utils/version'
+
+// UI-only value of the Authentication selector: which credential the form
+// shows. Nothing is persisted for it - the saved data is the source of truth
+// (a non-empty API key means key auth), and the payload mirrors the selector.
+type AuthMethod = 'password' | 'apikey'
 
 interface DownloadClientFormValues {
   download_client_type: DownloadClientType | ''
   download_client_url: string
   download_client_username: string
   download_client_password: string
+  authMethod: AuthMethod
+  download_client_api_key: string
   download_client_delete_data: boolean
   // Fallback ratio used only when the client enforces no limit of its own.
   download_client_fallback_ratio: string
@@ -50,6 +57,8 @@ const emptyValues: DownloadClientFormValues = {
   download_client_url: '',
   download_client_username: '',
   download_client_password: '',
+  authMethod: 'password',
+  download_client_api_key: '',
   download_client_delete_data: true,
   download_client_fallback_ratio: FALLBACK_RATIO_DEFAULT,
 }
@@ -84,6 +93,12 @@ const DownloadClientForm = () => {
           downloadClientData.download_client_username ?? '',
         download_client_password:
           downloadClientData.download_client_password ?? '',
+        // A saved non-empty key means API key auth was saved.
+        authMethod: downloadClientData.download_client_api_key
+          ? 'apikey'
+          : 'password',
+        download_client_api_key:
+          downloadClientData.download_client_api_key ?? '',
         download_client_delete_data:
           downloadClientData.download_client_delete_data,
         download_client_fallback_ratio:
@@ -118,6 +133,8 @@ const DownloadClientForm = () => {
   const clientType = useWatch({ control, name: 'download_client_type' })
   const username = useWatch({ control, name: 'download_client_username' })
   const password = useWatch({ control, name: 'download_client_password' })
+  const authMethod = useWatch({ control, name: 'authMethod' })
+  const apiKey = useWatch({ control, name: 'download_client_api_key' })
 
   // Example values ride as placeholders so a translation cannot alter them.
   const urlExample =
@@ -140,7 +157,7 @@ const DownloadClientForm = () => {
   )
 
   const isGoingToRemove = (url ?? '') === ''
-  const connectionKey = `${clientType} ${url} ${username} ${password}`
+  const connectionKey = `${clientType} ${url} ${authMethod} ${username} ${password} ${apiKey}`
   const enteredConnectionHasBeenTested =
     testedConnection === connectionKey && testResult?.status
   const canSave =
@@ -167,6 +184,20 @@ const DownloadClientForm = () => {
       return null
     }
 
+    // Saving key mode without a key would leave the client with no
+    // credentials at all, so the key is required when that method is chosen.
+    if (
+      values.download_client_type === DownloadClientType.QBITTORRENT &&
+      values.authMethod === 'apikey' &&
+      !values.download_client_api_key.trim()
+    ) {
+      setError('download_client_api_key', {
+        type: 'manual',
+        message: t`Enter an API key`,
+      })
+      return null
+    }
+
     const fallbackRatio = Number(values.download_client_fallback_ratio)
     if (
       values.download_client_fallback_ratio.trim() === '' ||
@@ -185,6 +216,11 @@ const DownloadClientForm = () => {
       download_client_url: values.download_client_url,
       download_client_username: values.download_client_username,
       download_client_password: values.download_client_password,
+      // Mirror the selector so the saved state can never contradict it:
+      // password mode clears the stored key. Username and password ride
+      // along in key mode (inert there, kept so switching back is instant).
+      download_client_api_key:
+        values.authMethod === 'apikey' ? values.download_client_api_key : '',
       download_client_delete_data: values.download_client_delete_data,
       download_client_fallback_ratio: fallbackRatio,
     }
@@ -344,49 +380,104 @@ const DownloadClientForm = () => {
                 />
               )}
             />
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <Controller
-                name="download_client_username"
-                control={control}
-                render={({ field }) => (
-                  <InputGroup
-                    layout="stacked"
-                    label={t`Username`}
-                    value={field.value}
-                    onChange={(event) => {
-                      clearTransientState()
-                      field.onChange(event)
-                    }}
-                    onBlur={field.onBlur}
-                    ref={field.ref}
-                    name={field.name}
-                    type="text"
-                    error={errors.download_client_username?.message}
-                    helpText={t`Leave blank if the client allows unauthenticated access.`}
-                  />
-                )}
-              />
+            {clientType === DownloadClientType.QBITTORRENT && (
+              <div className="grid">
+                <Controller
+                  name="authMethod"
+                  control={control}
+                  render={({ field }) => (
+                    <SelectGroup
+                      layout="stacked"
+                      name={field.name}
+                      label={t`Authentication type`}
+                      value={field.value}
+                      onChange={(event) => {
+                        clearTransientState()
+                        clearErrors('download_client_api_key')
+                        field.onChange(event.target.value as AuthMethod)
+                      }}
+                      onBlur={field.onBlur}
+                      ref={field.ref}
+                    >
+                      <option value="password">
+                        {t`Username and password`}
+                      </option>
+                      <option value="apikey">{t`API key`}</option>
+                    </SelectGroup>
+                  )}
+                />
+              </div>
+            )}
 
-              <Controller
-                name="download_client_password"
-                control={control}
-                render={({ field }) => (
-                  <InputGroup
-                    layout="stacked"
-                    label={t`Password`}
-                    value={field.value}
-                    onChange={(event) => {
-                      clearTransientState()
-                      field.onChange(event)
-                    }}
-                    onBlur={field.onBlur}
-                    ref={field.ref}
-                    name={field.name}
-                    type="password"
-                    error={errors.download_client_password?.message}
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              {authMethod === 'apikey' ? (
+                <Controller
+                  name="download_client_api_key"
+                  control={control}
+                  render={({ field }) => (
+                    <InputGroup
+                      layout="stacked"
+                      label={t`API key`}
+                      value={field.value}
+                      onChange={(event) => {
+                        clearTransientState()
+                        field.onChange(event)
+                      }}
+                      onBlur={field.onBlur}
+                      ref={field.ref}
+                      name={field.name}
+                      type="password"
+                      error={errors.download_client_api_key?.message}
+                      helpText={t`Requires qBittorrent v5.2.0 or newer. Generate it in qBittorrent under Options → Web UI → API Key.`}
+                    />
+                  )}
+                />
+              ) : (
+                <>
+                  <Controller
+                    name="download_client_username"
+                    control={control}
+                    render={({ field }) => (
+                      <InputGroup
+                        layout="stacked"
+                        label={t`Username`}
+                        value={field.value}
+                        onChange={(event) => {
+                          clearTransientState()
+                          field.onChange(event)
+                        }}
+                        onBlur={field.onBlur}
+                        ref={field.ref}
+                        name={field.name}
+                        type="text"
+                        error={errors.download_client_username?.message}
+                        helpText={t`Leave blank if the client allows unauthenticated access.`}
+                      />
+                    )}
                   />
-                )}
-              />
+
+                  <Controller
+                    name="download_client_password"
+                    control={control}
+                    render={({ field }) => (
+                      <InputGroup
+                        layout="stacked"
+                        label={t`Password`}
+                        value={field.value}
+                        onChange={(event) => {
+                          clearTransientState()
+                          field.onChange(event)
+                        }}
+                        onBlur={field.onBlur}
+                        ref={field.ref}
+                        name={field.name}
+                        type="password"
+                        error={errors.download_client_password?.message}
+                      />
+                    )}
+                  />
+                </>
+              )}
             </div>
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <Controller
@@ -403,6 +494,17 @@ const DownloadClientForm = () => {
                       clearErrors('download_client_type')
                       const nextType = event.target.value as DownloadClientType
                       field.onChange(nextType)
+                      // API key auth is qBittorrent-only, so switching clients
+                      // falls back to username and password. The typed key
+                      // stays in the form (inert until the selector returns
+                      // to key mode), but a save in password mode clears it.
+                      if (
+                        nextType !== DownloadClientType.QBITTORRENT &&
+                        getValues('authMethod') === 'apikey'
+                      ) {
+                        setValue('authMethod', 'password')
+                        clearErrors('download_client_api_key')
+                      }
                       // The URL is specific to the client (RPC endpoint vs WebUI
                       // address), so one client's URL is meaningless for the
                       // other. Only the saved client gets its saved URL back,

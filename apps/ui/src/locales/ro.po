@@ -519,6 +519,7 @@ msgstr ""
 msgid "An unexpected error occurred."
 msgstr ""
 
+#: src/components/Settings/DownloadClient/index.tsx
 #: src/components/Settings/Main/index.tsx
 #: src/components/Settings/Ombi/index.tsx
 #: src/components/Settings/Seerr/index.tsx
@@ -584,6 +585,7 @@ msgstr ""
 msgid "Authenticating…"
 msgstr ""
 
+#: src/components/Settings/DownloadClient/index.tsx
 #: src/components/Settings/Plex/index.tsx
 msgid "Authentication"
 msgstr ""
@@ -1442,6 +1444,10 @@ msgstr ""
 
 #: src/components/Collection/CollectionDetail/PostponeButton/index.tsx
 msgid "Enter a whole number between {POSTPONE_MIN_DAYS} and {POSTPONE_MAX_DAYS}."
+msgstr ""
+
+#: src/components/Settings/DownloadClient/index.tsx
+msgid "Enter an API key"
 msgstr ""
 
 #: src/components/Login/Emby/EmbyLoginButton.tsx
@@ -3269,6 +3275,10 @@ msgstr ""
 msgid "Requests"
 msgstr ""
 
+#: src/components/Settings/DownloadClient/index.tsx
+msgid "Requires qBittorrent v5.2.0 or newer. Generate it in qBittorrent under Options → Web UI → API Key."
+msgstr ""
+
 #: src/components/StorageMetrics/index.tsx
 msgid "Requires total-space reporting"
 msgstr ""
@@ -4565,6 +4575,10 @@ msgstr ""
 #: src/components/Login/Emby/EmbyLoginButton.tsx
 #: src/components/Settings/DownloadClient/index.tsx
 msgid "Username"
+msgstr ""
+
+#: src/components/Settings/DownloadClient/index.tsx
+msgid "Username and password"
 msgstr ""
 
 #: src/components/OverlayEditor/PropertiesPanel.tsx

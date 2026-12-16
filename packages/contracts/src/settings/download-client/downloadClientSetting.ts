@@ -15,6 +15,10 @@ export const downloadClientSettingSchema = z.object({
   // leading/trailing whitespace.
   download_client_username: z.string().optional().default(''),
   download_client_password: z.string().optional().default(''),
+  // qBittorrent-only (v5.2.0+ API key auth, ignored by Transmission). Not
+  // trimmed, like the credentials above: qBittorrent compares it verbatim.
+  // A non-empty key means API key auth is used instead of username/password.
+  download_client_api_key: z.string().optional().default(''),
   // When true, removing a download also deletes its data on disk.
   download_client_delete_data: z.boolean(),
   // Whether a download has finished seeding is decided by the download client's

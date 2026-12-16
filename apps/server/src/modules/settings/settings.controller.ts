@@ -427,6 +427,7 @@ export class SettingsController {
       download_client_url: settings.download_client_url ?? '',
       download_client_username: settings.download_client_username ?? '',
       download_client_password: settings.download_client_password ?? '',
+      download_client_api_key: settings.download_client_api_key ?? '',
       download_client_delete_data: settings.download_client_delete_data ?? true,
       download_client_fallback_ratio:
         settings.download_client_fallback_ratio ?? 0.5,

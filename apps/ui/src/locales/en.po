@@ -525,6 +525,7 @@ msgstr "An item excluded globally is un-excluded everywhere, not just here."
 msgid "An unexpected error occurred."
 msgstr "An unexpected error occurred."
 
+#: src/components/Settings/DownloadClient/index.tsx
 #: src/components/Settings/Main/index.tsx
 #: src/components/Settings/Ombi/index.tsx
 #: src/components/Settings/Seerr/index.tsx
@@ -590,6 +591,7 @@ msgstr "Authenticates against <0>{embyUrl}</0> with an admin username and passwo
 msgid "Authenticating…"
 msgstr "Authenticating…"
 
+#: src/components/Settings/DownloadClient/index.tsx
 #: src/components/Settings/Plex/index.tsx
 msgid "Authentication"
 msgstr "Authentication"
@@ -1449,6 +1451,10 @@ msgstr "Enter a ratio of 0.5 or higher"
 #: src/components/Collection/CollectionDetail/PostponeButton/index.tsx
 msgid "Enter a whole number between {POSTPONE_MIN_DAYS} and {POSTPONE_MAX_DAYS}."
 msgstr "Enter a whole number between {POSTPONE_MIN_DAYS} and {POSTPONE_MAX_DAYS}."
+
+#: src/components/Settings/DownloadClient/index.tsx
+msgid "Enter an API key"
+msgstr "Enter an API key"
 
 #: src/components/Login/Emby/EmbyLoginButton.tsx
 msgid "Enter your Emby server URL first."
@@ -3275,6 +3281,10 @@ msgstr "Requested to stop rule execution."
 msgid "Requests"
 msgstr "Requests"
 
+#: src/components/Settings/DownloadClient/index.tsx
+msgid "Requires qBittorrent v5.2.0 or newer. Generate it in qBittorrent under Options → Web UI → API Key."
+msgstr "Requires qBittorrent v5.2.0 or newer. Generate it in qBittorrent under Options → Web UI → API Key."
+
 #: src/components/StorageMetrics/index.tsx
 msgid "Requires total-space reporting"
 msgstr "Requires total-space reporting"
@@ -4572,6 +4582,10 @@ msgstr "User"
 #: src/components/Settings/DownloadClient/index.tsx
 msgid "Username"
 msgstr "Username"
+
+#: src/components/Settings/DownloadClient/index.tsx
+msgid "Username and password"
+msgstr "Username and password"
 
 #: src/components/OverlayEditor/PropertiesPanel.tsx
 msgid "V-Align"

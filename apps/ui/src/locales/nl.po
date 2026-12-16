@@ -525,6 +525,7 @@ msgstr "Een element dat wereldwijd is uitgesloten, wordt overal uitgesloten, nie
 msgid "An unexpected error occurred."
 msgstr "Onverwachte fout opgetreden."
 
+#: src/components/Settings/DownloadClient/index.tsx
 #: src/components/Settings/Main/index.tsx
 #: src/components/Settings/Ombi/index.tsx
 #: src/components/Settings/Seerr/index.tsx
@@ -590,6 +591,7 @@ msgstr "Authenticeert bij <0>{embyUrl}</0> met een admin-gebruikersnaam en -wach
 msgid "Authenticating…"
 msgstr "Authenticeren…"
 
+#: src/components/Settings/DownloadClient/index.tsx
 #: src/components/Settings/Plex/index.tsx
 msgid "Authentication"
 msgstr "Authenticatie"
@@ -1449,6 +1451,10 @@ msgstr "Voer een verhouding van 0,5 of hoger in"
 #: src/components/Collection/CollectionDetail/PostponeButton/index.tsx
 msgid "Enter a whole number between {POSTPONE_MIN_DAYS} and {POSTPONE_MAX_DAYS}."
 msgstr "Voer een geheel getal in tussen {POSTPONE_MIN_DAYS} en {POSTPONE_MAX_DAYS}."
+
+#: src/components/Settings/DownloadClient/index.tsx
+msgid "Enter an API key"
+msgstr ""
 
 #: src/components/Login/Emby/EmbyLoginButton.tsx
 msgid "Enter your Emby server URL first."
@@ -3275,6 +3281,10 @@ msgstr "Aangevraagd om regeluitvoering te stoppen."
 msgid "Requests"
 msgstr "Aanvragen"
 
+#: src/components/Settings/DownloadClient/index.tsx
+msgid "Requires qBittorrent v5.2.0 or newer. Generate it in qBittorrent under Options → Web UI → API Key."
+msgstr ""
+
 #: src/components/StorageMetrics/index.tsx
 msgid "Requires total-space reporting"
 msgstr "Vereist rapportage van totale schijfruimte"
@@ -4572,6 +4582,10 @@ msgstr "Gebruiker"
 #: src/components/Settings/DownloadClient/index.tsx
 msgid "Username"
 msgstr "Gebruikersnaam"
+
+#: src/components/Settings/DownloadClient/index.tsx
+msgid "Username and password"
+msgstr ""
 
 #: src/components/OverlayEditor/PropertiesPanel.tsx
 msgid "V-Align"

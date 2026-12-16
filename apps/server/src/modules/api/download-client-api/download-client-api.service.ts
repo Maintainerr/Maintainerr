@@ -65,6 +65,7 @@ export class DownloadClientApiService {
         url: this.settings.download_client_url,
         username: this.settings.download_client_username,
         password: this.settings.download_client_password,
+        apiKey: this.settings.download_client_api_key,
       },
       this.loggerFactory.createLogger(),
     );

@@ -184,6 +184,10 @@ describe('database migrations', () => {
         dflt_value: null,
       });
 
+      // AddDownloadClientApiKey: the qBittorrent API key, nullable like the
+      // other download client credentials (empty = username/password auth).
+      expect(settings.download_client_api_key).toMatchObject(nullableVarchar);
+
       // AddOmbiSettings: the Ombi connection and the per-collection opt-in.
       expect(settings.ombi_url).toMatchObject(nullableVarchar);
       expect(settings.ombi_api_key).toMatchObject(nullableVarchar);
@@ -216,55 +220,43 @@ describe('database migrations', () => {
     // emits a full create-temporary-table / copy / drop / rename rebuild for the
     // changed tables. A hand-written ALTER shortcut lacks it - this is the
     // cheapest signal the migration was generated rather than authored. The
-    // newest migration adds a collection column, so it rebuilds that table.
-    expect(src).toContain('CREATE TABLE "temporary_collection"');
+    // newest migration adds a settings column, so it rebuilds that table.
+    expect(src).toContain('CREATE TABLE "temporary_settings"');
   });
 
   // The rebuild in (3) drops and recreates the tables, so its INSERT...SELECT is
   // the only thing carrying an existing install's rows across. Every other test
   // here migrates an empty DB, where a rebuild that copies nothing looks
   // identical to one that copies correctly.
-  it('carry existing collections and what references them through the newest rebuild', async () => {
+  it('carry an existing settings row through the newest rebuild', async () => {
     const newest = all[all.length - 1];
     const ds = await makeDS(all.slice(0, -1).map((m) => m.cls)).initialize();
     try {
       await ds.runMigrations();
+      // Every NOT NULL settings column has a default, so the download client
+      // credentials are all an insert needs.
       await ds.query(
-        `INSERT INTO collection ("id", "libraryId", "title", "type", "mediaServerType", "arrAction", "deleteAfterDays", "overlayEnabled") VALUES (1, '2', 'Sample Series Collection', 'show', 'plex', 0, 30, 1)`,
-      );
-      await ds.query(
-        `INSERT INTO collection_media ("collectionId", "mediaServerId", "addDate") VALUES (1, 'show-1', '2026-10-01')`,
-      );
-      await ds.query(
-        `INSERT INTO overlay_item_state ("collectionId", "mediaServerId", "daysLeftShown") VALUES (1, 'episode-1', 12)`,
+        `INSERT INTO settings ("id", "download_client_type", "download_client_url", "download_client_username", "download_client_password") VALUES (1, 'qbittorrent', 'http://localhost:8080', 'admin', 'pw')`,
       );
 
       // Wrapped as the migration executor does, which turns foreign keys off
-      // so the dropped collection table cascades into neither table above.
+      // while the table is dropped and recreated.
       const runner = ds.createQueryRunner();
       await runner.beforeMigration();
       await new newest.cls().up(runner);
       await runner.afterMigration();
       await runner.release();
 
-      const [collection] = await ds.query(`SELECT * FROM collection`);
-      expect(collection).toMatchObject({
-        title: 'Sample Series Collection',
-        overlayEnabled: 1,
-        deleteAfterDays: 30,
-        overlayScope: 'all',
-        // Saved before the option existed: no additional *arr servers.
-        additionalArrSettingsIds: null,
+      const [settings] = await ds.query(`SELECT * FROM settings`);
+      expect(settings).toMatchObject({
+        download_client_type: 'qbittorrent',
+        download_client_url: 'http://localhost:8080',
+        download_client_username: 'admin',
+        download_client_password: 'pw',
+        // Saved before the column existed: no API key, so username/password
+        // auth keeps working after the upgrade.
+        download_client_api_key: null,
       });
-      expect(await ds.query(`SELECT * FROM collection_media`)).toEqual([
-        expect.objectContaining({ collectionId: 1, mediaServerId: 'show-1' }),
-      ]);
-      expect(await ds.query(`SELECT * FROM overlay_item_state`)).toEqual([
-        expect.objectContaining({
-          collectionId: 1,
-          mediaServerId: 'episode-1',
-        }),
-      ]);
     } finally {
       await ds.destroy();
     }
@@ -279,19 +271,21 @@ describe('database migrations', () => {
     try {
       await ds.runMigrations();
       expect(
-        byName(await columns(ds, 'collection')).additionalArrSettingsIds,
+        byName(await columns(ds, 'settings')).download_client_api_key,
       ).toBeDefined();
       await ds.query(
-        `INSERT INTO collection ("libraryId", "title", "type", "additionalArrSettingsIds") VALUES ('2', 'Fresh', 'movie', '[2]')`,
+        `INSERT INTO settings ("id", "download_client_url", "download_client_api_key") VALUES (1, 'http://localhost:8080', 'qbt_sample_key')`,
       );
 
       await ds.undoLastMigration();
 
       expect(
-        byName(await columns(ds, 'collection')).additionalArrSettingsIds,
+        byName(await columns(ds, 'settings')).download_client_api_key,
       ).toBeUndefined();
-      const [row] = await ds.query(`SELECT "title" FROM collection`);
-      expect(row.title).toBe('Fresh');
+      const [row] = await ds.query(
+        `SELECT "download_client_url" FROM settings`,
+      );
+      expect(row.download_client_url).toBe('http://localhost:8080');
       const [{ c }] = await ds.query(`SELECT COUNT(*) AS c FROM migrations`);
       expect(Number(c)).toBe(all.length - 1);
     } finally {

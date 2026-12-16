@@ -523,6 +523,7 @@ msgstr "取消全域排除會影響所有收藏集，而不只此處。"
 msgid "An unexpected error occurred."
 msgstr "發生未預期的錯誤。"
 
+#: src/components/Settings/DownloadClient/index.tsx
 #: src/components/Settings/Main/index.tsx
 #: src/components/Settings/Ombi/index.tsx
 #: src/components/Settings/Seerr/index.tsx
@@ -588,6 +589,7 @@ msgstr "使用管理員帳號與密碼向 <0>{embyUrl}</0> 驗證身分，取得
 msgid "Authenticating…"
 msgstr "正在驗證身分…"
 
+#: src/components/Settings/DownloadClient/index.tsx
 #: src/components/Settings/Plex/index.tsx
 msgid "Authentication"
 msgstr "身分驗證"
@@ -1447,6 +1449,10 @@ msgstr "請輸入 0.5 或更高的比率"
 #: src/components/Collection/CollectionDetail/PostponeButton/index.tsx
 msgid "Enter a whole number between {POSTPONE_MIN_DAYS} and {POSTPONE_MAX_DAYS}."
 msgstr "請輸入介於 {POSTPONE_MIN_DAYS} 與 {POSTPONE_MAX_DAYS} 之間的整數。"
+
+#: src/components/Settings/DownloadClient/index.tsx
+msgid "Enter an API key"
+msgstr ""
 
 #: src/components/Login/Emby/EmbyLoginButton.tsx
 msgid "Enter your Emby server URL first."
@@ -3273,6 +3279,10 @@ msgstr "已要求停止執行規則。"
 msgid "Requests"
 msgstr "請求"
 
+#: src/components/Settings/DownloadClient/index.tsx
+msgid "Requires qBittorrent v5.2.0 or newer. Generate it in qBittorrent under Options → Web UI → API Key."
+msgstr ""
+
 #: src/components/StorageMetrics/index.tsx
 msgid "Requires total-space reporting"
 msgstr "需要回報磁碟總空間"
@@ -4570,6 +4580,10 @@ msgstr "使用者"
 #: src/components/Settings/DownloadClient/index.tsx
 msgid "Username"
 msgstr "使用者名稱"
+
+#: src/components/Settings/DownloadClient/index.tsx
+msgid "Username and password"
+msgstr ""
 
 #: src/components/OverlayEditor/PropertiesPanel.tsx
 msgid "V-Align"

@@ -3,6 +3,7 @@ import { DownloadClientType } from '@maintainerr/contracts';
 import { SettingsDataService } from '../../settings/settings-data.service';
 import { DownloadClientTorrent } from './download-client.interface';
 import { DownloadClientApiService } from './download-client-api.service';
+import { QbittorrentApi } from './helpers/qbittorrent.helper';
 
 const apiMock = {
   getVersion: jest.fn(),
@@ -64,6 +65,20 @@ describe('DownloadClientApiService', () => {
 
       expect(service.api).toBeUndefined();
     });
+
+    it('passes the stored API key to the client', () => {
+      Object.assign(settings, {
+        download_client_type: DownloadClientType.QBITTORRENT,
+        download_client_url: 'http://localhost:8080',
+        download_client_api_key: 'qbt_samplekey',
+      });
+      service.init();
+
+      const lastConnection = (
+        QbittorrentApi as unknown as jest.Mock
+      ).mock.calls.at(-1)?.[0];
+      expect(lastConnection).toMatchObject({ apiKey: 'qbt_samplekey' });
+    });
   });
 
   describe('testConnection', () => {
@@ -79,6 +94,22 @@ describe('DownloadClientApiService', () => {
 
       expect(result.status).toBe('OK');
       expect(result.message).toBe('v4.6.0');
+    });
+
+    it('passes the API key through to the client under test', async () => {
+      apiMock.getVersion.mockResolvedValue('v5.2.0');
+
+      const result = await service.testConnection({
+        type: DownloadClientType.QBITTORRENT,
+        url: 'http://localhost:8080',
+        apiKey: 'qbt_samplekey',
+      });
+
+      const lastConnection = (
+        QbittorrentApi as unknown as jest.Mock
+      ).mock.calls.at(-1)?.[0];
+      expect(lastConnection).toMatchObject({ apiKey: 'qbt_samplekey' });
+      expect(result.status).toBe('OK');
     });
 
     it('returns NOK when the probe fails', async () => {

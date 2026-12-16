@@ -139,6 +139,11 @@ export class Settings implements SettingDto {
   @Column({ nullable: true })
   download_client_password: string;
 
+  // qBittorrent API key (v5.2.0+). Non-empty means API key auth is used
+  // instead of username/password; null/empty falls back to those.
+  @Column({ nullable: true })
+  download_client_api_key: string;
+
   @Column({ type: 'boolean', nullable: true, default: true })
   download_client_delete_data: boolean;
 

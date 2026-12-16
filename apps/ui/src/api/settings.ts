@@ -86,6 +86,8 @@ export interface ISettings {
   download_client_url?: string
   download_client_username?: string
   download_client_password?: string
+  // qBittorrent-only (v5.2.0+): non-empty means API key auth
+  download_client_api_key?: string
   download_client_delete_data?: boolean
   download_client_fallback_ratio?: number
   collection_handler_job_cron: string

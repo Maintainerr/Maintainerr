@@ -9,6 +9,8 @@ export interface DownloadClientConnection {
   url: string;
   username?: string;
   password?: string;
+  // qBittorrent-only (v5.2.0+ API key auth); Transmission ignores it.
+  apiKey?: string;
 }
 
 /**

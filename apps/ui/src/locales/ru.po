@@ -525,6 +525,7 @@ msgstr "Глобально исключённый элемент возвращ�
 msgid "An unexpected error occurred."
 msgstr "Произошла непредвиденная ошибка."
 
+#: src/components/Settings/DownloadClient/index.tsx
 #: src/components/Settings/Main/index.tsx
 #: src/components/Settings/Ombi/index.tsx
 #: src/components/Settings/Seerr/index.tsx
@@ -590,6 +591,7 @@ msgstr "Выполняет вход на <0>{embyUrl}</0> с именем адм
 msgid "Authenticating…"
 msgstr "Авторизация…"
 
+#: src/components/Settings/DownloadClient/index.tsx
 #: src/components/Settings/Plex/index.tsx
 msgid "Authentication"
 msgstr "Авторизация"
@@ -1449,6 +1451,10 @@ msgstr "Введите коэффициент 0.5 или выше"
 #: src/components/Collection/CollectionDetail/PostponeButton/index.tsx
 msgid "Enter a whole number between {POSTPONE_MIN_DAYS} and {POSTPONE_MAX_DAYS}."
 msgstr "Введите целое число от {POSTPONE_MIN_DAYS} до {POSTPONE_MAX_DAYS}."
+
+#: src/components/Settings/DownloadClient/index.tsx
+msgid "Enter an API key"
+msgstr ""
 
 #: src/components/Login/Emby/EmbyLoginButton.tsx
 msgid "Enter your Emby server URL first."
@@ -3275,6 +3281,10 @@ msgstr "Запрошена остановка выполнения правил�
 msgid "Requests"
 msgstr "Запросы"
 
+#: src/components/Settings/DownloadClient/index.tsx
+msgid "Requires qBittorrent v5.2.0 or newer. Generate it in qBittorrent under Options → Web UI → API Key."
+msgstr ""
+
 #: src/components/StorageMetrics/index.tsx
 msgid "Requires total-space reporting"
 msgstr "Требует отчёта об общем объёме"
@@ -4572,6 +4582,10 @@ msgstr "Пользователь"
 #: src/components/Settings/DownloadClient/index.tsx
 msgid "Username"
 msgstr "Имя пользователя"
+
+#: src/components/Settings/DownloadClient/index.tsx
+msgid "Username and password"
+msgstr ""
 
 #: src/components/OverlayEditor/PropertiesPanel.tsx
 msgid "V-Align"
