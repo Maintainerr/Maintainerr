@@ -1,4 +1,4 @@
-import { AxiosError, AxiosHeaders, AxiosResponse } from 'axios';
+import { AxiosError, AxiosHeaders, AxiosInstance, AxiosResponse } from 'axios';
 import { MaintainerrLogger } from '../../../logging/logs.service';
 import { QbittorrentApi } from './qbittorrent.helper';
 
@@ -11,24 +11,11 @@ const logger = {
   error: jest.fn(),
 } as unknown as MaintainerrLogger;
 
-const buildApi = (
-  connection: { apiKey?: string; username?: string; password?: string } = {},
-) => {
+const buildApi = () => {
   const api = new QbittorrentApi(
-    {
-      url: 'http://localhost:8080',
-      username: 'admin',
-      password: 'pw',
-      ...connection,
-    },
+    { url: 'http://localhost:8080', username: 'admin', password: 'pw' },
     logger,
   );
-
-  // The constructor sets default headers (API key Bearer auth) on the real
-  // axios instance; capture it before the instance is swapped for a stub.
-  const realAxios = (api as unknown as { axios: unknown }).axios as {
-    defaults: { headers: { common: Record<string, string> } };
-  };
 
   const axiosMock = {
     post: jest.fn(),
@@ -38,7 +25,7 @@ const buildApi = (
   // Swap the real axios instance for a controllable stub.
   (api as unknown as { axios: typeof axiosMock }).axios = axiosMock;
 
-  return { api, axiosMock, realAxios };
+  return { api, axiosMock };
 };
 
 describe('QbittorrentApi auth', () => {
@@ -207,43 +194,6 @@ describe('QbittorrentApi auth', () => {
   });
 });
 
-describe('QbittorrentApi API key auth', () => {
-  // A non-empty key selects API key auth (qBittorrent v5.2.0+): every request
-  // carries it, and qBittorrent rejects keys on the auth endpoints (403), so
-  // login must never be attempted - not even to recover from a 401/403.
-  it('sends the key as a Bearer header and never logs in, even with a username and password configured', async () => {
-    const { api, axiosMock, realAxios } = buildApi({
-      apiKey: 'qbt_samplekey',
-    });
-    axiosMock.get.mockResolvedValue({ data: 'v5.2.0' });
-
-    await expect(api.getVersion()).resolves.toBe('v5.2.0');
-
-    expect(realAxios.defaults.headers.common['Authorization']).toBe(
-      'Bearer qbt_samplekey',
-    );
-    expect(axiosMock.post).not.toHaveBeenCalled();
-  });
-
-  it('reports a rejected key (403) without attempting a re-login', async () => {
-    const { api, axiosMock } = buildApi({ apiKey: 'qbt_samplekey' });
-    axiosMock.get.mockRejectedValue(
-      new AxiosError(
-        'Request failed with status code 403',
-        undefined,
-        {
-          headers: new AxiosHeaders(),
-        },
-        undefined,
-        { status: 403 } as AxiosResponse,
-      ),
-    );
-
-    await expect(api.getVersion()).rejects.toThrow('rejected the API key');
-    expect(axiosMock.post).not.toHaveBeenCalled();
-  });
-});
-
 describe('QbittorrentApi deleteTorrents', () => {
   const arrange = () => {
     const { api, axiosMock } = buildApi();
@@ -290,5 +240,49 @@ describe('QbittorrentApi deleteTorrents', () => {
         String(url).includes('/torrents/delete'),
       ),
     ).toBe(false);
+  });
+});
+
+describe('QbittorrentApi API key', () => {
+  const key = `qbt_${'k'.repeat(28)}`;
+
+  // Answers at the transport, so the test sees each request as it goes out.
+  const requestsSent = async (username: string) => {
+    const api = new QbittorrentApi(
+      { url: 'http://localhost:8080', username, password: key },
+      logger,
+    );
+    const sent: string[] = [];
+    (api as unknown as { axios: AxiosInstance }).axios.defaults.adapter =
+      async (config) => {
+        sent.push(
+          `${config.method?.toUpperCase()} ${config.url} ${config.headers.Authorization ?? '-'}`,
+        );
+        return {
+          data: config.url === '/auth/login' ? 'Ok.' : 'v5.3.1',
+          status: 200,
+          statusText: 'OK',
+          headers: {},
+          config,
+        };
+      };
+
+    await api.getVersion();
+    return sent;
+  };
+
+  it.each([
+    {
+      case: 'with Username blank is sent as the API key, without a login',
+      username: '',
+      expected: [`GET /app/version Bearer ${key}`],
+    },
+    {
+      case: 'with a username still logs in as a password',
+      username: 'admin',
+      expected: ['POST /auth/login -', 'GET /app/version -'],
+    },
+  ])('a key-shaped Password $case', async ({ username, expected }) => {
+    expect(await requestsSent(username)).toEqual(expected);
   });
 });

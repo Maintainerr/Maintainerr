@@ -16,7 +16,6 @@ let downloadClientData: {
   download_client_url: string
   download_client_username: string
   download_client_password: string
-  download_client_api_key: string
   download_client_delete_data: boolean
   download_client_fallback_ratio: number
 }
@@ -75,7 +74,6 @@ describe('DownloadClientSettings', () => {
       download_client_url: 'http://localhost:8080',
       download_client_username: 'admin',
       download_client_password: 'secret',
-      download_client_api_key: '',
       download_client_delete_data: true,
       download_client_fallback_ratio: 0.5,
     }
@@ -105,8 +103,6 @@ describe('DownloadClientSettings', () => {
         download_client_url: 'http://localhost:8080',
         download_client_username: 'admin',
         download_client_password: 'secret',
-        // Password mode mirrors the selector: the stored key is cleared.
-        download_client_api_key: '',
         download_client_delete_data: true,
         download_client_fallback_ratio: 0.5,
       })
@@ -137,7 +133,6 @@ describe('DownloadClientSettings', () => {
       download_client_url: '',
       download_client_username: '',
       download_client_password: '',
-      download_client_api_key: '',
       download_client_delete_data: true,
       download_client_fallback_ratio: 0.5,
     }
@@ -218,110 +213,12 @@ describe('DownloadClientSettings', () => {
       )
     })
   })
-
-  it('selects key auth for a saved API key, hides the credentials and saves the key back', async () => {
-    downloadClientData = {
-      download_client_type: DownloadClientType.QBITTORRENT,
-      download_client_url: 'http://localhost:8080',
-      download_client_username: 'admin',
-      download_client_password: 'secret',
-      download_client_api_key: 'qbt_savedkey',
-      download_client_delete_data: true,
-      download_client_fallback_ratio: 0.5,
-    }
-    saveSettingsMock.mockResolvedValue({ status: 'OK', code: 1 })
-
-    render(<DownloadClientSettings />)
-
-    const authSelect = (await screen.findByLabelText(
-      'Authentication',
-    )) as HTMLSelectElement
-    expect(authSelect.value).toBe('apikey')
-    expect(screen.queryByLabelText('Username')).toBeNull()
-    expect(screen.queryByLabelText('Password')).toBeNull()
-    expect((screen.getByLabelText('API key') as HTMLInputElement).value).toBe(
-      'qbt_savedkey',
-    )
-
-    fireEvent.click(screen.getByRole('button', { name: 'Save Changes' }))
-
-    await waitFor(() => {
-      expect(saveSettingsMock).toHaveBeenCalledWith({
-        download_client_type: DownloadClientType.QBITTORRENT,
-        download_client_url: 'http://localhost:8080',
-        // Inert while key auth is selected, but preserved for switching back.
-        download_client_username: 'admin',
-        download_client_password: 'secret',
-        download_client_api_key: 'qbt_savedkey',
-        download_client_delete_data: true,
-        download_client_fallback_ratio: 0.5,
-      })
-    })
-  })
-
-  it('clears the stored key when the method switches back to username and password', async () => {
-    downloadClientData = {
-      download_client_type: DownloadClientType.QBITTORRENT,
-      download_client_url: 'http://localhost:8080',
-      download_client_username: 'admin',
-      download_client_password: 'secret',
-      download_client_api_key: 'qbt_savedkey',
-      download_client_delete_data: true,
-      download_client_fallback_ratio: 0.5,
-    }
-    saveSettingsMock.mockResolvedValue({ status: 'OK', code: 1 })
-
-    render(<DownloadClientSettings />)
-
-    fireEvent.change(await screen.findByLabelText('Authentication'), {
-      target: { value: 'password' },
-    })
-    expect(screen.getByLabelText('Username')).toBeTruthy()
-    expect(screen.queryByLabelText('API key')).toBeNull()
-
-    fireEvent.click(screen.getByRole('button', { name: 'Save Changes' }))
-
-    await waitFor(() => {
-      expect(saveSettingsMock).toHaveBeenCalledWith(
-        expect.objectContaining({ download_client_api_key: '' }),
-      )
-    })
-  })
-
-  it('refuses to save key auth without a key', async () => {
-    saveSettingsMock.mockResolvedValue({ status: 'OK', code: 1 })
-
-    render(<DownloadClientSettings />)
-
-    fireEvent.change(await screen.findByLabelText('Authentication'), {
-      target: { value: 'apikey' },
-    })
-    fireEvent.click(screen.getByRole('button', { name: 'Save Changes' }))
-
-    await waitFor(() => {
-      expect(screen.getByText('Enter an API key')).toBeTruthy()
-    })
-    expect(saveSettingsMock).not.toHaveBeenCalled()
-  })
-
-  it('hides the authentication selector and key field for Transmission', async () => {
-    render(<DownloadClientSettings />)
-
-    fireEvent.change(await screen.findByLabelText('Client *'), {
-      target: { value: DownloadClientType.TRANSMISSION },
-    })
-
-    expect(screen.queryByLabelText('Authentication')).toBeNull()
-    expect(screen.queryByLabelText('API key')).toBeNull()
-    expect(screen.getByLabelText('Username')).toBeTruthy()
-  })
   it('starts with no client selected, refuses to test without one and keeps the typed URL', async () => {
     downloadClientData = {
       download_client_type: null,
       download_client_url: '',
       download_client_username: '',
       download_client_password: '',
-      download_client_api_key: '',
       download_client_delete_data: true,
       download_client_fallback_ratio: 0.5,
     }

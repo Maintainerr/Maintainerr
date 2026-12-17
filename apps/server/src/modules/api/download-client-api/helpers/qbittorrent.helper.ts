@@ -16,14 +16,12 @@ const FORBIDDEN_MESSAGE =
   '(Maintainerr and qBittorrent often run on different Docker IPs). A reverse ' +
   'proxy or host-header validation can also cause this.';
 
-// qBittorrent answers 403 when it understands API key auth but rejects the
-// key: invalid, rotated (a regenerated key invalidates the previous one
-// immediately), or none configured.
-const API_KEY_UNAUTHORIZED_MESSAGE =
-  'The download client rejected the API key. It is invalid, was rotated (a ' +
-  'regenerated key invalidates the previous one immediately), or no API key ' +
-  'is configured in qBittorrent. Generate one under Options → Web UI → API ' +
-  'Key and paste it here.';
+// qBittorrent 5.2+ also takes an API key, always `qbt_` plus 28 characters
+// (Utils::APIKey::isValid). A WebUI username needs 3+ characters, so a key in
+// Password with Username blank cannot be a login; a password of that shape
+// with a username still logs in.
+const isApiKey = (username?: string, password?: string): boolean =>
+  !username && password?.length === 32 && password.startsWith('qbt_');
 
 /**
  * The qBittorrent `torrents/info` fields we read. `max_ratio` /
@@ -84,18 +82,13 @@ const toDownloadClientTorrent = (
  * itself dates from 4.1, but the oldest usable version is 4.3.4: `content_path`
  * (cross-seed detection) only arrived in 4.3.1 and `seeding_time` in 4.3.4.
  *
- * Two authentication methods, chosen by which credential is configured:
- * an API key (qBittorrent v5.2.0+, `Authorization: Bearer <key>`, stateless -
- * no login, no cookie) or username/password with cookie/session auth
- * (`POST /api/v2/auth/login` issues a session cookie for every subsequent
- * request). When both are given, the API key wins. API keys cannot touch the
- * auth endpoints (qBittorrent answers 403), so the login flow is skipped
- * entirely in key mode.
- *
- * `ExternalApiService` has no cookie jar, so this helper keeps the session
- * cookie on its own axios instance and re-logs in once on a 401/403 (cookie
- * mode only). Calls go through `this.axios` directly (not the cached
- * `get`/`post` wrappers) so auth failures surface and reads stay fresh.
+ * qBittorrent uses cookie/session auth: `POST /api/v2/auth/login` issues a
+ * session cookie that must accompany every subsequent request.
+ * `ExternalApiService` has no cookie jar, so this helper keeps that cookie on
+ * its own axios instance and re-logs in once on a 401/403. Calls go through
+ * `this.axios` directly (not the cached `get`/`post` wrappers) so auth failures
+ * surface and reads stay fresh. An API key instead rides on every request as
+ * `Authorization: Bearer`, with no login and no session to renew.
  */
 export class QbittorrentApi
   extends ExternalApiService
@@ -103,7 +96,7 @@ export class QbittorrentApi
 {
   private readonly username?: string;
   private readonly password?: string;
-  private readonly apiKey?: string;
+  private readonly usesApiKey: boolean;
   private authenticated = false;
 
   constructor(
@@ -111,13 +104,7 @@ export class QbittorrentApi
       url,
       username,
       password,
-      apiKey,
-    }: {
-      url: string;
-      username?: string;
-      password?: string;
-      apiKey?: string;
-    },
+    }: { url: string; username?: string; password?: string },
     protected readonly logger: MaintainerrLogger,
   ) {
     logger.setContext(QbittorrentApi.name);
@@ -126,19 +113,18 @@ export class QbittorrentApi
     // treats a request whose Origin doesn't match its own as cross-site and
     // rejects it with 403 on every endpoint except login - which breaks
     // reverse-proxy / scheme-mismatch setups (the mature qbittorrent-api client
-    // sends Referer only, for the same reason). The SID cookie carries the auth.
+    // sends Referer only, for the same reason). The SID cookie or the API key
+    // carries the auth.
+    const usesApiKey = isApiKey(username, password);
     super(`${url}/api/v2`, {}, logger, {
-      headers: { Referer: url },
+      headers: {
+        Referer: url,
+        ...(usesApiKey ? { Authorization: `Bearer ${password}` } : {}),
+      },
     });
     this.username = username;
     this.password = password;
-    this.apiKey = apiKey;
-    if (apiKey) {
-      // Stateless Bearer auth: every request carries the key, so there is no
-      // session to establish or refresh. (qBittorrent skips its CSRF checks
-      // for key-authenticated requests, so the Referer above is inert here.)
-      this.axios.defaults.headers.common['Authorization'] = `Bearer ${apiKey}`;
-    }
+    this.usesApiKey = usesApiKey;
   }
 
   public async getVersion(config?: RawAxiosRequestConfig): Promise<string> {
@@ -245,11 +231,6 @@ export class QbittorrentApi
   }
 
   private async ensureAuth(config?: RawAxiosRequestConfig): Promise<void> {
-    // API key auth is stateless, and qBittorrent rejects keys on the auth
-    // endpoints with 403 - so there is nothing to log in to.
-    if (this.apiKey) {
-      return;
-    }
     if (!this.authenticated) {
       await this.login(config);
     }
@@ -259,18 +240,14 @@ export class QbittorrentApi
     fn: () => Promise<T>,
     config?: RawAxiosRequestConfig,
   ): Promise<T> {
+    // A rejected key is a 403 on every call; a login would not change that.
+    if (this.usesApiKey) {
+      return fn();
+    }
     await this.ensureAuth(config);
     try {
       return await fn();
     } catch (error) {
-      // A key cannot expire or be refreshed, and logging in with one is
-      // forbidden: report the rejection instead of retrying.
-      if (this.apiKey) {
-        if (error instanceof AxiosError && error.response?.status === 403) {
-          throw new Error(API_KEY_UNAUTHORIZED_MESSAGE);
-        }
-        throw error;
-      }
       // A stale/expired session returns 403 (or 401); re-login once and retry.
       if (
         error instanceof AxiosError &&

@@ -71,9 +71,6 @@ export const settingsUpdateSchema = z.object({
   // Not trimmed: the download client compares credentials verbatim.
   download_client_username: z.string().optional(),
   download_client_password: z.string().optional(),
-  // qBittorrent API key (v5.2.0+); non-empty means it is used instead of
-  // username/password.
-  download_client_api_key: z.string().optional(),
   download_client_delete_data: z.boolean().optional(),
   download_client_fallback_ratio: z.number().min(0.5).optional(),
 

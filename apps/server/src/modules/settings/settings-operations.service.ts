@@ -519,7 +519,6 @@ export class SettingsOperationsService {
         download_client_url: null,
         download_client_username: null,
         download_client_password: null,
-        download_client_api_key: null,
         download_client_delete_data: true,
         download_client_fallback_ratio: 0.5,
       });
@@ -547,7 +546,6 @@ export class SettingsOperationsService {
         download_client_url: settings.download_client_url,
         download_client_username: settings.download_client_username || null,
         download_client_password: settings.download_client_password || null,
-        download_client_api_key: settings.download_client_api_key || null,
         download_client_delete_data: settings.download_client_delete_data,
         download_client_fallback_ratio: settings.download_client_fallback_ratio,
       });
@@ -1479,7 +1477,6 @@ export class SettingsOperationsService {
       url: setting.download_client_url,
       username: setting.download_client_username,
       password: setting.download_client_password,
-      apiKey: setting.download_client_api_key,
     });
   }
 

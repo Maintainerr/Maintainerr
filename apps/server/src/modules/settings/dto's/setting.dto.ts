@@ -79,8 +79,6 @@ export class SettingDto {
 
   download_client_password: string;
 
-  download_client_api_key: string;
-
   download_client_delete_data: boolean;
 
   download_client_fallback_ratio: number;
