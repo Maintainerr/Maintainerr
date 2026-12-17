@@ -31,12 +31,13 @@ import { PlexApiService } from '../api/plex-api/plex-api.service';
 import { OmbiApiService } from '../api/ombi-api/ombi-api.service';
 import { SeerrApiService } from '../api/seerr-api/seerr-api.service';
 import { isBelowMinimumVersion } from '../../utils/required-version-helper';
+import { maskSecret } from '../../utils/secretMasking';
 import { ServarrService } from '../api/servarr-api/servarr.service';
 import { StreamystatsApiService } from '../api/streamystats-api/streamystats-api.service';
 import { TautulliApiService } from '../api/tautulli-api/tautulli-api.service';
 import { TracearrApiService } from '../api/tracearr-api/tracearr-api.service';
 import { MaintainerrLogger } from '../logging/logs.service';
-import { SettingsDataService } from './settings-data.service';
+import { maskedSettings, SettingsDataService } from './settings-data.service';
 import {
   DeleteRadarrSettingResponseDto,
   RadarrSettingRawDto,
@@ -56,6 +57,17 @@ import { RadarrSettings } from './entities/radarr_settings.entities';
 import { Settings } from './entities/settings.entities';
 import { SonarrSettings } from './entities/sonarr_settings.entities';
 import { SportarrSettings } from './entities/sportarr_settings.entities';
+
+// Masking returns a mask as it is: '****', or 3 + '...' + 3 characters. A
+// real secret of that shape is set through its service's own settings.
+const isMask = (value: string): boolean => maskSecret(value) === value;
+
+// The key or token init detects each media server by.
+const mediaServerKeys: Record<MediaServerType, keyof Settings> = {
+  [MediaServerType.JELLYFIN]: 'jellyfin_api_key',
+  [MediaServerType.EMBY]: 'emby_api_key',
+  [MediaServerType.PLEX]: 'plex_auth_token',
+};
 
 @Injectable()
 export class SettingsOperationsService {
@@ -1338,12 +1350,44 @@ export class SettingsOperationsService {
         };
       }
 
+      // GET shows an unset column as null, and a null leaves the stored value
+      // as an absent key does, so a body sent again, or read before a change,
+      // clears nothing: each service clears through its own route.
+      const changes = { ...settings };
+      for (const key of Object.keys(changes)) {
+        if (changes[key] === null) {
+          delete changes[key];
+        }
+      }
+
+      // GET masks each secret, and a mask never replaces a stored one, whether
+      // from this read or one older than the secret.
+      for (const key of maskedSettings) {
+        const value = changes[key];
+        if (value && isMask(value)) {
+          delete changes[key];
+        }
+      }
+
       // Merge before anything reads the payload. An absent field means "leave
       // as-is", and every step below - cron validation, the Plex-change check,
       // URL lowercasing, hostname/ssl normalisation - assumes it is looking at
       // a complete settings object. Reading the raw partial instead reset
       // plex_ssl to 0 and rescheduled the collection handler to "undefined".
-      const merged: Settings = { ...settingsDb, ...settings };
+      const merged: Settings = { ...settingsDb, ...changes };
+
+      // A media server's own DELETE clears its key and leaves it selected; a
+      // null media_server_type then unselects it, as before. While the key is
+      // stored the null is no change: init would select again from the stored
+      // keys, Jellyfin first, so an old body could switch servers.
+      const selected = merged.media_server_type;
+      if (
+        settings.media_server_type === null &&
+        selected &&
+        !merged[mediaServerKeys[selected]]
+      ) {
+        merged.media_server_type = null;
+      }
 
       if (
         !this.cronIsValid(merged.collection_handler_job_cron) ||

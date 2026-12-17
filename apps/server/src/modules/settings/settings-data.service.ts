@@ -1,6 +1,7 @@
 import {
   DownloadClientType,
   BasicResponseDto,
+  FULL_MASK,
   MaintainerrEvent,
   MediaServerType,
   MetadataProviderPreference,
@@ -30,6 +31,20 @@ type PlexConnectionSettingsUpdate = Partial<
     | 'plex_manual_mode'
   >
 >;
+
+/** The settings `GET /api/settings` masks. */
+export const maskedSettings = [
+  'plex_auth_token',
+  'jellyfin_api_key',
+  'emby_api_key',
+  'seerr_api_key',
+  'ombi_api_key',
+  'tmdb_api_key',
+  'tvdb_api_key',
+  'tautulli_api_key',
+  'tracearr_api_key',
+  'download_client_password',
+] as const;
 
 /**
  * Passive data owner for application settings.
@@ -298,19 +313,15 @@ export class SettingsDataService implements SettingDto {
       return settings;
     }
 
-    return {
-      ...settings,
-      plex_auth_token: maskSecret(settings.plex_auth_token),
-      jellyfin_api_key: maskSecret(settings.jellyfin_api_key),
-      emby_api_key: maskSecret(settings.emby_api_key),
-      seerr_api_key: maskSecret(settings.seerr_api_key),
-      ombi_api_key: maskSecret(settings.ombi_api_key),
-      tmdb_api_key: maskSecret(settings.tmdb_api_key),
-      tvdb_api_key: maskSecret(settings.tvdb_api_key),
-      tautulli_api_key: maskSecret(settings.tautulli_api_key),
-      tracearr_api_key: maskSecret(settings.tracearr_api_key),
-      download_client_password: maskSecret(settings.download_client_password),
-    };
+    // Each secret is masked trimmed, as the bulk schema reads it back, so the
+    // mask still reads as one when this body is saved again. A secret of only
+    // whitespace shows the full mask, which no trim changes.
+    const shown = { ...settings };
+    for (const key of maskedSettings) {
+      const trimmed = settings[key]?.trim();
+      shown[key] = settings[key] && !trimmed ? FULL_MASK : maskSecret(trimmed);
+    }
+    return shown;
   }
 
   public async getRadarrSettings() {

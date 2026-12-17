@@ -1,4 +1,10 @@
-import { MediaServerType, TracearrSetting } from '@maintainerr/contracts';
+import {
+  DownloadClientType,
+  maskSecret,
+  MediaServerType,
+  settingsUpdateSchema,
+  TracearrSetting,
+} from '@maintainerr/contracts';
 import { TestBed, type Mocked } from '@suites/unit';
 import { Repository } from 'typeorm';
 import { InternalApiService } from '../api/internal-api/internal-api.service';
@@ -264,6 +270,102 @@ describe('SettingsOperationsService', () => {
 
     expect(response).toEqual({ status: 'OK', code: 1, message: 'Success' });
     expect(settingsDataService.saveSettings).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps a stored secret that comes back masked', async () => {
+    // A read-modify-write sends GET's masks back through the schema, maybe
+    // from a read older than the secret; storing one replaced the secret
+    // with its mask. A changed secret still saves.
+    const stored = createSettings({
+      seerr_api_key: ' seerr-key',
+      ombi_api_key: 'ombi-key-2',
+      tvdb_api_key: '       ',
+      download_client_password: '   ',
+    });
+    settingsRepo.findOne.mockResolvedValue(stored);
+    const { unit: data, unitRef } =
+      await TestBed.solitary(SettingsDataService).compile();
+    const dataRepo: Mocked<Repository<Settings>> =
+      unitRef.get('SettingsRepository');
+    dataRepo.findOne.mockResolvedValue(stored);
+    const body = settingsUpdateSchema.parse({
+      ...(await data.getPublicSettings()),
+      ombi_api_key: maskSecret('ombi-key-1'),
+      tautulli_api_key: 'new-tautulli-key',
+    });
+    expect(body).toMatchObject({
+      plex_auth_token: 'ple...ken',
+      seerr_api_key: 'see...key',
+      tvdb_api_key: '****',
+      download_client_password: '****',
+    });
+
+    await service.patchSettings(body);
+
+    expect(settingsDataService.saveSettings).toHaveBeenCalledWith(
+      expect.objectContaining({
+        plex_auth_token: 'plex-token',
+        seerr_api_key: ' seerr-key',
+        ombi_api_key: 'ombi-key-2',
+        tautulli_api_key: 'new-tautulli-key',
+        tvdb_api_key: '       ',
+        download_client_password: '   ',
+      }),
+    );
+  });
+
+  it('takes a null as no change', async () => {
+    // GET shows null for an unset column, and a body sent again or read
+    // before a change still carries it. As a clear, a null skipped the
+    // service's own route, download_client_delete_data read it as true, and
+    // init selected a server again, perhaps another one.
+    settingsRepo.findOne.mockResolvedValue(
+      createSettings({
+        download_client_type: DownloadClientType.QBITTORRENT,
+        download_client_delete_data: false,
+      }),
+    );
+
+    await service.patchSettings({
+      download_client_type: null,
+      download_client_delete_data: null,
+      tautulli_url: null,
+      media_server_type: null,
+      applicationTitle: 'New title',
+    });
+
+    expect(settingsDataService.saveSettings).toHaveBeenCalledWith(
+      expect.objectContaining({
+        download_client_type: DownloadClientType.QBITTORRENT,
+        download_client_delete_data: false,
+        tautulli_url: 'http://tautulli.local',
+        media_server_type: MediaServerType.PLEX,
+        applicationTitle: 'New title',
+      }),
+    );
+  });
+
+  it.each([
+    { when: 'its settings were deleted', storedKey: null, body: {} },
+    {
+      when: 'the same body clears its key',
+      storedKey: 'jellyfin-key',
+      body: { jellyfin_api_key: '' },
+    },
+  ])('unselects a media server when $when', async ({ storedKey, body }) => {
+    // Its own DELETE clears the key and leaves the server selected.
+    settingsRepo.findOne.mockResolvedValue(
+      createSettings({
+        media_server_type: MediaServerType.JELLYFIN,
+        jellyfin_api_key: storedKey,
+      }),
+    );
+
+    await service.patchSettings({ ...body, media_server_type: null });
+
+    expect(settingsDataService.saveSettings).toHaveBeenCalledWith(
+      expect.objectContaining({ media_server_type: null }),
+    );
   });
 
   it('still rejects a schedule that is present but invalid', async () => {
