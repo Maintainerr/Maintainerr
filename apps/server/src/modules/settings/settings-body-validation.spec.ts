@@ -1,7 +1,9 @@
 import { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { AddressInfo } from 'net';
+import { getMetadataArgsStorage } from 'typeorm';
 import { DatabaseDownloadService } from './database-download.service';
+import { Settings } from './entities/settings.entities';
 import { MediaServerSwitchService } from './media-server-switch.service';
 import { MetadataSettingsService } from './metadata-settings.service';
 import { SettingsController } from './settings.controller';
@@ -126,9 +128,28 @@ describe('settings body validation', () => {
 
   it('keeps every field GET returns, so a read-modify-write loses nothing', async () => {
     const body = {
+      revision: '0123456789abcdef',
       jellyfin_server_name: 'living-room',
       emby_server_name: 'study',
     };
+
+    expect((await patch(body)).status).toBe(200);
+    expect(settingsOperationsService.patchSettings).toHaveBeenCalledWith(body);
+  });
+
+  it('accepts the null GET returns for every unset nullable column', async () => {
+    // An unconfigured service reads back as null, so rejecting null failed the
+    // read-modify-write on a typical install. Telemetry has its own route.
+    const body = Object.fromEntries(
+      getMetadataArgsStorage()
+        .columns.filter(
+          ({ target, propertyName, options }) =>
+            target === Settings &&
+            options.nullable &&
+            propertyName !== 'telemetryEnabled',
+        )
+        .map(({ propertyName }) => [propertyName, null]),
+    );
 
     expect((await patch(body)).status).toBe(200);
     expect(settingsOperationsService.patchSettings).toHaveBeenCalledWith(body);
