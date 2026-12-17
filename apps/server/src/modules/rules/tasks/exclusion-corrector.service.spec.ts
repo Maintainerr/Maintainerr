@@ -53,6 +53,9 @@ describe('ExclusionTypeCorrectorService', () => {
       createQueryBuilder: jest
         .fn()
         .mockReturnValue(createQueryBuilder(ruleGroups)),
+      find: jest.fn(async ({ where }: { where: Pick<RuleGroup, 'dataType'> }) =>
+        ruleGroups.filter(({ dataType }) => dataType === where.dataType),
+      ),
       save: jest.fn().mockResolvedValue(undefined),
     };
 
@@ -207,6 +210,31 @@ describe('ExclusionTypeCorrectorService', () => {
       expect(exclusionRepo.save).toHaveBeenLastCalledWith([]);
     });
 
+    // #4255: a gone movie's row stays, listed as missing, typed or not.
+    it("keeps a gone untyped row as a movie when its rule group is a movie group's", async () => {
+      const exclusions = [
+        { id: 1, type: null, mediaServerId: '11', ruleGroupId: 5 },
+        { id: 2, type: null, mediaServerId: '12', ruleGroupId: 6 },
+      ];
+      const { service, exclusionRepo, rulesService } = createService({
+        exclusions,
+        ruleGroups: [
+          { id: 5, dataType: 'movie' },
+          { id: 6, dataType: 'show' },
+        ],
+        isSetup: true,
+        mediaServer: {
+          itemExists: jest.fn().mockResolvedValue(false),
+        },
+      });
+
+      await service.onApplicationBootstrap();
+
+      expect(exclusions[0].type).toBe('movie');
+      expect(exclusionRepo.save).toHaveBeenLastCalledWith([exclusions[0]]);
+      expect(rulesService.removeExclusion.mock.calls).toEqual([[2]]);
+    });
+
     it('keeps the exclusion when the existence check is inconclusive', async () => {
       const exclusions = [{ id: 1, type: null, mediaServerId: '11' }];
       const { service, rulesService } = createService({
@@ -227,74 +255,87 @@ describe('ExclusionTypeCorrectorService', () => {
   // yet, and its library when the server names one (a folder is none). A gone
   // one is left for the rule run. Real SQLite: the rows the startup reads are
   // the behaviour.
-  it('completes what movie exclusions lack while their movie is there', async () => {
-    const ds = await new DataSource({
-      type: 'better-sqlite3',
-      database: ':memory:',
-      entities: [Exclusion],
-      synchronize: true,
-    }).initialize();
-    try {
-      const repo = ds.getRepository(Exclusion);
-      const path = '/media/movies/Sample Movie (2019)/a.mp4';
-      await repo.save([
-        { mediaServerId: '11', type: 'movie' },
-        { mediaServerId: '12', type: 'movie', path },
-        { mediaServerId: '13', type: 'movie' },
-      ]);
-      const removeExclusion = jest.fn();
-      const service = new ExclusionTypeCorrectorService(
-        {
-          getService: jest.fn().mockResolvedValue({
-            getMetadataBatch: jest.fn().mockResolvedValue(
-              [
-                ['11', '1'],
-                ['12', 'folder'],
-              ].map(([id, library]) =>
-                createMediaItem({
-                  id,
-                  type: 'movie',
-                  path,
-                  providerIds: { tmdb: ['100'], tvdb: [] },
-                  library: { id: library, title: '' },
-                }),
+  // The library is optional: an unread list still records the ids.
+  it.each([
+    {
+      libraries: 'read',
+      getLibraries: () => Promise.resolve([createMediaLibrary({ id: '1' })]),
+      library: '1',
+    },
+    {
+      libraries: 'unreadable',
+      getLibraries: () => Promise.reject(new Error('timeout')),
+      library: null,
+    },
+  ])(
+    'completes what movie exclusions lack while their movie is there, its libraries $libraries',
+    async ({ getLibraries, library }) => {
+      const ds = await new DataSource({
+        type: 'better-sqlite3',
+        database: ':memory:',
+        entities: [Exclusion],
+        synchronize: true,
+      }).initialize();
+      try {
+        const repo = ds.getRepository(Exclusion);
+        const path = '/media/movies/Sample Movie (2019)/a.mp4';
+        await repo.save([
+          { mediaServerId: '11', type: 'movie' },
+          { mediaServerId: '12', type: 'movie', path },
+          { mediaServerId: '13', type: 'movie' },
+        ]);
+        const removeExclusion = jest.fn();
+        const service = new ExclusionTypeCorrectorService(
+          {
+            getService: jest.fn().mockResolvedValue({
+              getMetadataBatch: jest.fn().mockResolvedValue(
+                [
+                  ['11', '1'],
+                  ['12', 'folder'],
+                ].map(([id, library]) =>
+                  createMediaItem({
+                    id,
+                    type: 'movie',
+                    path,
+                    providerIds: { tmdb: ['100'], tvdb: [] },
+                    library: { id: library, title: '' },
+                  }),
+                ),
               ),
-            ),
-            getLibraries: jest
-              .fn()
-              .mockResolvedValue([createMediaLibrary({ id: '1' })]),
-            itemExists: jest.fn().mockResolvedValue(false),
-          }),
-        } as unknown as MediaServerFactory,
-        {
-          testSetup: jest.fn().mockResolvedValue(true),
-        } as unknown as SettingsOperationsService,
-        { removeExclusion } as unknown as RulesService,
-        repo,
-        {} as Repository<Collection>,
-        {} as Repository<RuleGroup>,
-        logger,
-      );
+              getLibraries: jest.fn().mockImplementation(getLibraries),
+              itemExists: jest.fn().mockResolvedValue(false),
+            }),
+          } as unknown as MediaServerFactory,
+          {
+            testSetup: jest.fn().mockResolvedValue(true),
+          } as unknown as SettingsOperationsService,
+          { removeExclusion } as unknown as RulesService,
+          repo,
+          {} as Repository<Collection>,
+          {} as Repository<RuleGroup>,
+          logger,
+        );
 
-      await service.onApplicationBootstrap();
+        await service.onApplicationBootstrap();
 
-      expect(
-        (await repo.find({ order: { id: 'ASC' } })).map(
-          ({ mediaServerId, tmdbId, path: stored, libraryId }) => [
-            mediaServerId,
-            tmdbId,
-            stored,
-            libraryId,
-          ],
-        ),
-      ).toEqual([
-        ['11', 100, path, '1'],
-        ['12', 100, path, null],
-        ['13', null, null, null],
-      ]);
-      expect(removeExclusion).not.toHaveBeenCalled();
-    } finally {
-      await ds.destroy();
-    }
-  });
+        expect(
+          (await repo.find({ order: { id: 'ASC' } })).map(
+            ({ mediaServerId, tmdbId, path: stored, libraryId }) => [
+              mediaServerId,
+              tmdbId,
+              stored,
+              libraryId,
+            ],
+          ),
+        ).toEqual([
+          ['11', 100, path, library],
+          ['12', 100, path, null],
+          ['13', null, null, null],
+        ]);
+        expect(removeExclusion).not.toHaveBeenCalled();
+      } finally {
+        await ds.destroy();
+      }
+    },
+  );
 });

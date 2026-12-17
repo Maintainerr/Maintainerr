@@ -73,9 +73,15 @@ import { RuleGroup } from './entities/rule-group.entities';
 import { Rules } from './entities/rules.entities';
 import { ArrLookupCache } from './helpers/arr-lookup-cache';
 import {
+  canReattachExclusion,
+  combineExclusionIdentities,
+  completeFromItemRows,
+  excludedMovieRows,
   isExcludedMovieUnderNewId,
+  isUncontested,
   libraryOfItem,
   mergeExclusionIdentity,
+  namesOneMovie,
   OrphanedExclusionScan,
   readExclusionIdentity,
   sameIdentity,
@@ -95,6 +101,13 @@ export interface ReturnStatus {
 // read per traversed id), so this stays below RULE_EVALUATION_CONCURRENCY to
 // avoid over-driving constrained media servers during a bulk run.
 const BULK_EXCLUSION_CONCURRENCY = 5;
+
+// The same rows, by id, each storing the same ids and path.
+const sameRows = (a: Exclusion[], b: Exclusion[]): boolean =>
+  a.length === b.length &&
+  a.every((row) =>
+    b.some((other) => other.id === row.id && sameIdentity(other, row)),
+  );
 
 @Injectable()
 export class RulesService {
@@ -1228,7 +1241,45 @@ export class RulesService {
           },
         });
 
-        const libraryId = await libraryOf(metaData);
+        // The rule group rows a global row replaces, read in full only when
+        // one exists (#4255).
+        const scoped = {
+          mediaServerId: media.mediaServerId,
+          ruleGroupId: Not(IsNull()),
+        };
+        const replaced =
+          data.ruleGroupId === undefined &&
+          (await this.exclusionRepo.findOne({ where: scoped }))
+            ? await this.exclusionRepo.find({ where: scoped })
+            : [];
+        // A global row records one movie. While the rows it would replace
+        // name another one, among themselves or against the server now, the
+        // item stays excluded in its rule groups as it is.
+        if (
+          metaData?.type === 'movie' &&
+          replaced.length > 0 &&
+          !namesOneMovie([
+            readExclusionIdentity(metaData),
+            old ?? {},
+            ...replaced,
+          ])
+        ) {
+          this.logger.warn(
+            `Media ${media.mediaServerId} is excluded as another movie in a rule group, so it was not excluded globally`,
+          );
+          return this.createReturnStatus(
+            false,
+            'Failed - its rule group exclusions name another movie',
+          );
+        }
+        // A row stores only the ids its own item reported. A global row also
+        // takes over what the rows it replaces on the item stored, and their
+        // library: a server that lists the item without its ids must not
+        // leave it none.
+        const known = combineExclusionIdentities([old ?? {}, ...replaced]);
+        const libraryId =
+          (await libraryOf(metaData)) ??
+          replaced.find((row) => row.libraryId)?.libraryId;
         await this.exclusionRepo.save([
           {
             ...old,
@@ -1241,7 +1292,7 @@ export class RulesService {
             parent: data.mediaId ? data.mediaId : null,
             // set media type
             type: metaData?.type,
-            ...(metaData ? readExclusionIdentity(metaData) : {}),
+            ...(metaData ? mergeExclusionIdentity(known, metaData) : known),
             ...(libraryId ? { libraryId } : {}),
           },
         ]);
@@ -1867,14 +1918,43 @@ export class RulesService {
   }
 
   /**
+   * The movie rows a rule run judges (#4255): on the items its rule group's
+   * and the global exclusions name, every rule group's. A row with no type,
+   * from before exclusions stored one, names its item too, as it does for
+   * the collection handler. Undefined when they cannot be read.
+   */
+  async getExcludedMovies(
+    ruleGroupId: number,
+  ): Promise<Exclusion[] | undefined> {
+    try {
+      const rows = await this.exclusionRepo.find({
+        where: [{ type: 'movie' }, { type: IsNull() }],
+      });
+      return excludedMovieRows(
+        rows.filter(
+          (row) => row.ruleGroupId == null || row.ruleGroupId === ruleGroupId,
+        ),
+        rows,
+      );
+    } catch (error) {
+      this.logger.warn('Could not read the movie exclusions');
+      this.logger.debug(error);
+      return undefined;
+    }
+  }
+
+  /**
    * Brings a rule run's movie exclusions up to date with its library (#4255).
    * A row the run listed keeps the ids it lacked and the library it was listed
-   * in. A row whose id is gone moves to its movie's new id only when that is
-   * certain: the old id is confirmed gone, one item may be the movie, it shares
-   * a provider id, and no row already excludes it in that scope. Otherwise
-   * nothing is moved or deleted, and the items it may be are returned for the
-   * run to keep out, so a guess never protects the wrong item or exposes the
-   * right one.
+   * in. The rows on a gone id move to its movie's new id only when that is
+   * certain: the old id is confirmed gone and no collection lists it any more,
+   * the rows are as the run saw them, every one may be moved by this library's
+   * run, and judged on all of them one item may be the movie and shares a
+   * provider id with each, nothing is excluded on that item yet, and no other
+   * row it may be names another movie. They move together, in one
+   * transaction. Otherwise nothing is moved or deleted, and the items the
+   * movie may be are returned for the run to keep out, in any library, so a
+   * guess never protects the wrong item or exposes the right one.
    */
   async reconcileExclusionsWithLibrary(
     scan: OrphanedExclusionScan,
@@ -1889,6 +1969,8 @@ export class RulesService {
     ];
     try {
       for (const { exclusion, item } of scan.listings()) {
+        // Only what the row's own item lists: what other rows know judges
+        // the movie, but is not stored.
         const identity = mergeExclusionIdentity(exclusion, item);
         if (
           !sameIdentity(exclusion, identity) ||
@@ -1904,59 +1986,62 @@ export class RulesService {
         return held;
       }
 
+      const oldIds = orphans.map(({ mediaServerId }) => mediaServerId);
       const { found, missing } = await readItemPresence(
         await this.getMediaServer(),
-        orphans.map(({ exclusion }) => exclusion.mediaServerId),
+        oldIds,
         (error) => this.logger.debug(error),
       );
+      // Read now, not when the run started: a row may have gone, moved or
+      // changed since. Every movie row, since any of them may name the item a
+      // row moves to, and the rows on both ids.
       const rows = await this.exclusionRepo.find({
-        where: { mediaServerId: In(candidateIds) },
+        where: [
+          { type: 'movie' },
+          { mediaServerId: In([...oldIds, ...candidateIds]) },
+        ],
       });
-      const excludes = (itemId: string, ruleGroupId: number | null) =>
-        rows.some(
-          (row) =>
-            row.mediaServerId === itemId &&
-            (row.ruleGroupId == null || row.ruleGroupId === ruleGroupId),
-        );
-
-      // Global rows first: one moved covers every scope that follows.
-      const ordered = [...orphans].sort(
-        (a, b) =>
-          Number(a.exclusion.ruleGroupId != null) -
-          Number(b.exclusion.ruleGroupId != null),
+      const known = completeFromItemRows(rows);
+      // A member that lists a gone id is protected by the row on that id
+      // alone, so the row waits until maintenance prunes the member.
+      const listedOldIds = new Set(
+        (
+          await this.collectionMediaRepository.find({
+            where: { mediaServerId: In(oldIds) },
+          })
+        ).map(({ mediaServerId }) => mediaServerId),
       );
-      for (const { exclusion, candidates } of ordered) {
-        const oldId = exclusion.mediaServerId;
-        // Still on the server, so not this library's movie under a new id.
-        if (found.has(oldId)) {
-          continue;
-        }
 
+      for (const { mediaServerId: oldId, rows: seen, candidates } of orphans) {
+        // Judged on what the rows on the old id know together, and moved as
+        // stored: each keeps only the ids its own item reported.
+        const moving = known.filter((row) => row.mediaServerId === oldId);
+        const asStored = rows.filter((row) => row.mediaServerId === oldId);
         const [item] = candidates;
         if (
           missing.has(oldId) &&
+          !listedOldIds.has(oldId) &&
           candidates.length === 1 &&
-          isExcludedMovieUnderNewId(exclusion, item)
+          sameRows(seen, asStored) &&
+          moving.every(
+            (row) =>
+              canReattachExclusion(row, libraryId) &&
+              isExcludedMovieUnderNewId(row, item),
+          ) &&
+          isUncontested(item, known)
         ) {
-          // Already excluded there: the row stays listed as missing.
-          if (excludes(item.id, exclusion.ruleGroupId)) {
-            continue;
+          await this.moveExclusions(asStored, item, libraryId);
+          for (const row of moving) {
+            row.mediaServerId = item.id;
+            this.logger.log(
+              `Moved exclusion ${row.id} from media ${oldId}, which is gone, to media ${item.id}: the same movie in the same folder`,
+            );
           }
-          await this.exclusionRepo.update(exclusion.id, {
-            mediaServerId: item.id,
-            parent: exclusion.parent === oldId ? item.id : exclusion.parent,
-            ...mergeExclusionIdentity(exclusion, item),
-            libraryId,
-          });
-          rows.push({ ...exclusion, mediaServerId: item.id });
-          this.logger.log(
-            `Moved exclusion ${exclusion.id} from media ${oldId}, which is gone, to media ${item.id}: the same movie in the same folder`,
-          );
-          continue;
-        }
-
-        for (const { id } of candidates) {
-          held.add(id);
+        } else if (!found.has(oldId)) {
+          // One still on the server is not this movie under a new id.
+          for (const { id } of candidates) {
+            held.add(id);
+          }
         }
       }
     } catch (error) {
@@ -1975,6 +2060,34 @@ export class RulesService {
       );
     }
     return held;
+  }
+
+  /**
+   * Moves the rows of a gone id to its movie's new id, all in one transaction.
+   * A row removed or moved since it was read fails the move, and none moves.
+   */
+  private async moveExclusions(
+    rows: Exclusion[],
+    item: MediaItem,
+    libraryId: string,
+  ): Promise<void> {
+    await this.connection.transaction(async (manager) => {
+      const exclusions = manager.withRepository(this.exclusionRepo);
+      for (const row of rows) {
+        const { affected } = await exclusions.update(
+          { id: row.id, mediaServerId: row.mediaServerId },
+          {
+            mediaServerId: item.id,
+            parent: row.parent === row.mediaServerId ? item.id : row.parent,
+            ...mergeExclusionIdentity(row, item),
+            libraryId,
+          },
+        );
+        if (affected !== 1) {
+          throw new Error(`Exclusion ${row.id} changed while it was moved`);
+        }
+      }
+    });
   }
 
   private validateRule(rule: RuleDto): ReturnStatus {

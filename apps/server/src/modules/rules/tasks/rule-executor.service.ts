@@ -34,7 +34,6 @@ import { SettingsDataService } from '../../settings/settings-data.service';
 import { Application, RuleConstants } from '../constants/rules.constants';
 import { RuleDto } from '../dtos/rule.dto';
 import { RuleGroupDto } from '../dtos/ruleGroup.dto';
-import { Exclusion } from '../entities/exclusion.entities';
 import { RuleGroup } from '../entities/rule-group.entities';
 import {
   buildExclusionCascadeSets,
@@ -42,8 +41,9 @@ import {
 } from '../helpers/exclusion-cascade.helper';
 import { ArrLookupCache } from '../helpers/arr-lookup-cache';
 import {
-  canReattachExclusion,
+  completeFromItemRows,
   findHeldItems,
+  isIdentifiedMovie,
   OrphanedExclusionScan,
 } from '../helpers/exclusion-identity.helper';
 import { RuleComparatorServiceFactory } from '../helpers/rule.comparator.service';
@@ -361,17 +361,16 @@ export class RuleExecutorService {
         // and never handed to the collection/action phase below, so a deletion
         // can never read a pre-deletion entry from it.
         const arrLookupCache = new ArrLookupCache();
-        const exclusions = await this.rulesService.getExclusions(ruleGroup.id);
-        if (!exclusions) {
+        const excludedMovies = await this.rulesService.getExcludedMovies(
+          ruleGroup.id,
+        );
+        if (!excludedMovies) {
           // As in handleCollection: an unread exclusion list fails the run.
           throw new RuleExecutionFailure(
             this.buildRuleHandlerFailedDto(ruleGroup),
           );
         }
-        const orphanScan = new OrphanedExclusionScan(
-          exclusions,
-          ruleGroup.libraryId,
-        );
+        const orphanScan = new OrphanedExclusionScan(excludedMovies);
 
         // Run rules data chunks of 50
         while (!this.mediaData.finished) {
@@ -511,9 +510,12 @@ export class RuleExecutorService {
               removedMediaServerIds:
                 collectionSyncChanges.removedMediaServerIds,
               serverChildren: children,
-              heldMediaServerIds:
-                exclusionHolds ??
-                (await this.findHeldChildren(rulegroup, children)),
+              heldMediaServerIds: await this.withHeldChildren(
+                rulegroup,
+                collection,
+                children,
+                exclusionHolds,
+              ),
             },
           );
 
@@ -634,9 +636,12 @@ export class RuleExecutorService {
                 ),
             );
             const exclusionCascade = buildExclusionCascadeSets(exclusions);
-            const held =
-              exclusionHolds ??
-              (await this.findHeldChildren(rulegroup, children, exclusions));
+            const held = await this.withHeldChildren(
+              rulegroup,
+              collection,
+              children.filter((child) => !collectionMediaIds.has(child.id)),
+              exclusionHolds,
+            );
             const missingManualChildren: CollectionMediaChange[] = [];
             const adoptedChildLabels: string[] = [];
 
@@ -826,33 +831,58 @@ export class RuleExecutorService {
     }
   }
 
-  // A run that did not read its library holds what it takes in from the
-  // collection's children, on the terms a library read holds them (#4255).
+  // A library read holds only the items it listed, and a Jellyfin or Emby
+  // collection can hold items of any library, so the children it takes in
+  // are also held as a run without one holds them (#4255).
+  private async withHeldChildren(
+    rulegroup: RuleGroup,
+    collection: Collection,
+    children: MediaItem[],
+    exclusionHolds: ReadonlySet<string> | undefined,
+  ): Promise<Set<string>> {
+    return new Set([
+      ...(exclusionHolds ?? []),
+      ...(await this.findHeldChildren(rulegroup, collection, children)),
+    ]);
+  }
+
+  // What a run holds of a movie collection's children, on the terms a
+  // library read holds them (#4255). A show is never an excluded movie.
   private async findHeldChildren(
     rulegroup: RuleGroup,
+    collection: Collection,
     children: MediaItem[],
-    exclusions?: Exclusion[],
   ): Promise<Set<string>> {
-    const rows =
-      exclusions ?? (await this.rulesService.getExclusions(rulegroup.id));
+    if (children.length === 0 || collection.type !== 'movie') {
+      return new Set<string>();
+    }
+    const rows = await this.rulesService.getExcludedMovies(rulegroup.id);
     if (!rows) {
       throw new Error(
         `Exclusions of rule group ${rulegroup.id} could not be read`,
       );
     }
-    if (!rows.some((row) => canReattachExclusion(row, rulegroup.libraryId))) {
+    const known = completeFromItemRows(rows);
+    if (!known.some(isIdentifiedMovie)) {
       return new Set<string>();
     }
     // Read as a library read answers: a collection's children can come
-    // without their path, as Emby's do.
+    // without their path, as Emby's do. A child the read did not answer for
+    // is unread, not unrelated, so it is held too.
     const mediaServer = await this.getMediaServer();
-    return findHeldItems(
-      mediaServer,
-      rows,
-      await mediaServer.getMetadataBatch(children.map((child) => child.id)),
-      rulegroup.libraryId,
-      (error) => this.logger.debug(error),
+    const items = await mediaServer.getMetadataBatch(
+      children.map((child) => child.id),
     );
+    const held = await findHeldItems(mediaServer, known, items, (error) =>
+      this.logger.debug(error),
+    );
+    const answered = new Set(items.map((item) => item.id));
+    for (const child of children) {
+      if (!answered.has(child.id)) {
+        held.add(child.id);
+      }
+    }
+    return held;
   }
 
   private async getCollectionForMediaServerSync(

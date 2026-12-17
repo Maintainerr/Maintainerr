@@ -164,18 +164,35 @@ export class ExclusionTypeCorrectorService
       `Backfilling type for ${exclusionsWithoutType.length} exclusion(s) from media server metadata - this may take a moment on first run`,
     );
 
+    // A movie rule group's rows are movies, whether the server still has the
+    // item or not: a gone one stays, listed as missing for the user to
+    // remove, as a typed one does (#4255).
+    const movieGroupIds = new Set(
+      (await this.ruleGroupRepo.find({ where: { dataType: 'movie' } })).map(
+        ({ id }) => id,
+      ),
+    );
+    const corrected = exclusionsWithoutType.filter((el) =>
+      movieGroupIds.has(el.ruleGroupId),
+    );
+    for (const el of corrected) {
+      el.type = 'movie';
+    }
+    const others = exclusionsWithoutType.filter(
+      (el) => !movieGroupIds.has(el.ruleGroupId),
+    );
+
     const mediaServer = await this.mediaServerFactory.getService();
 
     // Neither typed nor confirmed gone: the row stays untyped and the next
     // startup retries it.
     const { found, missing } = await readItemPresence(
       mediaServer,
-      exclusionsWithoutType.map((el) => el.mediaServerId),
+      others.map((el) => el.mediaServerId),
       (error) => this.logger.debug(error),
     );
 
-    const corrected: typeof exclusionsWithoutType = [];
-    for (const el of exclusionsWithoutType) {
+    for (const el of others) {
       const metaData = found.get(el.mediaServerId);
       if (metaData) {
         el.type = metaData.type;
@@ -218,7 +235,14 @@ export class ExclusionTypeCorrectorService
       ).map((item) => [item.id, item]),
     );
 
-    const libraries = await mediaServer.getLibraries();
+    // The library is optional, as the first rule run that lists the item
+    // records it: an unread list must not keep the ids from being recorded.
+    const libraries = await mediaServer
+      .getLibraries()
+      .catch((error: unknown) => {
+        this.logger.debug(error);
+        return [];
+      });
     const filled: Exclusion[] = [];
     for (const exclusion of exclusions) {
       const item = items.get(exclusion.mediaServerId);

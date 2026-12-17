@@ -28,8 +28,10 @@ import {
   isMediaItemExcluded,
 } from '../rules/helpers/exclusion-cascade.helper';
 import {
+  completeFromItemRows,
+  excludedMovieRows,
   findHeldItems,
-  sharesProviderIds,
+  sharesProviderId,
 } from '../rules/helpers/exclusion-identity.helper';
 import { SettingsDataService } from '../settings/settings-data.service';
 import {
@@ -98,10 +100,14 @@ export class CollectionWorkerService extends TaskBase {
     this.cronSchedule = this.settings.collection_handler_job_cron;
   }
 
-  /** Every global exclusion, plus the ones scoped to a collection's own group. */
-  private async readExclusionsPerCollection(): Promise<
-    (collectionId: number) => Exclusion[]
-  > {
+  /**
+   * Every global exclusion, plus the ones scoped to a collection's own group,
+   * and the movie rows a rule run judges for it.
+   */
+  private async readExclusionsPerCollection(): Promise<{
+    exclusionsFor: (collectionId: number) => Exclusion[];
+    excludedMoviesFor: (collectionId: number) => Exclusion[];
+  }> {
     const [exclusions, ruleGroups] = await Promise.all([
       this.exclusionRepo.find(),
       this.ruleGroupRepo.find(),
@@ -111,13 +117,21 @@ export class CollectionWorkerService extends TaskBase {
       ruleGroups.map((ruleGroup) => [ruleGroup.collectionId, ruleGroup.id]),
     );
 
-    return (collectionId) => {
+    const exclusionsFor = (collectionId: number) => {
       const ruleGroupId = ruleGroupIdByCollectionId.get(collectionId);
       return exclusions.filter(
         (exclusion) =>
           exclusion.ruleGroupId == null ||
           exclusion.ruleGroupId === ruleGroupId,
       );
+    };
+    return {
+      exclusionsFor,
+      // As a rule run judges them (#4255).
+      excludedMoviesFor: (collectionId) =>
+        completeFromItemRows(
+          excludedMovieRows(exclusionsFor(collectionId), exclusions),
+        ),
     };
   }
 
@@ -169,25 +183,28 @@ export class CollectionWorkerService extends TaskBase {
 
   /**
    * What a rule run holds (#4255): a due movie that an excluded movie, gone
-   * under its old id, may be. Judged on the items as the server describes
-   * them, not on the ids cached with the members; one the server cannot
-   * answer for is held. A gone one is left to the handler as before, unless
-   * its cached ids are an excluded movie's: gone, it can only be acted on
-   * through them, which reaches that movie's own *arr entry.
+   * under its old id, may be, judged on the item as the server describes it;
+   * one the server cannot answer for is held. A gone member is no longer
+   * described, so it cannot be told from the excluded movie, which its cached
+   * ids reach in *arr: one whose ids an excluded movie carries is held until
+   * maintenance prunes it. Only in a movie collection: a show is never an
+   * excluded movie, and its TMDB id is another namespace than a movie's.
    */
   private async dropHeldMovies(
     mediaServer: IMediaServerService,
     exclusions: Exclusion[],
     dueMedia: CollectionMedia[],
-    libraryId: string,
+    collection: Collection,
   ): Promise<CollectionMedia[]> {
+    const movies = exclusions.filter(
+      (exclusion) =>
+        exclusion.type === 'movie' &&
+        (exclusion.tmdbId != null || exclusion.tvdbId != null),
+    );
     if (
+      collection.type !== 'movie' ||
       dueMedia.length === 0 ||
-      !exclusions.some(
-        (exclusion) =>
-          exclusion.type === 'movie' &&
-          (exclusion.tmdbId != null || exclusion.tvdbId != null),
-      )
+      movies.length === 0
     ) {
       return dueMedia;
     }
@@ -199,22 +216,14 @@ export class CollectionWorkerService extends TaskBase {
     );
     const held = await findHeldItems(
       mediaServer,
-      exclusions,
+      movies,
       [...found.values()],
-      libraryId,
       (error) => this.logger.debug(error),
     );
 
     return dueMedia.filter((media) =>
       missing.has(media.mediaServerId)
-        ? !exclusions.some(
-            (exclusion) =>
-              exclusion.type === 'movie' &&
-              sharesProviderIds(exclusion, {
-                tmdbId: media.tmdbId ?? null,
-                tvdbId: media.tvdbId ?? null,
-              }),
-          )
+        ? !movies.some((exclusion) => sharesProviderId(exclusion, media))
         : found.has(media.mediaServerId) && !held.has(media.mediaServerId),
     );
   }
@@ -355,7 +364,8 @@ export class CollectionWorkerService extends TaskBase {
 
       // Nothing else protects an excluded member: membership is reconciled only
       // by a rule run, and never for a manually added one.
-      const exclusionsFor = await this.readExclusionsPerCollection();
+      const { exclusionsFor, excludedMoviesFor } =
+        await this.readExclusionsPerCollection();
 
       for (const collection of collectionsToHandle) {
         const dangerDate = getCollectionDangerDate(
@@ -377,13 +387,13 @@ export class CollectionWorkerService extends TaskBase {
 
         const eligibleMedia = await this.dropHeldMovies(
           mediaServer,
-          exclusionsFor(collection.id),
+          excludedMoviesFor(collection.id),
           await this.dropExcludedMedia(
             mediaServer,
             exclusionsFor(collection.id),
             dueMedia,
           ),
-          collection.libraryId,
+          collection,
         );
 
         // Defer any eligible media that is currently being streamed; it stays

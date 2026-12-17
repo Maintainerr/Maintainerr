@@ -8,6 +8,7 @@ import {
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import {
   createCollection,
+  createCollectionMedia,
   createMediaItem,
   createMockLogger,
   createMockServarrTagService,
@@ -16,6 +17,7 @@ import {
 import { MediaServerFactory } from '../../api/media-server/media-server.factory';
 import { TracearrApiService } from '../../api/tracearr-api/tracearr-api.service';
 import { CollectionsService } from '../../collections/collections.service';
+import { Collection } from '../../collections/entities/collection.entities';
 import { RecentlyHandledMediaService } from '../../collections/recently-handled-media.service';
 import { SettingsDataService } from '../../settings/settings-data.service';
 import { Exclusion } from '../entities/exclusion.entities';
@@ -35,6 +37,7 @@ describe('RuleExecutorService', () => {
       getUnavailableApplications: jest.fn().mockResolvedValue([]),
       resetCacheIfGroupUsesRuleThatRequiresIt: jest.fn(),
       getExclusions: jest.fn().mockResolvedValue([]),
+      getExcludedMovies: jest.fn().mockResolvedValue([]),
       reconcileExclusionsWithLibrary: jest
         .fn()
         .mockResolvedValue(new Set<string>()),
@@ -1920,7 +1923,7 @@ describe('RuleExecutorService', () => {
 
   // #4255: a movie listed under a new id while its exclusion is not moved yet.
   describe('an excluded movie under a new id', () => {
-    const arrange = (useRules: boolean) => {
+    const arrange = (useRules: boolean, type: 'movie' | 'show' = 'movie') => {
       const context = createService(MediaServerType.JELLYFIN);
       const {
         rulesService,
@@ -1931,7 +1934,7 @@ describe('RuleExecutorService', () => {
       const folder = '/media/movies/Sample Movie (2019)';
       const replacement = createMediaItem({
         id: 'new',
-        type: 'movie',
+        type,
         path: `${folder}/b.mp4`,
         providerIds: { tmdb: ['100'] },
       });
@@ -1939,10 +1942,10 @@ describe('RuleExecutorService', () => {
         createRuleGroupDto({
           id: 10,
           libraryId: 'library-1',
-          dataType: 'movie',
+          dataType: type,
           isActive: true,
           useRules,
-          collection: createCollection({ id: 1, type: 'movie' }),
+          collection: createCollection({ id: 1, type }),
         }),
       );
       rulesService.getRuleGroupById.mockResolvedValue(
@@ -1950,13 +1953,22 @@ describe('RuleExecutorService', () => {
           id: 10,
           collectionId: 1,
           libraryId: 'library-1',
-          dataType: 'movie',
+          dataType: type,
           useRules,
+        }),
+      );
+      collectionService.getCollection.mockResolvedValue(
+        Object.assign(new Collection(), {
+          id: 1,
+          title: 'Test Collection',
+          mediaServerId: 'coll-1',
+          manualCollection: false,
+          type,
         }),
       );
       // The old id is gone.
       mediaServer.itemExists.mockResolvedValue(false);
-      rulesService.getExclusions.mockResolvedValue([
+      rulesService.getExcludedMovies.mockResolvedValue([
         Object.assign(new Exclusion(), {
           id: 7,
           mediaServerId: 'old',
@@ -2009,11 +2021,99 @@ describe('RuleExecutorService', () => {
       },
     );
 
+    // A child the metadata read did not answer for is unread, not unrelated,
+    // in a movie collection. A show is never an excluded movie.
+    it.each([
+      ['movie', 0],
+      ['show', 1],
+    ] as const)(
+      'takes in a %s child the metadata read did not answer for: %s',
+      async (type, takenIn) => {
+        const { service, collectionService, mediaServer } = arrange(
+          false,
+          type,
+        );
+        mediaServer.getMetadataBatch.mockResolvedValue([]);
+
+        await service.executeForRuleGroups(10, new AbortController().signal);
+
+        expect(collectionService.addToCollection).not.toHaveBeenCalled();
+        expect(
+          collectionService.syncMediaServerChildrenToCollection,
+        ).toHaveBeenCalledTimes(takenIn);
+      },
+    );
+
+    // A Jellyfin or Emby collection can hold items of any library, so a child
+    // is held whatever library its exclusion was listed in.
+    it('keeps out a child an exclusion listed in another library may be', async () => {
+      const { service, rulesService, collectionService } = arrange(false);
+      const [exclusion] = await rulesService.getExcludedMovies(10);
+      exclusion.libraryId = 'library-2';
+
+      await service.executeForRuleGroups(10, new AbortController().signal);
+
+      expect(collectionService.addToCollection).not.toHaveBeenCalled();
+      expect(
+        collectionService.syncMediaServerChildrenToCollection,
+      ).not.toHaveBeenCalled();
+    });
+
+    // The run's rules see only its own library, which never lists a child
+    // the collection took in from another one.
+    it('keeps out a child from outside the library the rules read', async () => {
+      const { service, mediaServer, collectionService, comparatorFactory } =
+        arrange(true);
+      mediaServer.getLibraryContents.mockResolvedValue({
+        items: [],
+        totalSize: 0,
+      });
+      jest
+        .mocked(comparatorFactory.create().executeRulesWithData)
+        .mockResolvedValue({
+          stats: [],
+          data: [],
+          transientFailureMediaIds: new Set<string>(),
+        });
+
+      await service.executeForRuleGroups(10, new AbortController().signal);
+
+      expect(
+        collectionService.syncMediaServerChildrenToCollection,
+      ).not.toHaveBeenCalled();
+    });
+
+    // Held like a member whose rules could not be read: it stays, flagged,
+    // and the collection handler skips it.
+    it('keeps a held member in the collection, flagged', async () => {
+      const { service, collectionService, comparatorFactory } = arrange(true);
+      collectionService.getCollectionMedia.mockResolvedValue([
+        createCollectionMedia('movie', {
+          collectionId: 1,
+          mediaServerId: 'new',
+        }),
+      ]);
+      jest
+        .mocked(comparatorFactory.create().executeRulesWithData)
+        .mockResolvedValue({
+          stats: [],
+          data: [],
+          transientFailureMediaIds: new Set<string>(),
+        });
+
+      await service.executeForRuleGroups(10, new AbortController().signal);
+
+      expect(collectionService.removeFromCollection).not.toHaveBeenCalled();
+      expect(
+        collectionService.setCollectionMediaRuleEvaluationFailed,
+      ).toHaveBeenCalledWith(1, ['new'], true);
+    });
+
     // As in handleCollection: a run that cannot read its exclusions changes
     // nothing. Read again later, they would know only the old id.
     it('stays out when the run cannot read its exclusions', async () => {
       const { service, rulesService, collectionService } = arrange(true);
-      rulesService.getExclusions.mockResolvedValueOnce(undefined);
+      rulesService.getExcludedMovies.mockResolvedValueOnce(undefined);
 
       await expect(
         service.executeForRuleGroups(10, new AbortController().signal),

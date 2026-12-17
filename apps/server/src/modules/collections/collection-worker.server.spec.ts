@@ -275,13 +275,19 @@ describe('CollectionWorkerService', () => {
     // #4255: due under a new id before a rule run moved its exclusion, with no
     // ids cached on the member and a stale read still answering for the old
     // id. Only the old id, confirmed still on the server, shows it is another
-    // item.
+    // item. Radarr finds a movie by its TMDB id, whatever another id says.
     it.each([
-      ['gone', false, 0],
-      ['still there', true, 1],
+      { label: 'its old id gone', found: false, tvdb: [], handled: 0 },
+      { label: 'its old id still there', found: true, tvdb: [], handled: 1 },
+      {
+        label: 'a TVDB id that differs',
+        found: false,
+        tvdb: ['6'],
+        handled: 0,
+      },
     ])(
-      'holds a due movie an excluded movie may be unless its old id is %s',
-      async (_label, oldIdFound, handled) => {
+      'handles a due movie an excluded movie may be, with $label: $handled',
+      async ({ found, tvdb, handled }) => {
         const folder = '/media/movies/Sample Movie (2019)';
         const collection = arrangeDueMember([
           {
@@ -289,6 +295,7 @@ describe('CollectionWorkerService', () => {
             ruleGroupId: null,
             type: 'movie',
             tmdbId: 100,
+            tvdbId: 5,
             path: `${folder}/a.mp4`,
           },
         ]);
@@ -303,12 +310,12 @@ describe('CollectionWorkerService', () => {
             id: 'new',
             type: 'movie',
             path: `${folder}/b.mp4`,
-            providerIds: { tmdb: ['100'] },
+            providerIds: { tmdb: ['100'], tvdb },
           }),
           createMediaItem({ id: 'old', type: 'movie' }),
         ]);
         itemExists.mockImplementation(async (id: string) =>
-          id === 'old' ? oldIdFound : true,
+          id === 'old' ? found : true,
         );
 
         await collectionWorkerService.execute();
@@ -317,31 +324,134 @@ describe('CollectionWorkerService', () => {
       },
     );
 
-    // #4255: once its exclusion moved to the new id, a member still listing
-    // the gone old id could only be acted on through its cached ids, which
-    // reach the excluded movie's own *arr entry.
-    it('holds a gone member whose cached ids are an excluded movie', async () => {
-      const collection = arrangeDueMember([
-        {
-          mediaServerId: 'new',
-          ruleGroupId: null,
-          type: 'movie',
-          tmdbId: 100,
-          path: '/media/movies/Sample Movie (2019)/b.mp4',
-        },
+    // The handler judges the old item on every rule group's row on it, as a
+    // rule run does: this collection's row knows no ids, another one does.
+    it("holds a due movie only another rule group's row on the old item identifies", async () => {
+      const folder = '/media/movies/Sample Movie (2019)';
+      const old: Partial<Exclusion> = {
+        mediaServerId: 'old',
+        type: 'movie',
+        path: `${folder}/a.mp4`,
+      };
+      const collection = arrangeDueMember(
+        [
+          { ...old, ruleGroupId: 4 },
+          { ...old, ruleGroupId: 5, tmdbId: 100, tvdbId: 5 },
+        ],
+        { mediaServerId: 'new' },
+      );
+      ruleGroupRepository.find.mockResolvedValue([
+        { id: 4, collectionId: collection.id } as RuleGroup,
+        { id: 5, collectionId: collection.id + 1 } as RuleGroup,
       ]);
-      collectionMediaRepository.find.mockResolvedValue([
-        createCollectionMedia(collection, {
-          mediaServerId: 'old',
-          tmdbId: 100,
+      getMetadataBatch.mockResolvedValue([
+        createMediaItem({
+          id: 'new',
+          type: 'movie',
+          path: `${folder}/b.mp4`,
+          providerIds: { tmdb: ['100'] },
         }),
       ]);
-      itemExists.mockResolvedValue(false);
+      itemExists.mockImplementation(async (id: string) => id !== 'old');
 
       await collectionWorkerService.execute();
 
       expect(collectionHandler.handleMedia).not.toHaveBeenCalled();
     });
+
+    // A Jellyfin or Emby collection can hold items of any library, so the
+    // library an exclusion was listed in does not decide.
+    it('holds a due movie an exclusion listed in another library may be', async () => {
+      const folder = '/media/movies/Sample Movie (2019)';
+      const collection = arrangeDueMember([
+        {
+          mediaServerId: 'old',
+          ruleGroupId: null,
+          type: 'movie',
+          tmdbId: 100,
+          path: `${folder}/a.mp4`,
+          libraryId: 'library-a',
+        },
+      ]);
+      collection.libraryId = 'library-b';
+      collectionMediaRepository.find.mockResolvedValue([
+        createCollectionMedia(collection, { mediaServerId: 'new' }),
+      ]);
+      getMetadataBatch.mockResolvedValue([
+        createMediaItem({
+          id: 'new',
+          type: 'movie',
+          path: `${folder}/b.mp4`,
+          providerIds: { tmdb: ['100'] },
+        }),
+      ]);
+      itemExists.mockImplementation(async (id: string) => id !== 'old');
+
+      await collectionWorkerService.execute();
+
+      expect(collectionHandler.handleMedia).not.toHaveBeenCalled();
+    });
+
+    // A gone member is no longer described, so it cannot be told from an
+    // excluded movie its cached ids reach in *arr. A show's TMDB id is
+    // another namespace than a movie's.
+    it.each([
+      ['movie', 0],
+      ['show', 1],
+    ] as const)(
+      'holds a gone member of a %s collection whose ids an excluded movie carries: %s handled',
+      async (type, handled) => {
+        const collection = arrangeDueMember([
+          {
+            mediaServerId: 'excluded',
+            ruleGroupId: null,
+            type: 'movie',
+            tmdbId: 100,
+          },
+        ]);
+        collection.type = type;
+        collectionMediaRepository.find.mockResolvedValue([
+          createCollectionMedia(collection, {
+            mediaServerId: 'gone',
+            tmdbId: 100,
+          }),
+        ]);
+        itemExists.mockResolvedValue(false);
+
+        await collectionWorkerService.execute();
+
+        expect(collectionHandler.handleMedia).toHaveBeenCalledTimes(handled);
+      },
+    );
+
+    // A due member the server cannot answer for may be an excluded movie
+    // under a new id, in a movie collection. A show is never an excluded
+    // movie.
+    it.each([
+      ['movie', 0],
+      ['show', 1],
+    ] as const)(
+      'holds an unread due member of a %s collection while a movie is excluded: %s handled',
+      async (type, handled) => {
+        const collection = arrangeDueMember(
+          [
+            {
+              mediaServerId: 'excluded',
+              ruleGroupId: null,
+              type: 'movie',
+              tmdbId: 100,
+            },
+          ],
+          { mediaServerId: 'due' },
+        );
+        collection.type = type;
+        itemExists.mockRejectedValue(new Error('timeout'));
+
+        await collectionWorkerService.execute();
+
+        expect(collectionHandler.handleMedia).toHaveBeenCalledTimes(handled);
+      },
+    );
 
     // A batch read omits what it could not resolve, so an unread hierarchy
     // cannot show the member sits outside the cascade.

@@ -4,6 +4,7 @@ import {
   screen,
   waitFor,
 } from '../../../../test-utils/render'
+import type { KeyboardEvent, ReactNode } from 'react'
 import { toast } from 'react-toastify'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { useMediaServerType } from '../../../../hooks/useMediaServerType'
@@ -46,35 +47,79 @@ vi.mock('react-toastify', () => ({
   toast: { success: vi.fn(), error: vi.fn() },
 }))
 
-vi.mock('../../../Overview/Content', () => ({
+// The bulk tests select through this stand-in for the list. The missing card
+// renders the real list and card, so the badge is the one a user sees.
+let renderRealList = false
+
+vi.mock('../../../Overview/Content', async (importOriginal) => {
+  const { default: OverviewContent } =
+    await importOriginal<typeof import('../../../Overview/Content')>()
+  return {
+    default: (props: Parameters<typeof OverviewContent>[0]) =>
+      renderRealList ? (
+        <OverviewContent {...props} />
+      ) : (
+        <div data-testid="exclusion-items">
+          {props.data.map((item) => (
+            <span key={item.id}>
+              {item.title}
+              {props.selectionMode ? (
+                <button
+                  data-testid={`select-${item.id}`}
+                  onClick={() =>
+                    props.onToggleSelection?.(
+                      item.id,
+                      !props.selectedMediaIds?.has(item.id),
+                    )
+                  }
+                >
+                  Select
+                </button>
+              ) : null}
+            </span>
+          ))}
+        </div>
+      ),
+  }
+})
+
+vi.mock('react-router-dom', () => ({
+  useNavigate: () => vi.fn(),
+}))
+
+vi.mock('../RemoveFromCollectionButton', () => ({
+  default: () => null,
+}))
+
+vi.mock('../../../Common/MediaCard/MediaModal', () => ({
+  default: () => null,
+}))
+
+vi.mock('../../../Common/Poster/PosterCard', () => ({
   default: ({
-    data,
-    selectionMode,
-    selectedMediaIds,
-    onToggleSelection,
+    children,
+    onClick,
+    onKeyDown,
+    role,
+    'aria-pressed': ariaPressed,
+    'aria-label': ariaLabel,
   }: {
-    data: Array<{ id: string; title: string; maintainerrMissing?: boolean }>
-    selectionMode?: boolean
-    selectedMediaIds?: ReadonlySet<string>
-    onToggleSelection?: (mediaId: string, selected: boolean) => void
+    children: (image?: string) => ReactNode
+    onClick?: () => void
+    onKeyDown?: (event: KeyboardEvent<HTMLDivElement>) => void
+    role?: string
+    'aria-pressed'?: boolean
+    'aria-label'?: string
   }) => (
-    <div data-testid="exclusion-items">
-      {data.map((item) => (
-        <span key={item.id}>
-          {item.title}
-          {item.maintainerrMissing ? ' (missing)' : null}
-          {selectionMode ? (
-            <button
-              data-testid={`select-${item.id}`}
-              onClick={() =>
-                onToggleSelection?.(item.id, !selectedMediaIds?.has(item.id))
-              }
-            >
-              Select
-            </button>
-          ) : null}
-        </span>
-      ))}
+    <div
+      onClick={onClick}
+      onKeyDown={onKeyDown}
+      role={role}
+      aria-pressed={ariaPressed}
+      aria-label={ariaLabel}
+      tabIndex={0}
+    >
+      {children(undefined)}
     </div>
   ),
 }))
@@ -112,6 +157,7 @@ describe('CollectionExclusions bulk removal', () => {
   const getApiHandlerMock = vi.mocked(GetApiHandler)
 
   beforeEach(() => {
+    renderRealList = false
     getApiHandlerMock.mockReset()
     submittedOutcome = {
       action: 'exclusion-remove',
@@ -206,8 +252,10 @@ describe('CollectionExclusions bulk removal', () => {
     )
   })
   // #4255: an exclusion whose item is gone comes without media data. It is
-  // still listed, by the file it recorded, so it can be removed.
-  it('lists an exclusion whose item is gone, so it can be removed', async () => {
+  // still listed, by the file it recorded and marked missing, so it can be
+  // removed.
+  it('lists an exclusion whose item is gone as missing, so it can be removed', async () => {
+    renderRealList = true
     getApiHandlerMock.mockImplementation(async (path: string) => ({
       totalSize: 1,
       items: path.includes('/content/1?')
@@ -231,15 +279,16 @@ describe('CollectionExclusions bulk removal', () => {
 
     render(<CollectionExclusions collection={collection} />)
 
-    const card = 'Sample Movie (2019).mp4 (missing)'
-    await waitFor(() => expect(screen.getByText(card)).toBeTruthy())
+    const title = 'Sample Movie (2019).mp4'
+    await waitFor(() => expect(screen.getByText(title)).toBeTruthy())
+    expect(screen.getByText('Missing')).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'Select items' }))
-    fireEvent.click(screen.getByTestId('select-gone-1'))
+    fireEvent.click(screen.getByRole('button', { name: `Select ${title}` }))
     fireEvent.click(
       screen.getByRole('button', { name: 'Add/Exclude selected (1)' }),
     )
     fireEvent.click(screen.getByTestId('media-action-submit'))
 
-    await waitFor(() => expect(screen.queryByText(card)).toBeNull())
+    await waitFor(() => expect(screen.queryByText(title)).toBeNull())
   })
 })
