@@ -2826,8 +2826,8 @@ __metadata:
   resolution: "@maintainerr/contracts@workspace:packages/contracts"
   dependencies:
     "@eslint/js": "npm:^10.0.1"
-    "@nestjs/common": "npm:^12.6.3"
-    "@nestjs/core": "npm:^12.6.3"
+    "@nestjs/common": "npm:^12.7.0"
+    "@nestjs/core": "npm:^12.7.0"
     "@nestjs/swagger": "npm:^12.1.3"
     class-transformer: "npm:^0.5.1"
     class-validator: "npm:^0.15.1"
@@ -2855,15 +2855,15 @@ __metadata:
     "@jest/globals": "npm:^30.5.2"
     "@maintainerr/contracts": "workspace:^"
     "@nestjs/cli": "npm:^12.0.15"
-    "@nestjs/common": "npm:^12.6.3"
-    "@nestjs/core": "npm:^12.6.3"
+    "@nestjs/common": "npm:^12.7.0"
+    "@nestjs/core": "npm:^12.7.0"
     "@nestjs/event-emitter": "npm:^12.0.3"
-    "@nestjs/platform-express": "npm:^12.6.3"
+    "@nestjs/platform-express": "npm:^12.7.0"
     "@nestjs/schedule": "npm:^12.0.4"
     "@nestjs/schematics": "npm:^12.0.17"
     "@nestjs/serve-static": "npm:^12.1.1"
     "@nestjs/swagger": "npm:^12.1.3"
-    "@nestjs/testing": "npm:^12.6.3"
+    "@nestjs/testing": "npm:^12.7.0"
     "@nestjs/typeorm": "npm:^12.0.3"
     "@suites/di.nestjs": "npm:^4.0.3"
     "@suites/doubles.jest": "npm:^4.1.3"
@@ -3123,9 +3123,9 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@nestjs/common@npm:^12.6.3":
-  version: 12.6.3
-  resolution: "@nestjs/common@npm:12.6.3"
+"@nestjs/common@npm:^12.7.0":
+  version: 12.7.0
+  resolution: "@nestjs/common@npm:12.7.0"
   dependencies:
     "@standard-schema/spec": "npm:1.1.0"
     file-type: "npm:22.3.0"
@@ -3143,14 +3143,15 @@ __metadata:
       optional: true
     class-validator:
       optional: true
-  checksum: 10c0/a114e0b63ff337b70c9492acb00acb585445c905d9b08320f5e71a53f43d865f852e02304ce54598df63ffa046d16adce117839641a7e9ef3805eb14e25d119c
+  checksum: 10c0/7fa38fc81bda2198889c7352172622e4c2e455bcd2999f44d8c7861c80f1f42115ddc5f9537e15e359dcc47aec75c2e0dd10dc996564ce68decf68460fff3acb
   languageName: node
   linkType: hard
 
-"@nestjs/core@npm:^12.6.3":
-  version: 12.6.3
-  resolution: "@nestjs/core@npm:12.6.3"
+"@nestjs/core@npm:^12.7.0":
+  version: 12.7.0
+  resolution: "@nestjs/core@npm:12.7.0"
   dependencies:
+    "@standard-schema/spec": "npm:1.1.0"
     fast-safe-stringify: "npm:2.1.1"
     iterare: "npm:1.2.1"
     path-to-regexp: "npm:8.4.2"
@@ -3170,7 +3171,7 @@ __metadata:
       optional: true
     "@nestjs/websockets":
       optional: true
-  checksum: 10c0/990c61d0c531b2ce30ce9a50ffad993702b9090bf00e965cf10b4338352f474e7c7dc6d194552a519d0f98091001d0eea6fae62fc49251339df466d460d269f6
+  checksum: 10c0/72d817a88410449908129fa5fb817fc490b03d23182ceb79c8742dc9b485f5606095257a8118dbf9f135108df505cf0155c08205b8b9d8f55f8482b60f8b9a5a
   languageName: node
   linkType: hard
 
@@ -3203,9 +3204,9 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@nestjs/platform-express@npm:^12.6.3":
-  version: 12.6.3
-  resolution: "@nestjs/platform-express@npm:12.6.3"
+"@nestjs/platform-express@npm:^12.7.0":
+  version: 12.7.0
+  resolution: "@nestjs/platform-express@npm:12.7.0"
   dependencies:
     cors: "npm:2.8.6"
     express: "npm:5.3.0"
@@ -3216,7 +3217,7 @@ __metadata:
     "@nestjs/common": ^12.0.0
     "@nestjs/core": ^12.0.0
     rxjs: ^7.1.0
-  checksum: 10c0/82a4520d6a8ad382c1d11393871821bbbf4ae4bac976a3e556fcd7e6a1b418d22170ad321f66fb0170795179fa58c883b6a6eb6c8fab0c8caad28cc8955a360c
+  checksum: 10c0/e447aa9a42128e52c81fd3587ff2f3de3d8e6cf13ba83b4a1f88057a2ca35925156364540b0dedc1255811b239796632e31153fe53d95ba88b0bb9433408eaf2
   languageName: node
   linkType: hard
 
@@ -3308,9 +3309,9 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@nestjs/testing@npm:^12.6.3":
-  version: 12.6.3
-  resolution: "@nestjs/testing@npm:12.6.3"
+"@nestjs/testing@npm:^12.7.0":
+  version: 12.7.0
+  resolution: "@nestjs/testing@npm:12.7.0"
   dependencies:
     tslib: "npm:2.9.1"
   peerDependencies:
@@ -3323,7 +3324,7 @@ __metadata:
       optional: true
     "@nestjs/platform-express":
       optional: true
-  checksum: 10c0/5a34cb732dfa27247d5c096bcd73631fb210b5d4e37c9d2ebd7fc14b6620c0dd70b72b98d21d5ddd7d7817cdcb65f51081626955e45a1589254ec25fd9cfbbd0
+  checksum: 10c0/9773757f461a7fda6b5faf6093224a35447c918f1e75fe015de3bc40a83e1ef27cc75290c29d13f1f605d9bb9bb8d5179ffc384a4fbd45c88cca4ca14837f5c2
   languageName: node
   linkType: hard
 
