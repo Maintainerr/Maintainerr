@@ -71,9 +71,11 @@ class MockResponse extends EventEmitter {
   destroyed = false;
   socket = new MockSocket();
   writableEnded = false;
+  writableFinished = false;
 
   end = jest.fn(() => {
     this.writableEnded = true;
+    this.writableFinished = true;
   });
 
   flushHeaders = jest.fn();
@@ -157,7 +159,7 @@ describe('LogsController', () => {
     await controller.stream(response as unknown as Response, buildRequest());
     await flushAsync();
     // Closes the client so the keep-alive interval does not outlive the test.
-    controller.onModuleDestroy();
+    await controller.onModuleDestroy();
 
     expect(readReplayedEvents(response)).toEqual([
       { level: 'INFO', message: 'Startup complete\n' },

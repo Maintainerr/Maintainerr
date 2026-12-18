@@ -1,4 +1,4 @@
-import { Global, Module } from '@nestjs/common';
+import { Controller, Get, Global, Module } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { Test } from '@nestjs/testing';
 import {
@@ -22,9 +22,17 @@ jest.mock('fs', () => ({
     callback(null, []),
 }));
 
+@Controller('/api/test')
+class PingController {
+  @Get('ping')
+  ping(): string {
+    return 'pong';
+  }
+}
+
 @Global()
 @Module({
-  controllers: [LogsController],
+  controllers: [LogsController, PingController],
   providers: [
     EventEmitter2,
     { provide: MaintainerrLogger, useValue: createMockLogger() },
@@ -71,8 +79,10 @@ describe('SSE streams at shutdown', () => {
       clientSide.on('data', (chunk: Buffer) => {
         wire += chunk.toString();
       });
+      // A second request pipelined behind the stream on the same connection.
       clientSide.write(
-        `GET ${path} HTTP/1.1\r\nHost: local\r\nConnection: keep-alive\r\n\r\n`,
+        `GET ${path} HTTP/1.1\r\nHost: local\r\nConnection: keep-alive\r\n\r\n` +
+          'GET /api/test/ping HTTP/1.1\r\nHost: local\r\nConnection: keep-alive\r\n\r\n',
       );
       await streamOpened;
       expect(wire.startsWith('HTTP/1.1 200 ')).toBe(true);
@@ -86,8 +96,10 @@ describe('SSE streams at shutdown', () => {
 
       expect(closed).toBe(true);
       await connectionEnded;
-      // The response was completed (last chunk sent) before the close.
-      expect(wire.endsWith('0\r\n\r\n')).toBe(true);
+      // The stream was completed (last chunk sent), then the queued request
+      // was still served on the same connection.
+      expect(wire).toContain('\r\n0\r\n\r\nHTTP/1.1 200 ');
+      expect(wire.endsWith('pong')).toBe(true);
       await shutdown;
     },
   );

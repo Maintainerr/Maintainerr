@@ -62,7 +62,7 @@ describe('createSseStreamClient', () => {
     expect(response.listenerCount('error')).toBe(0);
   });
 
-  it('keeps socket errors guarded between explicit close and response close', () => {
+  it('keeps socket errors guarded between explicit close and response close', async () => {
     const response = new MockResponse();
     const onClose = jest.fn();
     const onError = jest.fn();
@@ -73,13 +73,14 @@ describe('createSseStreamClient', () => {
     });
     const epipeError = makeEpipeError();
 
-    client.close();
+    const closing = client.close();
 
     expect(onClose).toHaveBeenCalledTimes(1);
     expect(() => response.socket.emit('error', epipeError)).not.toThrow();
     expect(onError).not.toHaveBeenCalled();
 
     response.emit('close');
+    await closing;
 
     expect(response.socket.listenerCount('error')).toBe(0);
   });

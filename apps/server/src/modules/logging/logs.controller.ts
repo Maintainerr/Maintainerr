@@ -66,12 +66,13 @@ export class LogsController implements OnModuleDestroy {
 
   connectedClients = new Map<string, SseStreamClient>();
 
-  // Not beforeApplicationShutdown: the graceful-shutdown module's terminator
-  // may run first and wait out its 5 s timeout on these open streams.
-  onModuleDestroy() {
-    for (const [, client] of this.connectedClients) {
-      client.close();
-    }
+  // Not beforeApplicationShutdown: the graceful-shutdown module's HTTP drain
+  // may run first and wait out its 5 s timeout on these open streams. Awaiting
+  // the responses lets the drain find their connections idle.
+  async onModuleDestroy() {
+    await Promise.all(
+      [...this.connectedClients.values()].map((client) => client.close()),
+    );
   }
 
   // Source: https://github.com/nestjs/nest/issues/12670

@@ -8,13 +8,39 @@ type SseStreamClientOptions = {
 };
 
 export type SseStreamClient = {
-  close: () => void;
+  /** Ends the stream; resolves once the response has finished or closed. */
+  close: () => Promise<void>;
   send: (message: NestMessageEvent) => boolean;
   writeRaw: (chunk: string) => boolean;
 };
 
 const isResponseWritable = (response: Response): boolean =>
   !response.destroyed && !response.writableEnded;
+
+// A client that stopped reading may never take the last chunk.
+const CLOSE_FLUSH_TIMEOUT_MS = 1000;
+
+// Resolves once the response has finished, i.e. once Node has released its
+// connection (idle, or handed to the next pipelined request), so the HTTP
+// drain at shutdown can close that connection at once.
+const waitForResponseDone = (response: Response): Promise<void> => {
+  if (response.writableFinished || response.destroyed) {
+    return Promise.resolve();
+  }
+
+  return new Promise((resolve) => {
+    const done = (): void => {
+      clearTimeout(timer);
+      response.off('finish', done);
+      response.off('close', done);
+      resolve();
+    };
+    const timer = setTimeout(done, CLOSE_FLUSH_TIMEOUT_MS);
+    timer.unref();
+    response.once('finish', done);
+    response.once('close', done);
+  });
+};
 
 const formatSseMessage = (message: NestMessageEvent): string[] => {
   const chunks: string[] = [];
@@ -55,11 +81,7 @@ export const createSseStreamClient = ({
 
     if (endResponse && isResponseWritable(response)) {
       try {
-        // Only shutdown ends a stream from this side. Close its connection
-        // once the last chunk is flushed: a browser keeps a kept-alive
-        // connection open after the response and would hold the HTTP drain
-        // to its timeout, or reuse it for the reconnect.
-        response.end(() => socket?.destroy());
+        response.end();
       } catch (error) {
         onError?.(error);
       }
@@ -116,7 +138,10 @@ export const createSseStreamClient = ({
   socket?.on('error', handleError);
 
   return {
-    close: () => finish(true, false),
+    close: () => {
+      finish(true, false);
+      return waitForResponseDone(response);
+    },
     send,
     writeRaw,
   };
