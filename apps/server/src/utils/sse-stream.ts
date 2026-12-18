@@ -55,7 +55,11 @@ export const createSseStreamClient = ({
 
     if (endResponse && isResponseWritable(response)) {
       try {
-        response.end();
+        // Only shutdown ends a stream from this side. Close its connection
+        // once the last chunk is flushed: a browser keeps a kept-alive
+        // connection open after the response and would hold the HTTP drain
+        // to its timeout, or reuse it for the reconnect.
+        response.end(() => socket?.destroy());
       } catch (error) {
         onError?.(error);
       }

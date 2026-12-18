@@ -157,7 +157,7 @@ describe('LogsController', () => {
     await controller.stream(response as unknown as Response, buildRequest());
     await flushAsync();
     // Closes the client so the keep-alive interval does not outlive the test.
-    await controller.beforeApplicationShutdown();
+    controller.onModuleDestroy();
 
     expect(readReplayedEvents(response)).toEqual([
       { level: 'INFO', message: 'Startup complete\n' },

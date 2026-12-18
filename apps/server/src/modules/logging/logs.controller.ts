@@ -5,13 +5,13 @@ import {
   logSettingSchema,
 } from '@maintainerr/contracts';
 import {
-  BeforeApplicationShutdown,
   Body,
   Controller,
   Get,
   HttpException,
   HttpStatus,
   MessageEvent as NestMessageEvent,
+  OnModuleDestroy,
   Param,
   Post,
   RawBodyRequest,
@@ -55,7 +55,7 @@ const isPathInsideDirectory = (directoryPath: string, candidatePath: string) =>
   candidatePath.startsWith(`${directoryPath}${path.sep}`);
 
 @Controller('/api/logs')
-export class LogsController implements BeforeApplicationShutdown {
+export class LogsController implements OnModuleDestroy {
   constructor(
     private readonly logSettingsService: LogSettingsService,
     private readonly eventEmitter: EventEmitter2,
@@ -66,7 +66,9 @@ export class LogsController implements BeforeApplicationShutdown {
 
   connectedClients = new Map<string, SseStreamClient>();
 
-  async beforeApplicationShutdown() {
+  // Not beforeApplicationShutdown: the graceful-shutdown module's terminator
+  // may run first and wait out its 5 s timeout on these open streams.
+  onModuleDestroy() {
     for (const [, client] of this.connectedClients) {
       client.close();
     }
