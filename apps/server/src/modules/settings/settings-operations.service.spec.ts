@@ -14,6 +14,7 @@ import { MaintainerrLogger } from '../logging/logs.service';
 import { Settings } from './entities/settings.entities';
 import { RadarrSettings } from './entities/radarr_settings.entities';
 import { SonarrSettings } from './entities/sonarr_settings.entities';
+import { SportarrSettings } from './entities/sportarr_settings.entities';
 import { SettingsOperationsService } from './settings-operations.service';
 import { SettingsDataService } from './settings-data.service';
 
@@ -30,6 +31,9 @@ describe('SettingsOperationsService', () => {
   let internalApi: Mocked<InternalApiService>;
   let servarr: Mocked<ServarrService>;
   let logger: Mocked<MaintainerrLogger>;
+  let radarrSettingsRepo: Mocked<Repository<RadarrSettings>>;
+  let sonarrSettingsRepo: Mocked<Repository<SonarrSettings>>;
+  let sportarrSettingsRepo: Mocked<Repository<SportarrSettings>>;
 
   const createSettings = (overrides: Partial<Settings> = {}): Settings =>
     Object.assign(new Settings(), {
@@ -62,8 +66,9 @@ describe('SettingsOperationsService', () => {
     service = unit;
     settingsDataService = unitRef.get(SettingsDataService);
     settingsRepo = unitRef.get('SettingsRepository');
-    unitRef.get<Mocked<Repository<RadarrSettings>>>('RadarrSettingsRepository');
-    unitRef.get<Mocked<Repository<SonarrSettings>>>('SonarrSettingsRepository');
+    radarrSettingsRepo = unitRef.get('RadarrSettingsRepository');
+    sonarrSettingsRepo = unitRef.get('SonarrSettingsRepository');
+    sportarrSettingsRepo = unitRef.get('SportarrSettingsRepository');
     mediaServerFactory = unitRef.get(MediaServerFactory);
     plexApi = unitRef.get(PlexApiService);
     servarr = unitRef.get(ServarrService);
@@ -380,6 +385,80 @@ describe('SettingsOperationsService', () => {
       );
     },
   );
+
+  it.each([
+    ['addRadarrSetting', () => radarrSettingsRepo],
+    ['updateRadarrSetting', () => radarrSettingsRepo],
+    ['addSonarrSetting', () => sonarrSettingsRepo],
+    ['updateSonarrSetting', () => sonarrSettingsRepo],
+    ['addSportarrSetting', () => sportarrSettingsRepo],
+    ['updateSportarrSetting', () => sportarrSettingsRepo],
+  ] as const)(
+    '%s saves the URL path and userinfo as typed',
+    async (method, repo) => {
+      // A reverse proxy can match a path, and a password, by case; lowering
+      // the whole URL broke an *arr behind /Media/Radarr on save.
+      await service[method]({
+        id: 3,
+        serverName: 'Arr',
+        url: 'http://User:Pass@Arr.LOCAL:7878/Media/Arr',
+        apiKey: 'api-key',
+      });
+
+      expect(repo().save).toHaveBeenCalledWith(
+        expect.objectContaining({
+          url: 'http://User:Pass@arr.local:7878/Media/Arr',
+        }),
+      );
+    },
+  );
+
+  it.each([
+    {
+      where: 'up to a backslash',
+      url: 'http://Arr.LOCAL:7878\\Media/Arr',
+      saved: 'http://arr.local:7878\\Media/Arr',
+    },
+    {
+      where: 'past extra slashes after the scheme',
+      url: 'http:///Arr.LOCAL:7878/Media/Arr',
+      saved: 'http:///arr.local:7878/Media/Arr',
+    },
+  ])(
+    'reads the host $where, as the HTTP client does',
+    async ({ url, saved }) => {
+      // Both pass the URL schema, and the client reads the host as arr.local.
+      await service.addRadarrSetting({
+        serverName: 'Arr',
+        url,
+        apiKey: 'api-key',
+      });
+
+      expect(radarrSettingsRepo.save).toHaveBeenCalledWith(
+        expect.objectContaining({ url: saved }),
+      );
+    },
+  );
+
+  it('keeps the case of the Seerr and Tautulli paths on any bulk save', async () => {
+    // Every bulk save lowered both stored URLs, the Jobs page's included, so
+    // a Seerr behind /Media/Seerr broke when the schedules were saved.
+    settingsRepo.findOne.mockResolvedValue(
+      createSettings({
+        seerr_url: 'HTTP://Seerr.LOCAL/Media/Seerr',
+        tautulli_url: 'http://Tautulli.local/Media/Tautulli',
+      }),
+    );
+
+    await service.patchSettings({ rules_handler_job_cron: '0 * * * *' });
+
+    expect(settingsDataService.saveSettings).toHaveBeenCalledWith(
+      expect.objectContaining({
+        seerr_url: 'http://seerr.local/Media/Seerr',
+        tautulli_url: 'http://tautulli.local/Media/Tautulli',
+      }),
+    );
+  });
 
   it('validates stored Plex auth tokens without requiring server settings', async () => {
     settingsDataService.plex_auth_token = 'masked-plex-token';
