@@ -29,7 +29,7 @@
     "globals": "^17.15.0",
     "prettier": "^3.10.2",
     "typescript": "^6.0.3",
-    "typescript-eslint": "^8.75.0"
+    "typescript-eslint": "^8.76.0"
   },
   "dependencies": {
     "@nestjs/common": "^12.7.0",
