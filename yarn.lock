@@ -4491,16 +4491,16 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@semantic-release/changelog@npm:^7.0.0":
-  version: 7.0.0
-  resolution: "@semantic-release/changelog@npm:7.0.0"
+"@semantic-release/changelog@npm:^8.0.0":
+  version: 8.0.0
+  resolution: "@semantic-release/changelog@npm:8.0.0"
   dependencies:
     "@semantic-release/error": "npm:^4.0.0"
     aggregate-error: "npm:^5.0.0"
     lodash-es: "npm:^4.17.21"
   peerDependencies:
-    semantic-release: ">=20.1.0"
-  checksum: 10c0/2806d3d75c241388ff7727115bb2db7793317404d3bcc54b5b86bb794a31e4ae8e078f34bed0dd3fa195abea77381d8bd0352f6b9804310aa69f201997d4b354
+    "@semantic-release/core": ">=1.0.0"
+  checksum: 10c0/7e29ca4231d2bfa159e4364b0a37f1113596eed262d04412abccfe4fe6866697027bdf749337c49826e5b1060f4e75ec053e6d04220544145015d587c23c3661
   languageName: node
   linkType: hard
 
@@ -11913,7 +11913,7 @@ __metadata:
   version: 0.0.0-use.local
   resolution: "maintainerr@workspace:."
   dependencies:
-    "@semantic-release/changelog": "npm:^7.0.0"
+    "@semantic-release/changelog": "npm:^8.0.0"
     "@semantic-release/commit-analyzer": "npm:^14.0.0"
     "@semantic-release/exec": "npm:^8.0.0"
     "@semantic-release/git": "npm:^12.0.0"
