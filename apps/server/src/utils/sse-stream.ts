@@ -17,7 +17,8 @@ export type SseStreamClient = {
 const isResponseWritable = (response: Response): boolean =>
   !response.destroyed && !response.writableEnded;
 
-// A client that stopped reading may never take the last chunk.
+// A client that stopped reading may never take the last chunk; its
+// connection is dropped after this long so it cannot hold the HTTP drain.
 const CLOSE_FLUSH_TIMEOUT_MS = 1000;
 
 // Resolves once the response has finished, i.e. once Node has released its
@@ -35,7 +36,10 @@ const waitForResponseDone = (response: Response): Promise<void> => {
       response.off('close', done);
       resolve();
     };
-    const timer = setTimeout(done, CLOSE_FLUSH_TIMEOUT_MS);
+    const timer = setTimeout(() => {
+      response.destroy();
+      done();
+    }, CLOSE_FLUSH_TIMEOUT_MS);
     timer.unref();
     response.once('finish', done);
     response.once('close', done);

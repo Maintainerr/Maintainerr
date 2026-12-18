@@ -66,10 +66,15 @@ export class LogsController implements OnModuleDestroy {
 
   connectedClients = new Map<string, SseStreamClient>();
 
+  private shuttingDown = false;
+
   // Not beforeApplicationShutdown: the graceful-shutdown module's HTTP drain
   // may run first and wait out its 5 s timeout on these open streams. Awaiting
   // the responses lets the drain find their connections idle.
   async onModuleDestroy() {
+    // Set first: a stream registers synchronously, so none can join after
+    // this snapshot without seeing the flag.
+    this.shuttingDown = true;
     await Promise.all(
       [...this.connectedClients.values()].map((client) => client.close()),
     );
@@ -81,6 +86,12 @@ export class LogsController implements OnModuleDestroy {
     @Res() response: Response,
     @Req() request: RawBodyRequest<IncomingMessage>,
   ) {
+    if (this.shuttingDown) {
+      // No new stream once shutdown began; the connection closes after this.
+      response.status(503).set('Connection', 'close').end();
+      return;
+    }
+
     if (request?.socket) {
       request.socket.setKeepAlive(true);
       request.socket.setNoDelay(true);
