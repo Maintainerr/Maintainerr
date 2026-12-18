@@ -10,10 +10,10 @@ import {
   RuleHandlerStartedEventDto,
 } from '@maintainerr/contracts';
 import {
-  BeforeApplicationShutdown,
   Controller,
   Get,
   MessageEvent as NestMessageEvent,
+  OnModuleDestroy,
   RawBodyRequest,
   Req,
   Res,
@@ -28,7 +28,7 @@ import { isBrokenPipeError } from '../logging/winston/stdioPipeGuard';
 import { EventsBufferService } from './events-buffer.service';
 
 @Controller('/api/events')
-export class EventsController implements BeforeApplicationShutdown {
+export class EventsController implements OnModuleDestroy {
   private mostRecentEvent: NestMessageEvent | null = null;
   constructor(
     private readonly eventsBufferService: EventsBufferService,
@@ -39,10 +39,18 @@ export class EventsController implements BeforeApplicationShutdown {
 
   connectedClients = new Map<string, SseStreamClient>();
 
-  async beforeApplicationShutdown() {
-    for (const [, client] of this.connectedClients) {
-      client.close();
-    }
+  private shuttingDown = false;
+
+  // Not beforeApplicationShutdown: the graceful-shutdown module's HTTP drain
+  // may run first and wait out its 5 s timeout on these open streams. Awaiting
+  // the responses lets the drain find their connections idle.
+  async onModuleDestroy() {
+    // Set first: a stream registers synchronously, so none can join after
+    // this snapshot without seeing the flag.
+    this.shuttingDown = true;
+    await Promise.all(
+      [...this.connectedClients.values()].map((client) => client.close()),
+    );
   }
 
   // Source: https://github.com/nestjs/nest/issues/12670
@@ -51,6 +59,12 @@ export class EventsController implements BeforeApplicationShutdown {
     @Res() response: Response,
     @Req() request: RawBodyRequest<IncomingMessage>,
   ) {
+    if (this.shuttingDown) {
+      // No new stream once shutdown began; the connection closes after this.
+      response.status(503).set('Connection', 'close').end();
+      return;
+    }
+
     const lastEventId = this.eventsBufferService.parseLastEventId(request);
 
     if (request?.socket) {
