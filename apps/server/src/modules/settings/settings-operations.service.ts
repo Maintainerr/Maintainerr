@@ -187,7 +187,7 @@ export class SettingsOperationsService {
     settings: RadarrSetting,
   ): Promise<RadarrSettingResponseDto> {
     try {
-      settings.url = settings.url.toLowerCase();
+      settings.url = this.lowercaseSchemeAndHost(settings.url);
 
       const savedSetting = await this.radarrSettingsRepo.save(settings);
 
@@ -209,7 +209,7 @@ export class SettingsOperationsService {
     settings: RadarrSetting & { id: number },
   ): Promise<RadarrSettingResponseDto> {
     try {
-      settings.url = settings.url.toLowerCase();
+      settings.url = this.lowercaseSchemeAndHost(settings.url);
 
       const settingsDb = await this.radarrSettingsRepo.findOne({
         where: { id: settings.id },
@@ -1020,7 +1020,7 @@ export class SettingsOperationsService {
     settings: SonarrSetting,
   ): Promise<SonarrSettingResponseDto> {
     try {
-      settings.url = settings.url.toLowerCase();
+      settings.url = this.lowercaseSchemeAndHost(settings.url);
 
       const savedSetting = await this.sonarrSettingsRepo.save(settings);
 
@@ -1042,7 +1042,7 @@ export class SettingsOperationsService {
     settings: SonarrSetting & { id: number },
   ): Promise<SonarrSettingResponseDto> {
     try {
-      settings.url = settings.url.toLowerCase();
+      settings.url = this.lowercaseSchemeAndHost(settings.url);
 
       const settingsDb = await this.sonarrSettingsRepo.findOne({
         where: { id: settings.id },
@@ -1104,7 +1104,7 @@ export class SettingsOperationsService {
     settings: Omit<SportarrSettings, 'id' | 'collections'>,
   ): Promise<SportarrSettingResponseDto> {
     try {
-      settings.url = settings.url.toLowerCase();
+      settings.url = this.lowercaseSchemeAndHost(settings.url);
 
       const savedSetting = await this.sportarrSettingsRepo.save(settings);
 
@@ -1126,7 +1126,7 @@ export class SettingsOperationsService {
     settings: Omit<SportarrSettings, 'collections'>,
   ): Promise<SportarrSettingResponseDto> {
     try {
-      settings.url = settings.url.toLowerCase();
+      settings.url = this.lowercaseSchemeAndHost(settings.url);
 
       const settingsDb = await this.sportarrSettingsRepo.findOne({
         where: { id: settings.id },
@@ -1245,6 +1245,39 @@ export class SettingsOperationsService {
     settings: Partial<Settings>,
   ): Promise<BasicResponseDto> {
     return this.updateSettings(settings);
+  }
+
+  // Scheme and host are case-insensitive and stored lower-case, as a browser
+  // may capitalise the first letter. Userinfo and path keep their case: a
+  // password or a reverse proxy's path can depend on it. The host is read as
+  // the HTTP client reads it: past any more slashes or backslashes after the
+  // scheme, up to the first '/', '\', '?' or '#'.
+  private lowercaseSchemeAndHost(url: string | null | undefined) {
+    const schemeEnd = url ? url.indexOf('://') : -1;
+    if (schemeEnd === -1) {
+      return url;
+    }
+    let authorityStart = schemeEnd + 3;
+    while (url[authorityStart] === '/' || url[authorityStart] === '\\') {
+      authorityStart += 1;
+    }
+    let authorityEnd = authorityStart;
+    while (
+      authorityEnd < url.length &&
+      !['/', '\\', '?', '#'].includes(url[authorityEnd])
+    ) {
+      authorityEnd += 1;
+    }
+    const hostStart = Math.max(
+      authorityStart,
+      url.lastIndexOf('@', authorityEnd) + 1,
+    );
+    return (
+      url.slice(0, authorityStart).toLowerCase() +
+      url.slice(authorityStart, hostStart) +
+      url.slice(hostStart, authorityEnd).toLowerCase() +
+      url.slice(authorityEnd)
+    );
   }
 
   private stripPlexProtocolPrefix(hostname: string | null | undefined) {
@@ -1370,8 +1403,8 @@ export class SettingsOperationsService {
         };
       }
 
-      merged.seerr_url = merged.seerr_url?.toLowerCase();
-      merged.tautulli_url = merged.tautulli_url?.toLowerCase();
+      merged.seerr_url = this.lowercaseSchemeAndHost(merged.seerr_url);
+      merged.tautulli_url = this.lowercaseSchemeAndHost(merged.tautulli_url);
 
       const normalizedPlexServerSettings =
         this.normalizePlexServerConnectionSettings({
