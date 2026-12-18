@@ -1,4 +1,4 @@
-import { AxiosError, AxiosHeaders, AxiosResponse } from 'axios';
+import { AxiosError, AxiosHeaders, AxiosInstance, AxiosResponse } from 'axios';
 import { MaintainerrLogger } from '../../../logging/logs.service';
 import { QbittorrentApi } from './qbittorrent.helper';
 
@@ -240,5 +240,49 @@ describe('QbittorrentApi deleteTorrents', () => {
         String(url).includes('/torrents/delete'),
       ),
     ).toBe(false);
+  });
+});
+
+describe('QbittorrentApi API key', () => {
+  const key = `qbt_${'k'.repeat(28)}`;
+
+  // Answers at the transport, so the test sees each request as it goes out.
+  const requestsSent = async (username: string) => {
+    const api = new QbittorrentApi(
+      { url: 'http://localhost:8080', username, password: key },
+      logger,
+    );
+    const sent: string[] = [];
+    (api as unknown as { axios: AxiosInstance }).axios.defaults.adapter =
+      async (config) => {
+        sent.push(
+          `${config.method?.toUpperCase()} ${config.url} ${config.headers.Authorization ?? '-'}`,
+        );
+        return {
+          data: config.url === '/auth/login' ? 'Ok.' : 'v5.3.1',
+          status: 200,
+          statusText: 'OK',
+          headers: {},
+          config,
+        };
+      };
+
+    await api.getVersion();
+    return sent;
+  };
+
+  it.each([
+    {
+      case: 'with Username blank is sent as the API key, without a login',
+      username: '',
+      expected: [`GET /app/version Bearer ${key}`],
+    },
+    {
+      case: 'with a username still logs in as a password',
+      username: 'admin',
+      expected: ['POST /auth/login -', 'GET /app/version -'],
+    },
+  ])('a key-shaped Password $case', async ({ username, expected }) => {
+    expect(await requestsSent(username)).toEqual(expected);
   });
 });

@@ -1824,6 +1824,10 @@ msgstr ""
 msgid "Find it here: Dashboard → API Keys"
 msgstr ""
 
+#: src/components/Settings/DownloadClient/index.tsx
+msgid "Find it here: Options → WebUI → API Key"
+msgstr ""
+
 #: src/components/Settings/Metadata/index.tsx
 msgid "Find it here: Settings → API"
 msgstr ""
@@ -1863,6 +1867,10 @@ msgstr ""
 
 #: src/pages/OverlayTemplateEditorPage.tsx
 msgid "Font \"{fontName}\" uploaded"
+msgstr ""
+
+#: src/components/Settings/DownloadClient/index.tsx
+msgid "For an API key (5.2+), leave Username blank."
 msgstr ""
 
 #: src/components/Rules/RuleGroup/AddModal/index.tsx

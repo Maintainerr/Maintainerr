@@ -18,6 +18,7 @@ import {
 } from '../../../api/settings'
 import { hasArrServer } from '../../Services/useServices'
 import { ServiceUrlExamples } from '../../Forms/ServiceUrlExamples'
+import { ServiceApiKeyHelp } from '../../Forms/ServiceApiKeyHelp'
 import { ServiceBasePathInput } from '../../Forms/ServiceBasePathInput'
 import { getApiErrorMessage } from '../../../utils/ApiError'
 import Badge from '../../Common/Badge'
@@ -384,6 +385,21 @@ const DownloadClientForm = () => {
                     name={field.name}
                     type="password"
                     error={errors.download_client_password?.message}
+                    helpText={
+                      clientType === DownloadClientType.QBITTORRENT ? (
+                        <>
+                          <Trans>
+                            For an API key (5.2+), leave Username blank.
+                          </Trans>
+                          <br />
+                          <ServiceApiKeyHelp url={url}>
+                            <Trans>
+                              Find it here: Options → WebUI → API Key
+                            </Trans>
+                          </ServiceApiKeyHelp>
+                        </>
+                      ) : undefined
+                    }
                   />
                 )}
               />
