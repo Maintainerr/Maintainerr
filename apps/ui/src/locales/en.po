@@ -1830,6 +1830,10 @@ msgstr "Find it here: Dashboard → Account → API Keys"
 msgid "Find it here: Dashboard → API Keys"
 msgstr "Find it here: Dashboard → API Keys"
 
+#: src/components/Settings/DownloadClient/index.tsx
+msgid "Find it here: Options → WebUI → API Key"
+msgstr "Find it here: Options → WebUI → API Key"
+
 #: src/components/Settings/Metadata/index.tsx
 msgid "Find it here: Settings → API"
 msgstr "Find it here: Settings → API"
@@ -1872,8 +1876,8 @@ msgid "Font \"{fontName}\" uploaded"
 msgstr "Font \"{fontName}\" uploaded"
 
 #: src/components/Settings/DownloadClient/index.tsx
-msgid "For an API key (qBittorrent 5.2 or newer), leave Username blank. Find it here: Options → WebUI → API Key"
-msgstr "For an API key (qBittorrent 5.2 or newer), leave Username blank. Find it here: Options → WebUI → API Key"
+msgid "For an API key (5.2+), leave Username blank."
+msgstr "For an API key (5.2+), leave Username blank."
 
 #: src/components/Rules/RuleGroup/AddModal/index.tsx
 msgid "Force delete Ombi request"

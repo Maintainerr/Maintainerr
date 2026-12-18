@@ -387,13 +387,17 @@ const DownloadClientForm = () => {
                     error={errors.download_client_password?.message}
                     helpText={
                       clientType === DownloadClientType.QBITTORRENT ? (
-                        <ServiceApiKeyHelp url={url}>
+                        <>
                           <Trans>
-                            For an API key (qBittorrent 5.2 or newer), leave
-                            Username blank. Find it here: Options → WebUI → API
-                            Key
+                            For an API key (5.2+), leave Username blank.
                           </Trans>
-                        </ServiceApiKeyHelp>
+                          <br />
+                          <ServiceApiKeyHelp url={url}>
+                            <Trans>
+                              Find it here: Options → WebUI → API Key
+                            </Trans>
+                          </ServiceApiKeyHelp>
+                        </>
                       ) : undefined
                     }
                   />

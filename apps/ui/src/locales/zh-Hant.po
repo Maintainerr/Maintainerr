@@ -1828,6 +1828,10 @@ msgstr "可在此找到：控制台 → 帳號 → API 金鑰"
 msgid "Find it here: Dashboard → API Keys"
 msgstr "可在此找到：控制台 → API 金鑰"
 
+#: src/components/Settings/DownloadClient/index.tsx
+msgid "Find it here: Options → WebUI → API Key"
+msgstr ""
+
 #: src/components/Settings/Metadata/index.tsx
 msgid "Find it here: Settings → API"
 msgstr "可在此找到：設定 → API"
@@ -1870,7 +1874,7 @@ msgid "Font \"{fontName}\" uploaded"
 msgstr "已上傳字型「{fontName}」"
 
 #: src/components/Settings/DownloadClient/index.tsx
-msgid "For an API key (qBittorrent 5.2 or newer), leave Username blank. Find it here: Options → WebUI → API Key"
+msgid "For an API key (5.2+), leave Username blank."
 msgstr ""
 
 #: src/components/Rules/RuleGroup/AddModal/index.tsx

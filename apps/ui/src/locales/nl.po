@@ -1830,6 +1830,10 @@ msgstr "Hier te vinden: Dashboard → Account → API-sleutels"
 msgid "Find it here: Dashboard → API Keys"
 msgstr "Hier te vinden: Dashboard → API-sleutels"
 
+#: src/components/Settings/DownloadClient/index.tsx
+msgid "Find it here: Options → WebUI → API Key"
+msgstr ""
+
 #: src/components/Settings/Metadata/index.tsx
 msgid "Find it here: Settings → API"
 msgstr "Hier te vinden: Instellingen → API"
@@ -1872,7 +1876,7 @@ msgid "Font \"{fontName}\" uploaded"
 msgstr "Lettertype \"{fontName}\" geüpload"
 
 #: src/components/Settings/DownloadClient/index.tsx
-msgid "For an API key (qBittorrent 5.2 or newer), leave Username blank. Find it here: Options → WebUI → API Key"
+msgid "For an API key (5.2+), leave Username blank."
 msgstr ""
 
 #: src/components/Rules/RuleGroup/AddModal/index.tsx
