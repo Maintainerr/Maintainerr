@@ -1,15 +1,17 @@
 import {
   DownloadClientType,
   BasicResponseDto,
+  FULL_MASK,
   MaintainerrEvent,
   MediaServerType,
   MetadataProviderPreference,
+  settingsUpdateSchema,
 } from '@maintainerr/contracts';
 import { Injectable } from '@nestjs/common';
 import { EventEmitter2, OnEvent } from '@nestjs/event-emitter';
 import { InjectRepository } from '@nestjs/typeorm';
 import { isValidCron } from 'cron-validator';
-import { randomUUID } from 'crypto';
+import { createHash, randomUUID } from 'crypto';
 import { Repository } from 'typeorm';
 import { getErrorMessage } from '../../utils/connection-error';
 import { maskSecret } from '../../utils/secretMasking';
@@ -30,6 +32,40 @@ type PlexConnectionSettingsUpdate = Partial<
     | 'plex_manual_mode'
   >
 >;
+
+/** The settings `GET /api/settings` masks. */
+// The fields the bulk schema reads null for, as unset; GET shows each as null
+// when it is blank, so a body sent back changes nothing there.
+const nullableFields = Object.keys(settingsUpdateSchema.shape).filter(
+  (key) => settingsUpdateSchema.shape[key].safeParse(null).success,
+);
+
+export const maskedSettings = [
+  'plex_auth_token',
+  'jellyfin_api_key',
+  'emby_api_key',
+  'seerr_api_key',
+  'ombi_api_key',
+  'tmdb_api_key',
+  'tvdb_api_key',
+  'tautulli_api_key',
+  'tracearr_api_key',
+  'download_client_password',
+] as const;
+
+// A digest of the stored settings, which GET returns: a body sent back with it
+// saves only if nothing changed since it was read. Secrets are left out, so it
+// cannot test a guess at one, and a stale mask changes nothing anyway.
+export const settingsRevision = (settings: Settings): string => {
+  const shown = { ...settings };
+  for (const key of maskedSettings) {
+    delete shown[key];
+  }
+  return createHash('sha256')
+    .update(JSON.stringify(shown))
+    .digest('hex')
+    .slice(0, 16);
+};
 
 /**
  * Passive data owner for application settings.
@@ -298,19 +334,25 @@ export class SettingsDataService implements SettingDto {
       return settings;
     }
 
-    return {
-      ...settings,
-      plex_auth_token: maskSecret(settings.plex_auth_token),
-      jellyfin_api_key: maskSecret(settings.jellyfin_api_key),
-      emby_api_key: maskSecret(settings.emby_api_key),
-      seerr_api_key: maskSecret(settings.seerr_api_key),
-      ombi_api_key: maskSecret(settings.ombi_api_key),
-      tmdb_api_key: maskSecret(settings.tmdb_api_key),
-      tvdb_api_key: maskSecret(settings.tvdb_api_key),
-      tautulli_api_key: maskSecret(settings.tautulli_api_key),
-      tracearr_api_key: maskSecret(settings.tracearr_api_key),
-      download_client_password: maskSecret(settings.download_client_password),
-    };
+    // A blank value shows as null, as unset. Each secret is masked trimmed,
+    // as the bulk schema reads it back, so the mask still reads as one when
+    // this body is saved again; a secret of only whitespace shows the full
+    // mask, which no trim changes.
+    const shown = { ...settings };
+    for (const key of nullableFields) {
+      if (typeof shown[key] === 'string' && !shown[key].trim()) {
+        shown[key] = null;
+      }
+    }
+    for (const key of maskedSettings) {
+      const trimmed = settings[key]?.trim();
+      shown[key] = trimmed
+        ? maskSecret(trimmed)
+        : settings[key]
+          ? FULL_MASK
+          : null;
+    }
+    return { ...shown, revision: settingsRevision(settings) };
   }
 
   public async getRadarrSettings() {

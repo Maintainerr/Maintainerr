@@ -3,6 +3,7 @@ import {
   EmbySetting,
   JellyfinSetting,
   DownloadClientSetting,
+  FULL_MASK,
   MediaServerType,
   MINIMUM_SPORTARR_VERSION,
   OmbiSetting,
@@ -36,7 +37,11 @@ import { StreamystatsApiService } from '../api/streamystats-api/streamystats-api
 import { TautulliApiService } from '../api/tautulli-api/tautulli-api.service';
 import { TracearrApiService } from '../api/tracearr-api/tracearr-api.service';
 import { MaintainerrLogger } from '../logging/logs.service';
-import { SettingsDataService } from './settings-data.service';
+import {
+  maskedSettings,
+  SettingsDataService,
+  settingsRevision,
+} from './settings-data.service';
 import {
   DeleteRadarrSettingResponseDto,
   RadarrSettingRawDto,
@@ -56,6 +61,33 @@ import { RadarrSettings } from './entities/radarr_settings.entities';
 import { Settings } from './entities/settings.entities';
 import { SonarrSettings } from './entities/sonarr_settings.entities';
 import { SportarrSettings } from './entities/sportarr_settings.entities';
+
+// GET's mask is '****', or the first and last three characters around
+// '...'. One made before an upgrade masked a secret with the spaces around
+// it, and the schema trims up to three of those from each end: from every
+// secret but the download client password, which it keeps verbatim. A real
+// secret of that shape is set through its service's own settings.
+const isMask = (value: string, trimmed: boolean): boolean => {
+  const most = trimmed ? 3 : 0;
+  for (let lead = 0; lead <= most; lead++) {
+    const trail = 9 - lead - value.length;
+    if (
+      trail >= 0 &&
+      trail <= most &&
+      value.slice(3 - lead, 6 - lead) === '...'
+    ) {
+      return true;
+    }
+  }
+  return value === FULL_MASK;
+};
+
+// The key or token init detects each media server by.
+const mediaServerKeys: Record<MediaServerType, keyof Settings> = {
+  [MediaServerType.JELLYFIN]: 'jellyfin_api_key',
+  [MediaServerType.EMBY]: 'emby_api_key',
+  [MediaServerType.PLEX]: 'plex_auth_token',
+};
 
 @Injectable()
 export class SettingsOperationsService {
@@ -1242,7 +1274,7 @@ export class SettingsOperationsService {
 
   /** Kept as its own route verb; updateSettings merges over the stored row too. */
   public async patchSettings(
-    settings: Partial<Settings>,
+    settings: Partial<Settings> & { revision?: string },
   ): Promise<BasicResponseDto> {
     return this.updateSettings(settings);
   }
@@ -1357,7 +1389,7 @@ export class SettingsOperationsService {
   }
 
   public async updateSettings(
-    settings: Partial<Settings>,
+    settings: Partial<Settings> & { revision?: string },
   ): Promise<BasicResponseDto> {
     try {
       const settingsDb = await this.settingsRepo.findOne({ where: {} });
@@ -1371,12 +1403,66 @@ export class SettingsOperationsService {
         };
       }
 
+      // A body that carries the revision GET returns, or a null, which only a
+      // GET body carries (development refused one anywhere but the two types),
+      // is refused if the settings changed after it was read: sent then, it
+      // would put back what changed since, such as a service set up after it
+      // or a choice made since. Reading the settings again gives a body that
+      // saves.
+      const { revision, ...changes } = settings;
+      const readFromGet =
+        revision !== undefined ||
+        Object.entries(changes).some(
+          ([key, value]) =>
+            value === null &&
+            key !== 'media_server_type' &&
+            key !== 'download_client_type',
+        );
+      if (readFromGet && revision !== settingsRevision(settingsDb)) {
+        return {
+          status: 'NOK',
+          code: 0,
+          message:
+            'The settings changed since this body was read, or it has no revision; read them again and send the change once more.',
+        };
+      }
+
+      // GET shows an unset column as null, and a null leaves the stored value
+      // as an absent key does; each service clears through its own route.
+      for (const key of Object.keys(changes)) {
+        if (changes[key] === null) {
+          delete changes[key];
+        }
+      }
+
+      // GET masks each secret, and a mask never replaces a stored one, whether
+      // from this read or one older than the secret.
+      for (const key of maskedSettings) {
+        const value = changes[key];
+        if (value && isMask(value, key !== 'download_client_password')) {
+          delete changes[key];
+        }
+      }
+
       // Merge before anything reads the payload. An absent field means "leave
       // as-is", and every step below - cron validation, the Plex-change check,
       // URL lowercasing, hostname/ssl normalisation - assumes it is looking at
       // a complete settings object. Reading the raw partial instead reset
       // plex_ssl to 0 and rescheduled the collection handler to "undefined".
-      const merged: Settings = { ...settingsDb, ...settings };
+      const merged: Settings = { ...settingsDb, ...changes };
+
+      // A media server's own DELETE clears its key and leaves it selected; a
+      // null media_server_type then unselects it, as before. While the key is
+      // stored the null is no change: init would select again from the stored
+      // keys, Jellyfin first, and could switch servers.
+      const selected = merged.media_server_type;
+      if (
+        settings.media_server_type === null &&
+        selected &&
+        !merged[mediaServerKeys[selected]]
+      ) {
+        merged.media_server_type = null;
+      }
 
       if (
         !this.cronIsValid(merged.collection_handler_job_cron) ||
