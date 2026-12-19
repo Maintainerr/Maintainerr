@@ -5,7 +5,10 @@ import { toast } from 'react-toastify'
 import { SearchContextProvider } from '../../contexts/search-context'
 import { useMediaServerType } from '../../hooks/useMediaServerType'
 import GetApiHandler from '../../utils/ApiHandler'
-import { getCollectionMediaSortConfig } from '../Common/MediaLibrarySortControl'
+import {
+  getCollectionMediaSortConfig,
+  type WatchStatsSource,
+} from '../Common/MediaLibrarySortControl'
 import type { MediaActionOutcome } from '../Common/MediaActionModal'
 import Overview, { buildLibraryContentQuery } from './index'
 
@@ -15,6 +18,12 @@ vi.mock('../../utils/ApiHandler', () => ({
 
 vi.mock('../../hooks/useMediaServerType', () => ({
   useMediaServerType: vi.fn(),
+}))
+
+let watchStatsSortSources: WatchStatsSource[] = []
+
+vi.mock('../../hooks/useWatchStatsSortSources', () => ({
+  useWatchStatsSortSources: () => watchStatsSortSources,
 }))
 
 // The shared modal has its own spec; this only hands back an outcome.
@@ -118,6 +127,7 @@ describe('Overview', () => {
 
   beforeEach(() => {
     libraries = undefined
+    watchStatsSortSources = []
     getApiHandlerMock.mockReset()
     submittedOutcome = {
       action: 'exclusion-add',
@@ -464,6 +474,29 @@ describe('Overview', () => {
 
     expect(getApiHandlerMock.mock.calls[2]?.[0]).toContain(
       'sort=title&sortOrder=asc',
+    )
+  })
+
+  it('ranks the library through the watch-stats endpoint', async () => {
+    libraries = [
+      { id: 'shows-library', title: 'Shows', type: 'show' } as MediaLibrary,
+    ]
+    watchStatsSortSources = ['tracearr']
+    render(
+      <SearchContextProvider>
+        <Overview />
+      </SearchContextProvider>,
+    )
+    await waitFor(() => expect(getApiHandlerMock).toHaveBeenCalledTimes(1))
+
+    fireEvent.change(screen.getByLabelText('Sort overview items'), {
+      target: { value: 'tracearrWatchTime.desc' },
+    })
+
+    await waitFor(() =>
+      expect(getApiHandlerMock).toHaveBeenCalledWith(
+        '/watch-stats/library/shows-library/content?page=1&limit=30&type=show&sort=tracearrWatchTime&sortOrder=desc',
+      ),
     )
   })
 
