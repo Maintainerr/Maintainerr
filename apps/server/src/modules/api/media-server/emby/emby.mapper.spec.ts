@@ -156,6 +156,15 @@ describe('EmbyMapper', () => {
       Studios: [{ Name: 'Studio One' }, { Name: '' }, {}],
     };
 
+    // Zero plays is a known count: reading it as unknown sorts unplayed items
+    // among the ones the server reported nothing for.
+    it('keeps a zero play count instead of reading it as unknown', () => {
+      expect(
+        EmbyMapper.toMediaItem({ ...baseItem, UserData: { PlayCount: 0 } })
+          .viewCount,
+      ).toBe(0);
+    });
+
     it('carries the item path', () => {
       expect(EmbyMapper.toMediaItem(baseItem).path).toBeUndefined();
       expect(
