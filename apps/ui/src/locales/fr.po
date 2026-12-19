@@ -4379,6 +4379,7 @@ msgid "unavailable"
 msgstr "indisponible"
 
 #: src/components/Collection/CollectionItem/index.tsx
+#: src/components/Common/MediaCard/index.tsx
 #: src/components/Rules/RuleGroup/index.tsx
 #: src/components/StorageMetrics/index.tsx
 msgid "Unavailable"

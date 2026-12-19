@@ -93,6 +93,20 @@ describe('RuleMaintenanceService', () => {
     expect(rulesService.removeExclusion).toHaveBeenCalledWith(1);
   });
 
+  // #4255: a rule run moves it to the movie's new item, or the user removes it.
+  it('keeps a gone movie exclusion', async () => {
+    const { service, rulesService } = createService({
+      exclusions: [{ id: 1, mediaServerId: '11', type: 'movie' }],
+      itemExists: jest.fn().mockResolvedValue(false),
+    });
+
+    await (
+      service as unknown as { executeTask: () => Promise<void> }
+    ).executeTask();
+
+    expect(rulesService.removeExclusion).not.toHaveBeenCalled();
+  });
+
   it('keeps the exclusion when the existence check is inconclusive (#3307 follow-up)', async () => {
     // getMetadata-based checks removed exclusions on a transient blip; the
     // itemExists contract throws on inconclusive and must not delete.
