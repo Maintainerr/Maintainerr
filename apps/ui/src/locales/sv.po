@@ -356,6 +356,10 @@ msgstr "Om Maintainerr"
 msgid "Action"
 msgstr "Åtgärd"
 
+#: src/components/Collection/CollectionDetail/TriggerCollectionActionsButton.tsx
+msgid "Action for each item:<0> {actionSummary}</0>."
+msgstr ""
+
 #: src/components/Collection/CollectionItem/index.tsx
 #: src/components/Rules/RuleGroup/AddModal/index.tsx
 #: src/components/Rules/RuleGroup/index.tsx
@@ -1515,6 +1519,10 @@ msgstr "Ungefär var {SAMPLE_MONTHS}:e månad"
 msgid "Every attempt should be made to only upload working rules. Rules with less than -100 karma and uploads with no rules, are removed nightly."
 msgstr "Försök att bara ladda upp fungerande regler. Regler med mindre än -100 karma och uppladdningar utan regler tas bort varje natt."
 
+#: src/components/Collection/CollectionDetail/TriggerCollectionActionsButton.tsx
+msgid "Everything a scheduled run skips is still skipped, such as excluded items and items that are playing. Items whose action succeeds are removed from the collection. This runs in the background."
+msgstr ""
+
 #: src/components/Forms/ServiceUrlExamples.tsx
 msgid "Example URL formats:"
 msgstr "Exempel på URL-format:"
@@ -1772,6 +1780,10 @@ msgstr "Mediatestet misslyckades"
 #: src/components/Collection/CollectionDetail/TriggerRuleActionButton/index.tsx
 msgid "Failed to trigger the collection action for this item."
 msgstr "Samlingsåtgärden för det här objektet kunde inte startas."
+
+#: src/components/Collection/CollectionDetail/TriggerCollectionActionsButton.tsx
+msgid "Failed to trigger the rule actions for this collection."
+msgstr ""
 
 #: src/components/Settings/Servarr/ServarrServerCard.tsx
 msgid "Failed to update {serviceName} settings."
@@ -3817,6 +3829,10 @@ msgstr "Starta körning"
 msgid "Start typing..."
 msgstr "Börja skriva..."
 
+#: src/components/Collection/CollectionDetail/TriggerCollectionActionsButton.tsx
+msgid "Started the rule actions for {collectionTitle} in the background."
+msgstr ""
+
 #: src/components/Collection/CollectionItem/index.tsx
 #: src/components/Rules/RuleGroup/index.tsx
 #: src/components/StorageMetrics/index.tsx
@@ -4206,6 +4222,10 @@ msgstr "Den här servern används just nu av följande regler:"
 msgid "This will immediately run the collection action for this item:<0> {actionSummary}</0>."
 msgstr "Detta kör samlingsåtgärden för det här objektet direkt:<0> {actionSummary}</0>."
 
+#: src/components/Collection/CollectionDetail/TriggerCollectionActionsButton.tsx
+msgid "This will immediately run the collection action on the items in <0>{collectionTitle}</0>, without waiting for their countdown."
+msgstr ""
+
 #: src/components/Settings/Overlays/index.tsx
 msgid "This will revert every applied overlay and restore the original posters for all collections."
 msgstr "Detta tar bort alla tillämpade overlays och återställer originalaffischerna för alla samlingar."
@@ -4298,6 +4318,7 @@ msgstr "Tracearr-inställningarna kunde inte uppdateras"
 msgid "Transform"
 msgstr "Transformera"
 
+#: src/components/Collection/CollectionDetail/TriggerCollectionActionsButton.tsx
 #: src/components/Collection/CollectionDetail/TriggerRuleActionButton/index.tsx
 msgid "Trigger now"
 msgstr "Kör nu"
@@ -4306,6 +4327,11 @@ msgstr "Kör nu"
 msgid "Trigger Rule Action"
 msgstr "Kör regelåtgärd"
 
+#: src/components/Collection/CollectionDetail/TriggerCollectionActionsButton.tsx
+msgid "Trigger Rule Actions"
+msgstr ""
+
+#: src/components/Collection/CollectionDetail/TriggerCollectionActionsButton.tsx
 #: src/components/Collection/CollectionDetail/TriggerRuleActionButton/index.tsx
 msgid "Triggering..."
 msgstr "Kör..."

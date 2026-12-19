@@ -17,7 +17,7 @@ interface TriggerRuleActionButtonProps {
   buttonLabel?: string
 }
 
-const getActionSummary = (collection: ICollection) => {
+export const getActionSummary = (collection: ICollection) => {
   // Sportarr-managed collections hold leagues/events rather than shows.
   const isSportarr = collection.sportarrSettingsId != null
   // What the handler runs: Radarr's "unmonitor and delete existing" deletes.

@@ -1,7 +1,7 @@
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { Mocked, TestBed } from '@suites/unit';
-import { Repository } from 'typeorm';
+import { FindOperator, Repository } from 'typeorm';
 import { MaintainerrEvent } from '@maintainerr/contracts';
 import {
   MediaServerFeature,
@@ -17,6 +17,7 @@ import { SeerrApiService } from '../api/seerr-api/seerr-api.service';
 import { MaintainerrLogger } from '../logging/logs.service';
 import { SettingsDataService } from '../settings/settings-data.service';
 import { ExecutionLockService } from '../tasks/execution-lock.service';
+import { TasksService } from '../tasks/tasks.service';
 import { ArrLookupCache } from '../rules/helpers/arr-lookup-cache';
 import { CollectionHandler } from './collection-handler';
 import { CollectionWorkerService } from './collection-worker.service';
@@ -44,6 +45,7 @@ describe('CollectionWorkerService', () => {
   let eventEmitter: Mocked<EventEmitter2>;
   let logger: Mocked<MaintainerrLogger>;
   let mediaServerFactory: Mocked<MediaServerFactory>;
+  let taskService: Mocked<TasksService>;
   let getMetadataBatch: jest.Mock;
 
   beforeEach(async () => {
@@ -67,6 +69,7 @@ describe('CollectionWorkerService', () => {
     eventEmitter = unitRef.get(EventEmitter2);
     logger = unitRef.get(MaintainerrLogger);
     mediaServerFactory = unitRef.get(MediaServerFactory);
+    taskService = unitRef.get(TasksService);
 
     executionLock.acquire.mockResolvedValue(jest.fn());
     eventEmitter.emit.mockImplementation();
@@ -654,5 +657,117 @@ describe('CollectionWorkerService', () => {
         identifier: { type: 'collection', value: collection.id },
       }),
     );
+  });
+
+  // Trigger Rule Actions on one collection runs through the scheduled run, so
+  // only the countdown may change, and only when asked to.
+  describe('handling one collection', () => {
+    const arrangeTwoCollections = (selectedWindow: number | null) => {
+      const selected = createCollection({
+        id: 1,
+        type: 'movie',
+        deleteAfterDays: selectedWindow,
+      });
+      const other = createCollection({ id: 2, type: 'movie' });
+      const past = new Date('2000-01-01');
+      const members = [
+        createCollectionMedia(selected, {
+          mediaServerId: 'due',
+          addDate: past,
+        }),
+        createCollectionMedia(selected, {
+          mediaServerId: 'not-due',
+          addDate: new Date(),
+        }),
+        createCollectionMedia(selected, {
+          mediaServerId: 'excluded',
+          addDate: past,
+        }),
+        createCollectionMedia(selected, {
+          mediaServerId: 'playing',
+          addDate: past,
+        }),
+        createCollectionMedia(selected, {
+          mediaServerId: 'rule-failed',
+          addDate: past,
+          ruleEvaluationFailed: true,
+        }),
+        createCollectionMedia(other, { mediaServerId: 'other', addDate: past }),
+      ];
+      collectionRepository.find.mockImplementation(async (options) => {
+        const where = options?.where as { id?: number; isActive?: boolean };
+        return [selected, other].filter(
+          (collection) =>
+            (where?.id === undefined || collection.id === where.id) &&
+            (where?.isActive === undefined ||
+              collection.isActive === where.isActive),
+        );
+      });
+      collectionMediaRepository.find.mockImplementation(async (options) => {
+        const where = options.where as {
+          collectionId: number;
+          addDate?: FindOperator<Date>;
+        };
+        return members.filter(
+          (member) =>
+            member.collectionId === where.collectionId &&
+            (!where.addDate || member.addDate <= where.addDate.value),
+        );
+      });
+      exclusionRepository.find.mockResolvedValue([
+        { mediaServerId: 'excluded', ruleGroupId: null },
+      ] as Exclusion[]);
+      mediaServerFactory.verifyConnection.mockResolvedValue({
+        supportsFeature: jest.fn().mockReturnValue(false),
+        getActiveSessions: jest.fn().mockResolvedValue(new Set(['playing'])),
+        getMetadataBatch,
+      } as any);
+      collectionHandler.handleMedia.mockResolvedValue('handled');
+      return selected;
+    };
+
+    const handledIds = () =>
+      collectionHandler.handleMedia.mock.calls.map(
+        ([, media]) => media.mediaServerId,
+      );
+
+    it.each<[string, boolean, number | null, string[]]>([
+      ['keeps the countdown', false, 30, ['due']],
+      ['ignores only the countdown', true, null, ['due', 'not-due']],
+    ])('%s', async (_label, ignoreCountdown, window, expected) => {
+      const selected = arrangeTwoCollections(window);
+
+      await collectionWorkerService.executeForCollection(
+        selected,
+        ignoreCountdown,
+      );
+
+      expect(handledIds()).toEqual(expected);
+    });
+
+    it.each<[string, Partial<Collection>]>([
+      ['inactive', { isActive: false }],
+      ['Do Nothing', { arrAction: ServarrAction.DO_NOTHING }],
+    ])(
+      'still skips a collection that is %s when ignoring the countdown',
+      async (_label, properties) => {
+        const selected = arrangeTwoCollections(30);
+        Object.assign(selected, properties);
+
+        await collectionWorkerService.executeForCollection(selected, true);
+
+        expect(collectionHandler.handleMedia).not.toHaveBeenCalled();
+      },
+    );
+
+    it('does not start while another collection handler run is in progress', async () => {
+      const selected = arrangeTwoCollections(30);
+      taskService.isRunning.mockReturnValue(true);
+
+      await collectionWorkerService.executeForCollection(selected, true);
+
+      expect(executionLock.acquire).not.toHaveBeenCalled();
+      expect(collectionHandler.handleMedia).not.toHaveBeenCalled();
+    });
   });
 });

@@ -64,6 +64,12 @@ export const triggerCollectionItemAction = async (
   })
 }
 
+// Runs the collection's action on its members in the background, ignoring the
+// countdown.
+export const triggerCollectionActions = async (collectionId: number) => {
+  return await PostApiHandler(`/collections/${collectionId}/trigger`, {})
+}
+
 export interface PostponeCollectionItemResponse {
   collectionId: number
   mediaServerId: string

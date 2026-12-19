@@ -6,6 +6,7 @@ import { toast } from 'react-toastify'
 import { useCollection } from '../api/collections'
 import { useRuleGroupForCollection } from '../api/rules'
 import { ICollection } from '../components/Collection'
+import TriggerCollectionActionsButton from '../components/Collection/CollectionDetail/TriggerCollectionActionsButton'
 import ExecuteButton from '../components/Common/ExecuteButton'
 import LazyModalBoundary from '../components/Common/LazyModalBoundary'
 import LoadingSpinner from '../components/Common/LoadingSpinner'
@@ -120,6 +121,7 @@ const CollectionDetailPage = () => {
           <h1 className="flex w-full justify-center overflow-hidden text-lg font-bold text-ellipsis whitespace-nowrap text-zinc-200 sm:m-0 sm:justify-start xl:m-0">
             {collection.title}
           </h1>
+          <TriggerCollectionActionsButton collection={collection} />
           {ruleGroup?.useRules ? (
             <ExecuteButton
               className="mx-0 shrink-0"

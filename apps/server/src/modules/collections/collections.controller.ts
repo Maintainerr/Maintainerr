@@ -707,6 +707,47 @@ export class CollectionsController {
     );
   }
 
+  // Declared after /media/handle: Express matches routes in order, and
+  // /:id/handle would otherwise take that request with id 'media'.
+  @Post('/:id/handle')
+  @ApiOperation({
+    summary: "Run the action on one collection's due media in the background",
+  })
+  handleOneCollection(@Param('id', ParseIntPipe) id: number) {
+    return this.startCollectionRun(id, false);
+  }
+
+  @Post('/:id/trigger')
+  @ApiOperation({
+    summary:
+      "Run the action on one collection's media in the background, ignoring the countdown",
+  })
+  triggerOneCollection(@Param('id', ParseIntPipe) id: number) {
+    return this.startCollectionRun(id, true);
+  }
+
+  private async startCollectionRun(id: number, ignoreCountdown: boolean) {
+    const collection = await this.collectionService.getCollectionRecord(id);
+
+    if (!collection) {
+      throw new NotFoundException('Collection not found');
+    }
+
+    // Checked after the lookup, so a run that started meanwhile is refused.
+    if (this.collectionWorkerService.isRunning()) {
+      throw new ConflictException('The collection handler is already running');
+    }
+
+    this.collectionWorkerService
+      .executeForCollection(collection, ignoreCountdown)
+      .catch((error) =>
+        this.logger.error(
+          'Failed to start collection handler execution',
+          error,
+        ),
+      );
+  }
+
   // ── Custom collection poster ─────────────────────────────────────────────
 
   @Get('/:id/poster')

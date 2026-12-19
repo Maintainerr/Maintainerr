@@ -109,7 +109,9 @@ integrations, and production static serving.
 - `src/modules/rules/` evaluates rule groups against media-server and external
   service data.
 - `src/modules/collections/` tracks matched media, exclusions, collection logs,
-  posters, and collection handling actions.
+  posters, and collection handling actions. A run for one collection goes
+  through the same worker run as the scheduled one; its countdown override
+  skips only the countdown, never exclusions or playback protection.
 - `src/modules/actions/` contains the Radarr, Sonarr and Sportarr action handlers
   for destructive or state-changing Servarr actions such as delete, unmonitor,
   and quality profile changes, plus the opt-in leftover-folder cleanup - the one

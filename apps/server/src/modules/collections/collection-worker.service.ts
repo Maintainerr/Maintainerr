@@ -213,12 +213,37 @@ export class CollectionWorkerService extends TaskBase {
     }
   }
 
-  protected async executeTask() {
+  /**
+   * Handles one collection in the same run as a scheduled one, so its active
+   * status, Do Nothing, exclusions, failed rule evaluations, active playback
+   * and the trash hold all still apply. `ignoreCountdown` makes every member
+   * due, as Trigger Rule Action does for a single item.
+   */
+  public executeForCollection(
+    collection: Pick<Collection, 'id' | 'title'>,
+    ignoreCountdown: boolean,
+  ): Promise<void> {
+    return this.executeWith(() =>
+      this.handleCollections({ ...collection, ignoreCountdown }),
+    );
+  }
+
+  protected executeTask(): Promise<void> {
+    return this.handleCollections();
+  }
+
+  private async handleCollections(scope?: {
+    id: number;
+    title: string;
+    ignoreCountdown: boolean;
+  }): Promise<void> {
+    const target = scope ? `collection '${scope.title}'` : 'all collections';
+    const handled = scope
+      ? `Collection '${scope.title}' handled`
+      : 'All collections handled';
     this.eventEmitter.emit(
       MaintainerrEvent.CollectionHandler_Started,
-      new CollectionHandlerStartedEventDto(
-        'Started handling of all collections',
-      ),
+      new CollectionHandlerStartedEventDto(`Started handling of ${target}`),
     );
 
     // Acquire shared lock to avoid overlap with rule execution
@@ -253,7 +278,7 @@ export class CollectionWorkerService extends TaskBase {
       // a failed lookup) simply means "handle as usual".
       const playingItemIds = await mediaServer.getActiveSessions();
 
-      this.logger.log('Started handling of all collections');
+      this.logger.log(`Started handling of ${target}`);
       let handledCollectionMedia = 0;
       let removedMissingMedia = 0;
       let collectionHandlingFailed = false;
@@ -263,7 +288,7 @@ export class CollectionWorkerService extends TaskBase {
 
       // loop over all active collections
       const collections = await this.collectionRepo.find({
-        where: { isActive: true },
+        where: { isActive: true, ...(scope ? { id: scope.id } : {}) },
       });
 
       const collectionsToHandle = collections.filter((collection) => {
@@ -280,7 +305,10 @@ export class CollectionWorkerService extends TaskBase {
         // delete date, the collection card shows "Never", and the overlay
         // processor draws no countdown. Only the due query read it as 0, which
         // made the danger date now and every member due at once.
-        if (effectiveDeletionWindow(collection) == null) {
+        if (
+          !scope?.ignoreCountdown &&
+          effectiveDeletionWindow(collection) == null
+        ) {
           noWindowCollectionCount++;
           this.logger.log(
             `Skipping collection '${collection.title}' as it has no 'take action after days' set`,
@@ -309,7 +337,9 @@ export class CollectionWorkerService extends TaskBase {
           await this.collectionMediaRepo.find({
             where: {
               collectionId: collection.id,
-              addDate: LessThanOrEqual(dangerDate),
+              ...(scope?.ignoreCountdown
+                ? {}
+                : { addDate: LessThanOrEqual(dangerDate) }),
             },
           })
         ).filter(
@@ -562,7 +592,7 @@ export class CollectionWorkerService extends TaskBase {
               );
 
               this.logger.log(
-                `All collections handled. Triggered Seerr's availability-sync because media was altered`,
+                `${handled}. Triggered Seerr's availability-sync because media was altered`,
               );
             } catch (error) {
               this.logger.error(`Failed to trigger Seerr's availability-sync`);
@@ -571,12 +601,12 @@ export class CollectionWorkerService extends TaskBase {
           });
         }
       } else {
-        this.logger.log(`All collections handled. No data was altered`);
+        this.logger.log(`${handled}. No data was altered`);
       }
 
-      // Update cached total size for all collections
+      // Update cached total size for the collections this run covered
       this.logger.log('Updating collection size cache...');
-      const allCollections = await this.collectionRepo.find();
+      const allCollections = scope ? [scope] : await this.collectionRepo.find();
       for (const collection of allCollections) {
         try {
           await this.collectionsService.updateCollectionTotalSize(

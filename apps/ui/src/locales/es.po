@@ -356,6 +356,10 @@ msgstr "Acerca de Maintainerr"
 msgid "Action"
 msgstr "Acción"
 
+#: src/components/Collection/CollectionDetail/TriggerCollectionActionsButton.tsx
+msgid "Action for each item:<0> {actionSummary}</0>."
+msgstr ""
+
 #: src/components/Collection/CollectionItem/index.tsx
 #: src/components/Rules/RuleGroup/AddModal/index.tsx
 #: src/components/Rules/RuleGroup/index.tsx
@@ -1515,6 +1519,10 @@ msgstr ""
 msgid "Every attempt should be made to only upload working rules. Rules with less than -100 karma and uploads with no rules, are removed nightly."
 msgstr "Se debe hacer todo lo posible para cargar únicamente reglas de trabajo. Las reglas con menos de -100 karma y las cargas sin reglas se eliminan todas las noches."
 
+#: src/components/Collection/CollectionDetail/TriggerCollectionActionsButton.tsx
+msgid "Everything a scheduled run skips is still skipped, such as excluded items and items that are playing. Items whose action succeeds are removed from the collection. This runs in the background."
+msgstr ""
+
 #: src/components/Forms/ServiceUrlExamples.tsx
 msgid "Example URL formats:"
 msgstr "Formatos de URL de ejemplo:"
@@ -1772,6 +1780,10 @@ msgstr "No se pudo probar el contenido multimedia"
 #: src/components/Collection/CollectionDetail/TriggerRuleActionButton/index.tsx
 msgid "Failed to trigger the collection action for this item."
 msgstr "No se pudo activar la acción de colección para este elemento."
+
+#: src/components/Collection/CollectionDetail/TriggerCollectionActionsButton.tsx
+msgid "Failed to trigger the rule actions for this collection."
+msgstr ""
 
 #: src/components/Settings/Servarr/ServarrServerCard.tsx
 msgid "Failed to update {serviceName} settings."
@@ -3817,6 +3829,10 @@ msgstr "Iniciar ejecución"
 msgid "Start typing..."
 msgstr "Empieza a escribir..."
 
+#: src/components/Collection/CollectionDetail/TriggerCollectionActionsButton.tsx
+msgid "Started the rule actions for {collectionTitle} in the background."
+msgstr ""
+
 #: src/components/Collection/CollectionItem/index.tsx
 #: src/components/Rules/RuleGroup/index.tsx
 #: src/components/StorageMetrics/index.tsx
@@ -4206,6 +4222,10 @@ msgstr "Este servidor está siendo utilizado actualmente por las siguientes regl
 msgid "This will immediately run the collection action for this item:<0> {actionSummary}</0>."
 msgstr "Esto ejecutará inmediatamente la acción de colección para este elemento:<0> {actionSummary}</0>."
 
+#: src/components/Collection/CollectionDetail/TriggerCollectionActionsButton.tsx
+msgid "This will immediately run the collection action on the items in <0>{collectionTitle}</0>, without waiting for their countdown."
+msgstr ""
+
 #: src/components/Settings/Overlays/index.tsx
 msgid "This will revert every applied overlay and restore the original posters for all collections."
 msgstr "Esto revertirá todas las superposiciones aplicadas y restaurará los carteles originales de todas las colecciones."
@@ -4298,6 +4318,7 @@ msgstr "La configuración de Tracearr no se pudo actualizar"
 msgid "Transform"
 msgstr "Transformar"
 
+#: src/components/Collection/CollectionDetail/TriggerCollectionActionsButton.tsx
 #: src/components/Collection/CollectionDetail/TriggerRuleActionButton/index.tsx
 msgid "Trigger now"
 msgstr "Activar ahora"
@@ -4306,6 +4327,11 @@ msgstr "Activar ahora"
 msgid "Trigger Rule Action"
 msgstr "Ejecutar acción de la regla"
 
+#: src/components/Collection/CollectionDetail/TriggerCollectionActionsButton.tsx
+msgid "Trigger Rule Actions"
+msgstr ""
+
+#: src/components/Collection/CollectionDetail/TriggerCollectionActionsButton.tsx
 #: src/components/Collection/CollectionDetail/TriggerRuleActionButton/index.tsx
 msgid "Triggering..."
 msgstr "Desencadenando..."

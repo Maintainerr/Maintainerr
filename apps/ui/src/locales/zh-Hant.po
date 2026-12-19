@@ -354,6 +354,10 @@ msgstr "關於 Maintainerr"
 msgid "Action"
 msgstr "動作"
 
+#: src/components/Collection/CollectionDetail/TriggerCollectionActionsButton.tsx
+msgid "Action for each item:<0> {actionSummary}</0>."
+msgstr ""
+
 #: src/components/Collection/CollectionItem/index.tsx
 #: src/components/Rules/RuleGroup/AddModal/index.tsx
 #: src/components/Rules/RuleGroup/index.tsx
@@ -1513,6 +1517,10 @@ msgstr "約每 {SAMPLE_MONTHS} 個月"
 msgid "Every attempt should be made to only upload working rules. Rules with less than -100 karma and uploads with no rules, are removed nightly."
 msgstr "請盡量只上傳正常運作的規則。Karma 低於 -100 的規則，以及未包含任何規則的上傳內容，會在每天夜間移除。"
 
+#: src/components/Collection/CollectionDetail/TriggerCollectionActionsButton.tsx
+msgid "Everything a scheduled run skips is still skipped, such as excluded items and items that are playing. Items whose action succeeds are removed from the collection. This runs in the background."
+msgstr ""
+
 #: src/components/Forms/ServiceUrlExamples.tsx
 msgid "Example URL formats:"
 msgstr "URL 格式範例："
@@ -1770,6 +1778,10 @@ msgstr "測試媒體失敗"
 #: src/components/Collection/CollectionDetail/TriggerRuleActionButton/index.tsx
 msgid "Failed to trigger the collection action for this item."
 msgstr "觸發此項目的收藏集動作失敗。"
+
+#: src/components/Collection/CollectionDetail/TriggerCollectionActionsButton.tsx
+msgid "Failed to trigger the rule actions for this collection."
+msgstr ""
 
 #: src/components/Settings/Servarr/ServarrServerCard.tsx
 msgid "Failed to update {serviceName} settings."
@@ -3815,6 +3827,10 @@ msgstr "開始執行"
 msgid "Start typing..."
 msgstr "開始輸入……"
 
+#: src/components/Collection/CollectionDetail/TriggerCollectionActionsButton.tsx
+msgid "Started the rule actions for {collectionTitle} in the background."
+msgstr ""
+
 #: src/components/Collection/CollectionItem/index.tsx
 #: src/components/Rules/RuleGroup/index.tsx
 #: src/components/StorageMetrics/index.tsx
@@ -4204,6 +4220,10 @@ msgstr "此伺服器目前正由下列規則使用："
 msgid "This will immediately run the collection action for this item:<0> {actionSummary}</0>."
 msgstr "這將立即執行此項目的收藏集動作：<0> {actionSummary}</0>。"
 
+#: src/components/Collection/CollectionDetail/TriggerCollectionActionsButton.tsx
+msgid "This will immediately run the collection action on the items in <0>{collectionTitle}</0>, without waiting for their countdown."
+msgstr ""
+
 #: src/components/Settings/Overlays/index.tsx
 msgid "This will revert every applied overlay and restore the original posters for all collections."
 msgstr "這將還原所有已套用的覆蓋圖層，並恢復所有收藏集的原始海報。"
@@ -4296,6 +4316,7 @@ msgstr "無法更新 Tracearr 設定"
 msgid "Transform"
 msgstr "變形"
 
+#: src/components/Collection/CollectionDetail/TriggerCollectionActionsButton.tsx
 #: src/components/Collection/CollectionDetail/TriggerRuleActionButton/index.tsx
 msgid "Trigger now"
 msgstr "立即觸發"
@@ -4304,6 +4325,11 @@ msgstr "立即觸發"
 msgid "Trigger Rule Action"
 msgstr "觸發規則動作"
 
+#: src/components/Collection/CollectionDetail/TriggerCollectionActionsButton.tsx
+msgid "Trigger Rule Actions"
+msgstr ""
+
+#: src/components/Collection/CollectionDetail/TriggerCollectionActionsButton.tsx
 #: src/components/Collection/CollectionDetail/TriggerRuleActionButton/index.tsx
 msgid "Triggering..."
 msgstr "正在觸發……"
