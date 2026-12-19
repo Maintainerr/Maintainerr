@@ -73,7 +73,12 @@ export class RuleMaintenanceService extends TaskBase {
     );
 
     for (const exclusion of exclusions) {
-      if (missing.has(exclusion.mediaServerId)) {
+      if (
+        missing.has(exclusion.mediaServerId) &&
+        // Kept for a rule run to move to the movie's new item (#4255), or for
+        // the user to remove.
+        exclusion.type !== 'movie'
+      ) {
         await this.rulesService.removeExclusion(exclusion.id);
       }
     }
