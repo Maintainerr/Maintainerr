@@ -818,6 +818,7 @@ msgstr "收藏集 {collectionId}"
 msgid "Collection Handler"
 msgstr "收藏集處理程式"
 
+#: src/components/Collection/CollectionDetail/HandleCollectionButton.tsx
 #: src/pages/CollectionsListPage.tsx
 msgid "Collection handling is already running."
 msgstr "收藏集處理作業已在執行中。"
@@ -1541,6 +1542,10 @@ msgstr "已排除項目優先"
 msgid "Excluded From"
 msgstr "排除於"
 
+#: src/components/Collection/CollectionDetail/TriggerCollectionActionsButton.tsx
+msgid "Excluded items and items that are playing are skipped."
+msgstr ""
+
 #: src/components/Collection/CollectionDetail/RemoveFromCollectionButton/index.tsx
 msgid "Excluding..."
 msgstr "正在排除……"
@@ -1671,6 +1676,7 @@ msgstr "發送通知失敗。"
 msgid "Failed to import template"
 msgstr "匯入範本失敗"
 
+#: src/components/Collection/CollectionDetail/HandleCollectionButton.tsx
 #: src/pages/CollectionsListPage.tsx
 msgid "Failed to initiate collection handling."
 msgstr "無法啟動收藏集處理作業。"
@@ -1770,6 +1776,10 @@ msgstr "測試媒體失敗"
 #: src/components/Collection/CollectionDetail/TriggerRuleActionButton/index.tsx
 msgid "Failed to trigger the collection action for this item."
 msgstr "觸發此項目的收藏集動作失敗。"
+
+#: src/components/Collection/CollectionDetail/TriggerCollectionActionsButton.tsx
+msgid "Failed to trigger the rule actions for this collection."
+msgstr ""
 
 #: src/components/Settings/Servarr/ServarrServerCard.tsx
 msgid "Failed to update {serviceName} settings."
@@ -1932,6 +1942,10 @@ msgstr "前往總覽"
 msgid "Got it"
 msgstr "知道了"
 
+#: src/components/Collection/CollectionDetail/HandleCollectionButton.tsx
+msgid "Handle Collection"
+msgstr ""
+
 #: src/components/Collection/CollectionOverview/index.tsx
 msgid "Handle Collections"
 msgstr "處理收藏集"
@@ -2038,6 +2052,10 @@ msgstr "資訊"
 msgid "Initiated collection handling in the background."
 msgstr "已在背景啟動收藏集處理作業。"
 
+#: src/components/Collection/CollectionDetail/HandleCollectionButton.tsx
+msgid "Initiated handling of {collectionTitle} in the background."
+msgstr ""
+
 #: src/components/Rules/RuleGroup/AddModal/index.tsx
 msgid "Invalid action"
 msgstr "無效的動作"
@@ -2062,6 +2080,10 @@ msgstr "項目"
 #: src/components/StorageMetrics/index.tsx
 msgid "Items handled"
 msgstr "已處理項目"
+
+#: src/components/Collection/CollectionDetail/TriggerCollectionActionsButton.tsx
+msgid "Items whose action succeeds <0>will be removed from the collection right away</0> instead of waiting for the normal schedule."
+msgstr ""
 
 #: src/components/Services/mediaServerOptions.ts
 msgid "Jellyfin Media Server"
@@ -3369,6 +3391,10 @@ msgstr "執行收藏集動作"
 msgid "Running"
 msgstr "執行中"
 
+#: src/components/Collection/CollectionDetail/HandleCollectionButton.tsx
+msgid "Runs the collection action on the items in this collection whose countdown has ended."
+msgstr ""
+
 #: src/components/Rules/RuleGroup/AddModal/index.tsx
 msgid "Save"
 msgstr "儲存"
@@ -3815,6 +3841,10 @@ msgstr "開始執行"
 msgid "Start typing..."
 msgstr "開始輸入……"
 
+#: src/components/Collection/CollectionDetail/TriggerCollectionActionsButton.tsx
+msgid "Started the rule actions for {collectionTitle} in the background."
+msgstr ""
+
 #: src/components/Collection/CollectionItem/index.tsx
 #: src/components/Rules/RuleGroup/index.tsx
 #: src/components/StorageMetrics/index.tsx
@@ -4200,6 +4230,10 @@ msgstr "此項目已被<0>全域</0>排除，取消排除將影響所有收藏�
 msgid "This server is currently being used by the following rules:"
 msgstr "此伺服器目前正由下列規則使用："
 
+#: src/components/Collection/CollectionDetail/TriggerCollectionActionsButton.tsx
+msgid "This will immediately run the collection action for each item in <0>{collectionTitle}</0>:<1> {actionSummary}</1>."
+msgstr ""
+
 #: src/components/Collection/CollectionDetail/TriggerRuleActionButton/index.tsx
 msgid "This will immediately run the collection action for this item:<0> {actionSummary}</0>."
 msgstr "這將立即執行此項目的收藏集動作：<0> {actionSummary}</0>。"
@@ -4296,6 +4330,7 @@ msgstr "無法更新 Tracearr 設定"
 msgid "Transform"
 msgstr "變形"
 
+#: src/components/Collection/CollectionDetail/TriggerCollectionActionsButton.tsx
 #: src/components/Collection/CollectionDetail/TriggerRuleActionButton/index.tsx
 msgid "Trigger now"
 msgstr "立即觸發"
@@ -4304,6 +4339,11 @@ msgstr "立即觸發"
 msgid "Trigger Rule Action"
 msgstr "觸發規則動作"
 
+#: src/components/Collection/CollectionDetail/TriggerCollectionActionsButton.tsx
+msgid "Trigger Rule Actions"
+msgstr ""
+
+#: src/components/Collection/CollectionDetail/TriggerCollectionActionsButton.tsx
 #: src/components/Collection/CollectionDetail/TriggerRuleActionButton/index.tsx
 msgid "Triggering..."
 msgstr "正在觸發……"

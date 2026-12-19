@@ -51,6 +51,7 @@ describe('CollectionsController', () => {
   const collectionWorkerService = {
     isRunning: jest.fn(),
     execute: jest.fn(),
+    executeForCollection: jest.fn(),
   } as unknown as jest.Mocked<CollectionWorkerService>;
 
   const executionLock = {
@@ -600,6 +601,52 @@ describe('CollectionsController', () => {
       expect(
         collectionPosterService.refreshCollectionOnMediaServer,
       ).toHaveBeenCalledWith('remote-id');
+    });
+  });
+
+  // /handle keeps the countdown and only /trigger may ignore it: swapping the
+  // two would run a delete on members that are not due yet.
+  describe.each([
+    ['handleOneCollection', false],
+    ['triggerOneCollection', true],
+  ] as const)('%s', (method, ignoreCountdown) => {
+    it('starts a run for that collection only', async () => {
+      const collection = createCollection({ id: 7 });
+      collectionsService.getCollectionRecord.mockResolvedValue(collection);
+      collectionWorkerService.executeForCollection.mockResolvedValue();
+
+      await controller[method](7);
+
+      expect(collectionWorkerService.executeForCollection).toHaveBeenCalledWith(
+        collection,
+        ignoreCountdown,
+      );
+      expect(collectionWorkerService.execute).not.toHaveBeenCalled();
+    });
+
+    it('answers 404 for a missing collection', async () => {
+      collectionsService.getCollectionRecord.mockResolvedValue(null);
+
+      await expect(controller[method](7)).rejects.toBeInstanceOf(
+        NotFoundException,
+      );
+      expect(
+        collectionWorkerService.executeForCollection,
+      ).not.toHaveBeenCalled();
+    });
+
+    it('answers 409 while the collection handler is running', async () => {
+      collectionsService.getCollectionRecord.mockResolvedValue(
+        createCollection({ id: 7 }),
+      );
+      collectionWorkerService.isRunning.mockReturnValue(true);
+
+      await expect(controller[method](7)).rejects.toBeInstanceOf(
+        ConflictException,
+      );
+      expect(
+        collectionWorkerService.executeForCollection,
+      ).not.toHaveBeenCalled();
     });
   });
 });

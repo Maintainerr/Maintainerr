@@ -814,6 +814,7 @@ msgstr ""
 msgid "Collection Handler"
 msgstr ""
 
+#: src/components/Collection/CollectionDetail/HandleCollectionButton.tsx
 #: src/pages/CollectionsListPage.tsx
 msgid "Collection handling is already running."
 msgstr ""
@@ -1537,6 +1538,10 @@ msgstr ""
 msgid "Excluded From"
 msgstr ""
 
+#: src/components/Collection/CollectionDetail/TriggerCollectionActionsButton.tsx
+msgid "Excluded items and items that are playing are skipped."
+msgstr ""
+
 #: src/components/Collection/CollectionDetail/RemoveFromCollectionButton/index.tsx
 msgid "Excluding..."
 msgstr ""
@@ -1667,6 +1672,7 @@ msgstr ""
 msgid "Failed to import template"
 msgstr ""
 
+#: src/components/Collection/CollectionDetail/HandleCollectionButton.tsx
 #: src/pages/CollectionsListPage.tsx
 msgid "Failed to initiate collection handling."
 msgstr ""
@@ -1765,6 +1771,10 @@ msgstr ""
 
 #: src/components/Collection/CollectionDetail/TriggerRuleActionButton/index.tsx
 msgid "Failed to trigger the collection action for this item."
+msgstr ""
+
+#: src/components/Collection/CollectionDetail/TriggerCollectionActionsButton.tsx
+msgid "Failed to trigger the rule actions for this collection."
 msgstr ""
 
 #: src/components/Settings/Servarr/ServarrServerCard.tsx
@@ -1928,6 +1938,10 @@ msgstr ""
 msgid "Got it"
 msgstr ""
 
+#: src/components/Collection/CollectionDetail/HandleCollectionButton.tsx
+msgid "Handle Collection"
+msgstr ""
+
 #: src/components/Collection/CollectionOverview/index.tsx
 msgid "Handle Collections"
 msgstr ""
@@ -2034,6 +2048,10 @@ msgstr ""
 msgid "Initiated collection handling in the background."
 msgstr ""
 
+#: src/components/Collection/CollectionDetail/HandleCollectionButton.tsx
+msgid "Initiated handling of {collectionTitle} in the background."
+msgstr ""
+
 #: src/components/Rules/RuleGroup/AddModal/index.tsx
 msgid "Invalid action"
 msgstr ""
@@ -2057,6 +2075,10 @@ msgstr ""
 
 #: src/components/StorageMetrics/index.tsx
 msgid "Items handled"
+msgstr ""
+
+#: src/components/Collection/CollectionDetail/TriggerCollectionActionsButton.tsx
+msgid "Items whose action succeeds <0>will be removed from the collection right away</0> instead of waiting for the normal schedule."
 msgstr ""
 
 #: src/components/Services/mediaServerOptions.ts
@@ -3365,6 +3387,10 @@ msgstr ""
 msgid "Running"
 msgstr ""
 
+#: src/components/Collection/CollectionDetail/HandleCollectionButton.tsx
+msgid "Runs the collection action on the items in this collection whose countdown has ended."
+msgstr ""
+
 #: src/components/Rules/RuleGroup/AddModal/index.tsx
 msgid "Save"
 msgstr ""
@@ -3811,6 +3837,10 @@ msgstr ""
 msgid "Start typing..."
 msgstr ""
 
+#: src/components/Collection/CollectionDetail/TriggerCollectionActionsButton.tsx
+msgid "Started the rule actions for {collectionTitle} in the background."
+msgstr ""
+
 #: src/components/Collection/CollectionItem/index.tsx
 #: src/components/Rules/RuleGroup/index.tsx
 #: src/components/StorageMetrics/index.tsx
@@ -4196,6 +4226,10 @@ msgstr ""
 msgid "This server is currently being used by the following rules:"
 msgstr ""
 
+#: src/components/Collection/CollectionDetail/TriggerCollectionActionsButton.tsx
+msgid "This will immediately run the collection action for each item in <0>{collectionTitle}</0>:<1> {actionSummary}</1>."
+msgstr ""
+
 #: src/components/Collection/CollectionDetail/TriggerRuleActionButton/index.tsx
 msgid "This will immediately run the collection action for this item:<0> {actionSummary}</0>."
 msgstr ""
@@ -4292,6 +4326,7 @@ msgstr ""
 msgid "Transform"
 msgstr ""
 
+#: src/components/Collection/CollectionDetail/TriggerCollectionActionsButton.tsx
 #: src/components/Collection/CollectionDetail/TriggerRuleActionButton/index.tsx
 msgid "Trigger now"
 msgstr ""
@@ -4300,6 +4335,11 @@ msgstr ""
 msgid "Trigger Rule Action"
 msgstr ""
 
+#: src/components/Collection/CollectionDetail/TriggerCollectionActionsButton.tsx
+msgid "Trigger Rule Actions"
+msgstr ""
+
+#: src/components/Collection/CollectionDetail/TriggerCollectionActionsButton.tsx
 #: src/components/Collection/CollectionDetail/TriggerRuleActionButton/index.tsx
 msgid "Triggering..."
 msgstr ""
