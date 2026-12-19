@@ -170,6 +170,10 @@ msgstr "{elementCount, plural, one {# element} other {# elementen}}"
 msgid "{enabledAgentCount, plural, one {# agent enabled} other {# agents enabled}}"
 msgstr "{enabledAgentCount, plural, one {# agent ingeschakeld} other {# agenten ingeschakeld}}"
 
+#: src/components/Common/MediaCard/MediaModal/MediaStoragePanel.tsx
+msgid "{fileCount, plural, one {# file} other {# files}}"
+msgstr ""
+
 #: src/components/OverlayEditor/PropertiesPanel.tsx
 msgid "{formatList} - up to {imageUploadMaxLabel}."
 msgstr "{formatList} - tot {imageUploadMaxLabel}."
@@ -565,6 +569,10 @@ msgstr "Overgeslagen artwork wordt hersteld bij de volgende overlay-run"
 msgid "Ascending"
 msgstr "Oplopend"
 
+#: src/components/Common/MediaCard/MediaModal/MediaStoragePanel.tsx
+msgid "At least {size}"
+msgstr ""
+
 #: src/components/Login/Plex/index.tsx
 msgid "Authenticate with Plex"
 msgstr "Inloggen met Plex"
@@ -953,10 +961,13 @@ msgstr "Bevat (Exacte lijst-match)"
 msgid "Contains (Partial list match)"
 msgstr "Bevat (Gedeeltelijke lijst-match)"
 
-#: src/components/Collection/CollectionDetail/TestMediaItem/index.tsx
-#: src/components/Common/YamlImporterModal/index.tsx
+#: src/utils/copyToClipboard.ts
 msgid "Copied to clipboard"
 msgstr "Gekopieerd naar klembord"
+
+#: src/components/Common/MediaCard/MediaModal/MediaStoragePanel.tsx
+msgid "Copy path to clipboard"
+msgstr ""
 
 #: src/components/Collection/CollectionDetail/TestMediaItem/index.tsx
 msgid "Copy to clipboard"
@@ -1632,8 +1643,7 @@ msgstr "Verbinden met Tracearr mislukt. Controleer de URL en API-sleutel."
 msgid "Failed to connect to TVDB. Verify the API key."
 msgstr "Kan geen verbinding maken met TVDB. Controleer de API-sleutel."
 
-#: src/components/Collection/CollectionDetail/TestMediaItem/index.tsx
-#: src/components/Common/YamlImporterModal/index.tsx
+#: src/utils/copyToClipboard.ts
 msgid "Failed to copy to clipboard"
 msgstr "Kopiëren naar klembord mislukt"
 
@@ -1692,6 +1702,10 @@ msgstr "Laden van {providerTitle} instellingen mislukt"
 #: src/pages/CollectionDetailPage.tsx
 msgid "Failed to load collection. Check logs for details."
 msgstr "Ophalen van collectie mislukt. Controleer de logboeken voor details."
+
+#: src/components/Common/MediaCard/MediaModal/MediaStoragePanel.tsx
+msgid "Failed to load file information"
+msgstr ""
 
 #: src/components/Settings/ExternalServiceSettingsPage.tsx
 msgid "Failed to load options."
@@ -1812,6 +1826,14 @@ msgstr "Bestand is groter dan {maxSize}"
 #: src/components/Settings/Main/DatabaseBackupModal.tsx
 msgid "File name"
 msgstr "Bestandsnaam"
+
+#: src/components/Common/MediaCard/MediaModal/MediaStoragePanel.tsx
+msgid "Files"
+msgstr ""
+
+#: src/components/Common/MediaCard/MediaModal/MediaStoragePanel.tsx
+msgid "Files and Storage"
+msgstr ""
 
 #: src/components/OverlayEditor/PropertiesPanel.tsx
 msgid "Fill"
@@ -2884,6 +2906,10 @@ msgstr "Operator"
 msgid "Options"
 msgstr "Opties"
 
+#: src/components/Common/MediaCard/MediaModal/MediaStoragePanel.tsx
+msgid "Other episodes"
+msgstr ""
+
 #: src/components/VersionStatus/index.tsx
 msgid "Out of Date"
 msgstr "Verouderd"
@@ -3462,6 +3488,10 @@ msgstr "Seizoen"
 msgid "season {itemNumber}"
 msgstr "seizoen {itemNumber}"
 
+#: src/components/Common/MediaCard/MediaModal/MediaStoragePanel.tsx
+msgid "Season {seasonNumber}"
+msgstr ""
+
 #: src/components/Collection/CollectionItem/index.tsx
 #: src/components/Common/MediaActionModal.tsx
 #: src/components/Rules/RuleGroup/AddModal/index.tsx
@@ -3743,6 +3773,7 @@ msgid "Signing in…"
 msgstr "Bezig met aanmelden…"
 
 #: src/components/Collection/CollectionItem/index.tsx
+#: src/components/Common/MediaCard/MediaModal/MediaStoragePanel.tsx
 #: src/components/OverlayEditor/PropertiesPanel.tsx
 #: src/components/Settings/Logs/index.tsx
 #: src/components/StorageMetrics/index.tsx
@@ -3760,6 +3791,10 @@ msgstr "Grootte is een schatting en kan afwijken door hardlinks, sparse-bestande
 #: src/components/Rules/Rule/RuleCreator/RuleInput/index.tsx
 msgid "Smaller"
 msgstr "Kleiner"
+
+#: src/components/Common/MediaCard/MediaModal/MediaStoragePanel.tsx
+msgid "Some file information could not be read, so the total may be incomplete."
+msgstr ""
 
 #: src/components/Rules/Rule/RuleCreator/index.tsx
 msgid "Some incomplete rules won't be saved"
@@ -4354,6 +4389,7 @@ msgid "Unexpected error"
 msgstr "Onverwachte fout"
 
 #: src/components/Calendar/index.tsx
+#: src/components/Common/MediaCard/MediaModal/MediaStoragePanel.tsx
 msgid "Unknown"
 msgstr "Onbekend"
 

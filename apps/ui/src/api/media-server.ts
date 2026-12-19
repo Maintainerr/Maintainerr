@@ -3,6 +3,7 @@ import {
   MediaItem,
   MediaLibrary,
   MediaServerStatus,
+  MediaStorageDetails,
   MediaUser,
 } from '@maintainerr/contracts'
 import { useQuery, UseQueryOptions } from '@tanstack/react-query'
@@ -25,6 +26,8 @@ export const mediaServerKeys = {
     [...mediaServerKeys.metadata(id), 'children'] as const,
   watchHistory: (id: string) =>
     [...mediaServerKeys.metadata(id), 'seen'] as const,
+  storage: (id: string) =>
+    [...mediaServerKeys.metadata(id), 'storage'] as const,
   collection: (id: string) =>
     [...mediaServerKeys.all, 'collection', id] as const,
   collectionChildren: (id: string) =>
@@ -247,6 +250,30 @@ export const useMediaServerMetadataChildren = (
     enabled: queryEnabled,
   })
 }
+
+/**
+ * Hook to fetch an item's files and the storage they take. For a show this
+ * reads every season, so it is meant for one opened item.
+ */
+export const useMediaStorageDetails = (itemId: string) =>
+  useQuery<MediaStorageDetails>({
+    queryKey: mediaServerKeys.storage(itemId),
+    // The signal cancels the read when the modal closes.
+    queryFn: async ({ signal }) => {
+      const details = await GetApiHandler<MediaStorageDetails | undefined>(
+        `/media-server/meta/${encodeURIComponent(itemId)}/storage`,
+        signal,
+      )
+      // Anything else is an error, not a panel that cannot render.
+      if (!Array.isArray(details?.files)) {
+        throw new Error('Unexpected storage details response')
+      }
+      return details
+    },
+    retry: false,
+    refetchOnWindowFocus: false,
+    enabled: !!itemId,
+  })
 
 type UseMediaServerSearchQueryKey = ReturnType<typeof mediaServerKeys.search>
 type UseMediaServerSearchOptions = Omit<
