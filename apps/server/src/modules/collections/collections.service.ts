@@ -1586,23 +1586,22 @@ export class CollectionsService {
       }
     }
 
-    return entities
-      .map((el) => {
-        const mediaItem = metadataById.get(el.mediaServerId.toString());
+    return entities.map((el) => {
+      const mediaItem = metadataById.get(el.mediaServerId.toString());
 
-        // A row the server did not answer for stays hidden, as before.
-        if (!mediaItem) {
-          return undefined;
-        }
-
-        const parentId = mediaItem.grandparentId ?? mediaItem.parentId;
-        el.mediaData = {
-          ...mediaItem,
-          parentItem: parentId ? parentMetadataById.get(parentId) : undefined,
-        };
+      // Listed without media data, so an exclusion whose item is gone can be
+      // seen and removed (#4255).
+      if (!mediaItem) {
         return el;
-      })
-      .filter((el): el is Exclusion => el !== undefined);
+      }
+
+      const parentId = mediaItem.grandparentId ?? mediaItem.parentId;
+      el.mediaData = {
+        ...mediaItem,
+        parentItem: parentId ? parentMetadataById.get(parentId) : undefined,
+      };
+      return el;
+    });
   }
 
   public async getCollectionMediaWithServerDataAndPaging(
@@ -1856,16 +1855,20 @@ export class CollectionsService {
         mediaServer,
       );
 
-      const sortedItems = entitiesWithMediaData
-        .sort((leftItem, rightItem) =>
-          compareMediaItemsBySort(
-            leftItem.mediaData!,
-            rightItem.mediaData!,
-            sort,
-            sortOrder,
+      // A row without media data has nothing to sort by, so it goes last.
+      const sortedItems = [
+        ...entitiesWithMediaData
+          .filter((item) => item.mediaData)
+          .sort((leftItem, rightItem) =>
+            compareMediaItemsBySort(
+              leftItem.mediaData,
+              rightItem.mediaData,
+              sort,
+              sortOrder,
+            ),
           ),
-        )
-        .slice(offset, offset + size);
+        ...entitiesWithMediaData.filter((item) => !item.mediaData),
+      ].slice(offset, offset + size);
 
       return {
         totalSize: entitiesWithMediaData.length,
