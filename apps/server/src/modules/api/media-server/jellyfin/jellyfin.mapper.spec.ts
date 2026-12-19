@@ -139,6 +139,23 @@ describe('JellyfinMapper', () => {
         ).toBe('/media/series/Show A/Season 1/Show A - S01E01.mkv');
       });
 
+      // A remote or .strm source reports its stream URL as the path, and that
+      // URL can carry credentials.
+      it('lists each source file with its size, but never a stream URL', () => {
+        const result = JellyfinMapper.toMediaItem({
+          ...episodeItem,
+          MediaSources: [
+            { Id: 'local', Path: '/media/series/Show A/E01.mkv', Size: 0 },
+            { Id: 'remote', Path: 'https://user:secret@host/stream' },
+          ],
+        });
+
+        expect(result.mediaSources.map((source) => source.files)).toEqual([
+          [{ id: 'local', path: '/media/series/Show A/E01.mkv', sizeBytes: 0 }],
+          [{ id: 'remote', path: undefined, sizeBytes: undefined }],
+        ]);
+      });
+
       it('should convert timestamps to Date objects', () => {
         const result = JellyfinMapper.toMediaItem(episodeItem);
 

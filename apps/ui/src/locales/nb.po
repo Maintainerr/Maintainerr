@@ -170,6 +170,10 @@ msgstr "{elementCount, plural, one {# element} other {# elementer}}"
 msgid "{enabledAgentCount, plural, one {# agent enabled} other {# agents enabled}}"
 msgstr "{enabledAgentCount, plural, one {# agent aktivert} other {# agenter aktivert}}"
 
+#: src/components/Common/MediaCard/MediaModal/MediaStoragePanel.tsx
+msgid "{fileCount, plural, one {# file} other {# files}}"
+msgstr ""
+
 #: src/components/OverlayEditor/PropertiesPanel.tsx
 msgid "{formatList} - up to {imageUploadMaxLabel}."
 msgstr "{formatList} - opp til {imageUploadMaxLabel}."
@@ -565,6 +569,10 @@ msgstr ""
 msgid "Ascending"
 msgstr ""
 
+#: src/components/Common/MediaCard/MediaModal/MediaStoragePanel.tsx
+msgid "At least {size}"
+msgstr ""
+
 #: src/components/Login/Plex/index.tsx
 msgid "Authenticate with Plex"
 msgstr ""
@@ -953,9 +961,12 @@ msgstr ""
 msgid "Contains (Partial list match)"
 msgstr ""
 
-#: src/components/Collection/CollectionDetail/TestMediaItem/index.tsx
-#: src/components/Common/YamlImporterModal/index.tsx
+#: src/utils/copyToClipboard.ts
 msgid "Copied to clipboard"
+msgstr ""
+
+#: src/components/Common/MediaCard/MediaModal/MediaStoragePanel.tsx
+msgid "Copy path to clipboard"
 msgstr ""
 
 #: src/components/Collection/CollectionDetail/TestMediaItem/index.tsx
@@ -1632,8 +1643,7 @@ msgstr ""
 msgid "Failed to connect to TVDB. Verify the API key."
 msgstr ""
 
-#: src/components/Collection/CollectionDetail/TestMediaItem/index.tsx
-#: src/components/Common/YamlImporterModal/index.tsx
+#: src/utils/copyToClipboard.ts
 msgid "Failed to copy to clipboard"
 msgstr ""
 
@@ -1691,6 +1701,10 @@ msgstr ""
 
 #: src/pages/CollectionDetailPage.tsx
 msgid "Failed to load collection. Check logs for details."
+msgstr ""
+
+#: src/components/Common/MediaCard/MediaModal/MediaStoragePanel.tsx
+msgid "Failed to load file information"
 msgstr ""
 
 #: src/components/Settings/ExternalServiceSettingsPage.tsx
@@ -1811,6 +1825,14 @@ msgstr ""
 
 #: src/components/Settings/Main/DatabaseBackupModal.tsx
 msgid "File name"
+msgstr ""
+
+#: src/components/Common/MediaCard/MediaModal/MediaStoragePanel.tsx
+msgid "Files"
+msgstr ""
+
+#: src/components/Common/MediaCard/MediaModal/MediaStoragePanel.tsx
+msgid "Files and Storage"
 msgstr ""
 
 #: src/components/OverlayEditor/PropertiesPanel.tsx
@@ -2884,6 +2906,10 @@ msgstr ""
 msgid "Options"
 msgstr ""
 
+#: src/components/Common/MediaCard/MediaModal/MediaStoragePanel.tsx
+msgid "Other episodes"
+msgstr ""
+
 #: src/components/VersionStatus/index.tsx
 msgid "Out of Date"
 msgstr ""
@@ -3462,6 +3488,10 @@ msgstr ""
 msgid "season {itemNumber}"
 msgstr ""
 
+#: src/components/Common/MediaCard/MediaModal/MediaStoragePanel.tsx
+msgid "Season {seasonNumber}"
+msgstr ""
+
 #: src/components/Collection/CollectionItem/index.tsx
 #: src/components/Common/MediaActionModal.tsx
 #: src/components/Rules/RuleGroup/AddModal/index.tsx
@@ -3743,6 +3773,7 @@ msgid "Signing in…"
 msgstr ""
 
 #: src/components/Collection/CollectionItem/index.tsx
+#: src/components/Common/MediaCard/MediaModal/MediaStoragePanel.tsx
 #: src/components/OverlayEditor/PropertiesPanel.tsx
 #: src/components/Settings/Logs/index.tsx
 #: src/components/StorageMetrics/index.tsx
@@ -3759,6 +3790,10 @@ msgstr ""
 
 #: src/components/Rules/Rule/RuleCreator/RuleInput/index.tsx
 msgid "Smaller"
+msgstr ""
+
+#: src/components/Common/MediaCard/MediaModal/MediaStoragePanel.tsx
+msgid "Some file information could not be read, so the total may be incomplete."
 msgstr ""
 
 #: src/components/Rules/Rule/RuleCreator/index.tsx
@@ -4354,6 +4389,7 @@ msgid "Unexpected error"
 msgstr ""
 
 #: src/components/Calendar/index.tsx
+#: src/components/Common/MediaCard/MediaModal/MediaStoragePanel.tsx
 msgid "Unknown"
 msgstr ""
 

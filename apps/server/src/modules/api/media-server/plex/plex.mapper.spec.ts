@@ -216,6 +216,26 @@ describe('PlexMapper', () => {
       expect(result.path).toBe('/media/movies/Movie A (2021)/Movie A.mkv');
     });
 
+    it('lists every part of a multipart version with its own size', () => {
+      const result = PlexMapper.toMediaItem({
+        ...basePlexItem,
+        Media: [
+          {
+            ...basePlexItem.Media[0],
+            Part: [
+              { id: 1, container: 'mkv', file: '/media/a/part1.mkv', size: 0 },
+              { id: 2, container: 'mkv', file: '/media/a/part2.mkv', size: 5 },
+            ],
+          },
+        ],
+      });
+
+      expect(result.mediaSources[0].files).toEqual([
+        { id: '1', path: '/media/a/part1.mkv', sizeBytes: 0 },
+        { id: '2', path: '/media/a/part2.mkv', sizeBytes: 5 },
+      ]);
+    });
+
     it('should convert timestamps to Date objects', () => {
       const result = PlexMapper.toMediaItem(basePlexItem);
 

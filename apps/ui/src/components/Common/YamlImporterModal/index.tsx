@@ -7,6 +7,7 @@ import Alert from '../Alert'
 import Button from '../Button'
 import LazyMonacoEditor from '../LazyMonacoEditor'
 import Modal from '../Modal'
+import { copyToClipboard } from '../../../utils/copyToClipboard'
 
 export interface IYamlImporterModal {
   onImport: (yaml: string) => void
@@ -68,33 +69,11 @@ const YamlImporterModal = (props: IYamlImporterModal) => {
     }
   }
 
-  const copyToClipboard = async () => {
+  const copyOutput = async () => {
     const value = (editorRef.current as any)?.getValue?.()
     if (!value?.trim()) return
 
-    try {
-      if (navigator.clipboard && window.isSecureContext) {
-        await navigator.clipboard.writeText(value)
-      } else {
-        throw new Error('Clipboard not available')
-      }
-      toast.success(t`Copied to clipboard`)
-    } catch {
-      try {
-        const textarea = document.createElement('textarea')
-        textarea.value = value
-        textarea.style.position = 'fixed'
-        textarea.style.opacity = '0'
-        document.body.appendChild(textarea)
-        textarea.focus()
-        textarea.select()
-        document.execCommand('copy')
-        document.body.removeChild(textarea)
-        toast.success(t`Copied to clipboard`)
-      } catch (fallbackError) {
-        toast.error(t`Failed to copy to clipboard`)
-      }
-    }
+    await copyToClipboard(value)
   }
 
   return (
@@ -143,7 +122,7 @@ const YamlImporterModal = (props: IYamlImporterModal) => {
 
           {props.yaml ? (
             <button
-              onClick={copyToClipboard}
+              onClick={copyOutput}
               title={t`Copy YAML`}
               aria-label={t`Copy YAML`}
             >

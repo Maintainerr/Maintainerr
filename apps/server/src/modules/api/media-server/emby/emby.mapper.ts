@@ -14,6 +14,7 @@ import {
   type WatchRecord,
 } from '@maintainerr/contracts';
 import { addProviderId, emptyProviderIds } from '../media-provider-ids.utils';
+import { toLocalMediaPath } from '../media-storage.util';
 import { EMBY_TICKS_PER_MS } from './emby.constants';
 import type {
   EmbyBaseItemDto,
@@ -302,6 +303,13 @@ export class EmbyMapper {
           : undefined,
         container: source.Container || undefined,
         sizeBytes: source.Size || undefined,
+        files: [
+          {
+            id: source.Id || undefined,
+            path: toLocalMediaPath(source.Path),
+            sizeBytes: source.Size ?? undefined,
+          },
+        ],
       };
     });
   }
