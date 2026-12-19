@@ -356,10 +356,6 @@ msgstr "About Maintainerr"
 msgid "Action"
 msgstr "Action"
 
-#: src/components/Collection/CollectionDetail/TriggerCollectionActionsButton.tsx
-msgid "Action for each item:<0> {actionSummary}</0>."
-msgstr "Action for each item:<0> {actionSummary}</0>."
-
 #: src/components/Collection/CollectionItem/index.tsx
 #: src/components/Rules/RuleGroup/AddModal/index.tsx
 #: src/components/Rules/RuleGroup/index.tsx
@@ -824,6 +820,7 @@ msgstr "Collection {collectionId}"
 msgid "Collection Handler"
 msgstr "Collection Handler"
 
+#: src/components/Collection/CollectionDetail/HandleCollectionButton.tsx
 #: src/pages/CollectionsListPage.tsx
 msgid "Collection handling is already running."
 msgstr "Collection handling is already running."
@@ -1519,10 +1516,6 @@ msgstr "Every ~{SAMPLE_MONTHS} months"
 msgid "Every attempt should be made to only upload working rules. Rules with less than -100 karma and uploads with no rules, are removed nightly."
 msgstr "Every attempt should be made to only upload working rules. Rules with less than -100 karma and uploads with no rules, are removed nightly."
 
-#: src/components/Collection/CollectionDetail/TriggerCollectionActionsButton.tsx
-msgid "Everything a scheduled run skips is still skipped, such as excluded items and items that are playing. Items whose action succeeds are removed from the collection. This runs in the background."
-msgstr "Everything a scheduled run skips is still skipped, such as excluded items and items that are playing. Items whose action succeeds are removed from the collection. This runs in the background."
-
 #: src/components/Forms/ServiceUrlExamples.tsx
 msgid "Example URL formats:"
 msgstr "Example URL formats:"
@@ -1550,6 +1543,10 @@ msgstr "Excluded First"
 #: src/components/Common/MediaCard/MediaModal/index.tsx
 msgid "Excluded From"
 msgstr "Excluded From"
+
+#: src/components/Collection/CollectionDetail/TriggerCollectionActionsButton.tsx
+msgid "Excluded items and items that are playing are skipped."
+msgstr "Excluded items and items that are playing are skipped."
 
 #: src/components/Collection/CollectionDetail/RemoveFromCollectionButton/index.tsx
 msgid "Excluding..."
@@ -1681,6 +1678,7 @@ msgstr "Failed to fire the notification."
 msgid "Failed to import template"
 msgstr "Failed to import template"
 
+#: src/components/Collection/CollectionDetail/HandleCollectionButton.tsx
 #: src/pages/CollectionsListPage.tsx
 msgid "Failed to initiate collection handling."
 msgstr "Failed to initiate collection handling."
@@ -1946,6 +1944,10 @@ msgstr "Go To Overview"
 msgid "Got it"
 msgstr "Got it"
 
+#: src/components/Collection/CollectionDetail/HandleCollectionButton.tsx
+msgid "Handle Collection"
+msgstr "Handle Collection"
+
 #: src/components/Collection/CollectionOverview/index.tsx
 msgid "Handle Collections"
 msgstr "Handle Collections"
@@ -2052,6 +2054,10 @@ msgstr "Info"
 msgid "Initiated collection handling in the background."
 msgstr "Initiated collection handling in the background."
 
+#: src/components/Collection/CollectionDetail/HandleCollectionButton.tsx
+msgid "Initiated handling of {collectionTitle} in the background."
+msgstr "Initiated handling of {collectionTitle} in the background."
+
 #: src/components/Rules/RuleGroup/AddModal/index.tsx
 msgid "Invalid action"
 msgstr "Invalid action"
@@ -2076,6 +2082,10 @@ msgstr "Items"
 #: src/components/StorageMetrics/index.tsx
 msgid "Items handled"
 msgstr "Items handled"
+
+#: src/components/Collection/CollectionDetail/TriggerCollectionActionsButton.tsx
+msgid "Items whose action succeeds <0>will be removed from the collection right away</0> instead of waiting for the normal schedule."
+msgstr "Items whose action succeeds <0>will be removed from the collection right away</0> instead of waiting for the normal schedule."
 
 #: src/components/Services/mediaServerOptions.ts
 msgid "Jellyfin Media Server"
@@ -3383,6 +3393,10 @@ msgstr "Run the collection action"
 msgid "Running"
 msgstr "Running"
 
+#: src/components/Collection/CollectionDetail/HandleCollectionButton.tsx
+msgid "Runs the collection action on the items in this collection whose countdown has ended."
+msgstr "Runs the collection action on the items in this collection whose countdown has ended."
+
 #: src/components/Rules/RuleGroup/AddModal/index.tsx
 msgid "Save"
 msgstr "Save"
@@ -4218,13 +4232,13 @@ msgstr "This item is excluded <0>globally</0>. Removing this exclusion will appl
 msgid "This server is currently being used by the following rules:"
 msgstr "This server is currently being used by the following rules:"
 
+#: src/components/Collection/CollectionDetail/TriggerCollectionActionsButton.tsx
+msgid "This will immediately run the collection action for each item in <0>{collectionTitle}</0>:<1> {actionSummary}</1>."
+msgstr "This will immediately run the collection action for each item in <0>{collectionTitle}</0>:<1> {actionSummary}</1>."
+
 #: src/components/Collection/CollectionDetail/TriggerRuleActionButton/index.tsx
 msgid "This will immediately run the collection action for this item:<0> {actionSummary}</0>."
 msgstr "This will immediately run the collection action for this item:<0> {actionSummary}</0>."
-
-#: src/components/Collection/CollectionDetail/TriggerCollectionActionsButton.tsx
-msgid "This will immediately run the collection action on the items in <0>{collectionTitle}</0>, without waiting for their countdown."
-msgstr "This will immediately run the collection action on the items in <0>{collectionTitle}</0>, without waiting for their countdown."
 
 #: src/components/Settings/Overlays/index.tsx
 msgid "This will revert every applied overlay and restore the original posters for all collections."

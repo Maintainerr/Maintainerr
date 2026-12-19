@@ -64,6 +64,12 @@ export const triggerCollectionItemAction = async (
   })
 }
 
+// Runs the collection's action on its due members in the background, as the
+// scheduled run does.
+export const handleCollection = async (collectionId: number) => {
+  return await PostApiHandler(`/collections/${collectionId}/handle`, {})
+}
+
 // Runs the collection's action on its members in the background, ignoring the
 // countdown.
 export const triggerCollectionActions = async (collectionId: number) => {

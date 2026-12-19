@@ -43,9 +43,10 @@ const TriggerCollectionActionsButton = ({
   return (
     <ConfirmActionButton
       buttonLabel={t`Trigger Rule Actions`}
-      buttonIcon={<PlayIcon className="mr-2 h-4 w-4" />}
+      buttonIcon={<PlayIcon className="mr-1 h-5 w-5" />}
       buttonType="primary"
-      buttonClassName="shrink-0"
+      // The size of the ExecuteButtons beside it in the title row.
+      buttonClassName="h-9 shrink-0 text-base! font-semibold"
       modalTitle={t`Trigger Rule Actions`}
       confirmLabel={t`Trigger now`}
       pendingLabel={t`Triggering...`}
@@ -57,23 +58,23 @@ const TriggerCollectionActionsButton = ({
     >
       <p>
         <Trans>
-          This will immediately run the collection action on the items in{' '}
+          This will immediately run the collection action for each item in{' '}
           <span className="font-semibold text-zinc-100">{collectionTitle}</span>
-          , without waiting for their countdown.
+          :<span className="font-semibold text-zinc-100"> {actionSummary}</span>
+          .
         </Trans>
       </p>
       <p className="mt-3">
         <Trans>
-          Action for each item:
-          <span className="font-semibold text-zinc-100"> {actionSummary}</span>.
+          Items whose action succeeds{' '}
+          <span className="font-semibold text-zinc-100">
+            will be removed from the collection right away
+          </span>{' '}
+          instead of waiting for the normal schedule.
         </Trans>
       </p>
       <p className="mt-3">
-        <Trans>
-          Everything a scheduled run skips is still skipped, such as excluded
-          items and items that are playing. Items whose action succeeds are
-          removed from the collection. This runs in the background.
-        </Trans>
+        <Trans>Excluded items and items that are playing are skipped.</Trans>
       </p>
     </ConfirmActionButton>
   )
