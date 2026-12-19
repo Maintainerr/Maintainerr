@@ -19,6 +19,7 @@ import useLibrarySelection from '../../hooks/useLibrarySelection'
 import useMediaSelection from '../../hooks/useMediaSelection'
 import { useMediaServerType } from '../../hooks/useMediaServerType'
 import { useRequestGeneration } from '../../hooks/useRequestGeneration'
+import { useWatchStatsSortSources } from '../../hooks/useWatchStatsSortSources'
 import { reportBulkOutcome } from '../../utils/bulkOutcome'
 import GetApiHandler from '../../utils/ApiHandler'
 import LibrarySwitcher from '../Common/LibrarySwitcher'
@@ -28,9 +29,12 @@ import type { MediaActionOutcome } from '../Common/MediaActionModal'
 import PageControlRow from '../Common/PageControlRow'
 import {
   getMediaLibrarySortConfig,
+  isWatchStatsSort,
   MediaLibrarySortControl,
   sortMediaItems,
   useMediaLibrarySort,
+  withWatchStatsSortOptions,
+  type WatchStatsSortParams,
 } from '../Common/MediaLibrarySortControl'
 import { invalidateMaintainerrStatusDetails } from '../Common/MediaCard/maintainerrStatus'
 import OverviewContent from './Content'
@@ -53,7 +57,7 @@ export const buildLibraryContentQuery = ({
   page: number
   limit: number
   libraryType?: MediaLibrary['type']
-  sortParams?: MediaLibrarySortParams
+  sortParams?: MediaLibrarySortParams | WatchStatsSortParams
 }) => {
   return new URLSearchParams({
     page: `${page}`,
@@ -120,9 +124,15 @@ const Overview = () => {
     mediaServerType,
     MediaServerFeature.LIBRARY_STUDIO_SORT,
   )
-  const sortConfig = useMemo(
+  const librarySortConfig = useMemo(
     () => getMediaLibrarySortConfig(currentLibraryType, supportsStudioSort),
     [currentLibraryType, supportsStudioSort],
+  )
+  const watchStatsSortSources = useWatchStatsSortSources()
+  const sortConfig = withWatchStatsSortOptions(
+    librarySortConfig,
+    // They rank one library, so there is nothing to rank before one is chosen.
+    effectiveSelectedLibraryId ? watchStatsSortSources : [],
   )
   const { sortValue, sortParams, onSortChange } =
     useMediaLibrarySort(sortConfig)
@@ -253,7 +263,9 @@ const Overview = () => {
           items: MediaItem[]
         }>(() =>
           GetApiHandler(
-            `/media-server/library/${libraryId}/content?${query.toString()}`,
+            isWatchStatsSort(requestSortParams)
+              ? `/watch-stats/library/${libraryId}/content?${query.toString()}`
+              : `/media-server/library/${libraryId}/content?${query.toString()}`,
           ),
         )
 
@@ -320,7 +332,13 @@ const Overview = () => {
               setSearchUsed(true)
               setTotalSize(result.data.length)
               pageDataRef.current = result.data.length * 50
-              setData(sortMediaItems(result.data, nextSortParams))
+              // A search is never ranked by a statistics service.
+              setData(
+                sortMediaItems(
+                  result.data,
+                  isWatchStatsSort(nextSortParams) ? undefined : nextSortParams,
+                ),
+              )
               clearSelection()
               setLoading(false)
             }

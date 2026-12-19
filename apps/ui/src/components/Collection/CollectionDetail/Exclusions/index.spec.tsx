@@ -10,10 +10,17 @@ import { useMediaServerType } from '../../../../hooks/useMediaServerType'
 import GetApiHandler from '../../../../utils/ApiHandler'
 import type { ICollection } from '../..'
 import type { MediaActionOutcome } from '../../../Common/MediaActionModal'
+import type { WatchStatsSource } from '../../../Common/MediaLibrarySortControl'
 import CollectionExclusions from './index'
 
 vi.mock('../../../../utils/ApiHandler', () => ({
   default: vi.fn(),
+}))
+
+let watchStatsSortSources: WatchStatsSource[] = []
+
+vi.mock('../../../../hooks/useWatchStatsSortSources', () => ({
+  useWatchStatsSortSources: () => watchStatsSortSources,
 }))
 
 // The shared modal has its own spec; this only hands back an outcome.
@@ -119,6 +126,7 @@ describe('CollectionExclusions bulk removal', () => {
     }
     vi.mocked(toast.success).mockReset()
     vi.mocked(toast.error).mockReset()
+    watchStatsSortSources = []
     vi.mocked(useMediaServerType).mockReturnValue({
       mediaServerType: undefined,
     } as unknown as ReturnType<typeof useMediaServerType>)
@@ -202,6 +210,22 @@ describe('CollectionExclusions bulk removal', () => {
     expect(screen.getByRole('button', { name: 'Done selecting' })).toBeTruthy()
     expect(toast.error).toHaveBeenCalledWith(
       '1 item un-excluded. 1 item could not be un-excluded; the failed items stay selected.',
+    )
+  })
+
+  it('ranks the exclusions through the watch-stats endpoint', async () => {
+    watchStatsSortSources = ['tracearr']
+    render(<CollectionExclusions collection={collection} />)
+    await waitFor(() => expect(screen.getByText('Item movie-1')).toBeTruthy())
+
+    fireEvent.change(screen.getByLabelText('Sort collection exclusions'), {
+      target: { value: 'tracearrPlays.desc' },
+    })
+
+    await waitFor(() =>
+      expect(getApiHandlerMock).toHaveBeenCalledWith(
+        '/watch-stats/collections/42/exclusions/1?size=30&sort=tracearrPlays&sortOrder=desc',
+      ),
     )
   })
 })

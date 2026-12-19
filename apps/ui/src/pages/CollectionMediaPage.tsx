@@ -12,14 +12,17 @@ import MediaSelectionActions from '../components/Common/MediaSelectionActions'
 import type { MediaActionOutcome } from '../components/Common/MediaActionModal'
 import {
   getCollectionMediaSortConfig,
+  isWatchStatsSort,
   MediaLibrarySortControl,
   useMediaLibrarySort,
+  withWatchStatsSortOptions,
 } from '../components/Common/MediaLibrarySortControl'
 import PageControlRow from '../components/Common/PageControlRow'
 import OverviewContent from '../components/Overview/Content'
 import useInfinitePaginatedList from '../hooks/useInfinitePaginatedList'
 import useMediaSelection from '../hooks/useMediaSelection'
 import { useMediaServerType } from '../hooks/useMediaServerType'
+import { useWatchStatsSortSources } from '../hooks/useWatchStatsSortSources'
 import { reportBulkOutcome } from '../utils/bulkOutcome'
 import type { CollectionDetailOutletContext } from './CollectionDetailPage'
 import GetApiHandler from '../utils/ApiHandler'
@@ -56,11 +59,14 @@ const CollectionMediaPage = () => {
   const fetchAmount = 30
   const mediaRef = useRef<ICollectionMedia[]>([])
   const libraryType = collection.type === 'movie' ? 'movie' : 'show'
-  const sortConfig = getCollectionMediaSortConfig(
-    libraryType,
-    collection.deleteAfterDays != null,
-    supportsFeature(mediaServerType, MediaServerFeature.LIBRARY_STUDIO_SORT),
-    true,
+  const sortConfig = withWatchStatsSortOptions(
+    getCollectionMediaSortConfig(
+      libraryType,
+      collection.deleteAfterDays != null,
+      supportsFeature(mediaServerType, MediaServerFeature.LIBRARY_STUDIO_SORT),
+      true,
+    ),
+    useWatchStatsSortSources(),
   )
   const { sortValue, sortParams, onSortChange } =
     useMediaLibrarySort(sortConfig)
@@ -100,7 +106,11 @@ const CollectionMediaPage = () => {
       return await GetApiHandler<{
         totalSize: number
         items: ICollectionMedia[]
-      }>(`/collections/media/${id}/content/${page}?${query.toString()}`)
+      }>(
+        isWatchStatsSort(requestSortParams)
+          ? `/watch-stats/collections/${id}/media/${page}?${query.toString()}`
+          : `/collections/media/${id}/content/${page}?${query.toString()}`,
+      )
     },
     [fetchAmount, id, sortParams],
   )

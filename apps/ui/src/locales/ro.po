@@ -2162,6 +2162,14 @@ msgid "Layers"
 msgstr ""
 
 #: src/components/Common/MediaLibrarySortControl.tsx
+msgid "Least Played ({service})"
+msgstr ""
+
+#: src/components/Common/MediaLibrarySortControl.tsx
+msgid "Least Watch Time ({service})"
+msgstr ""
+
+#: src/components/Common/MediaLibrarySortControl.tsx
 msgid "Least Watched"
 msgstr ""
 
@@ -2474,6 +2482,14 @@ msgstr ""
 
 #: src/components/Calendar/index.tsx
 msgid "Month"
+msgstr ""
+
+#: src/components/Common/MediaLibrarySortControl.tsx
+msgid "Most Played ({service})"
+msgstr ""
+
+#: src/components/Common/MediaLibrarySortControl.tsx
+msgid "Most Watch Time ({service})"
 msgstr ""
 
 #: src/components/Common/MediaLibrarySortControl.tsx
