@@ -22,6 +22,12 @@ import {
 import { RuleDto } from '../dtos/rule.dto';
 import { RuleGroupDto } from '../dtos/ruleGroup.dto';
 
+// Tracearr reports milliseconds; a play without a duration adds nothing.
+const toWatchMinutes = (history: TracearrHistoryItem[]): number =>
+  Math.round(
+    history.reduce((total, item) => total + (item.duration_ms ?? 0), 0) / 60000,
+  );
+
 @Injectable()
 export class TracearrGetterService {
   private readonly appProperties: Property[];
@@ -114,6 +120,9 @@ export class TracearrGetterService {
         case 'viewCount':
         case 'sw_amountOfViews':
           return watchedHistory.length;
+        // Unfiltered, as for watchTimeByUser.
+        case 'watchTime':
+          return toWatchMinutes(history);
         case 'lastViewedAt':
           return this.getLatestViewedAt(watchedHistory);
         // Unfiltered: a session abandoned below the watched threshold counts.
@@ -260,10 +269,9 @@ export class TracearrGetterService {
     }
 
     if (propName === 'watchTimeByUser') {
-      const milliseconds = history
-        .filter((item) => tracearrUserIds.has(item.user.id))
-        .reduce((total, item) => total + (item.duration_ms ?? 0), 0);
-      return Math.round(milliseconds / 60000);
+      return toWatchMinutes(
+        history.filter((item) => tracearrUserIds.has(item.user.id)),
+      );
     }
 
     const userHistory = watchedHistory.filter((item) =>

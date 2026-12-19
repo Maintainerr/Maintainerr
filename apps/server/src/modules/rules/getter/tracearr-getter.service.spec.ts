@@ -24,6 +24,7 @@ const VIEW_COUNT_BY_USER = 9;
 const WATCH_TIME_BY_USER = 10;
 const LAST_VIEWED_AT_BY_USER = 11;
 const LAST_PLAYED_AT = 12;
+const WATCH_TIME = 13;
 
 const USER_ID = '22222222-2222-4222-8222-222222222222';
 
@@ -208,6 +209,14 @@ describe('TracearrGetterService', () => {
       await expect(
         service.get(WATCH_TIME_BY_USER, movie, ruleGroup, rule),
       ).resolves.toBe(45);
+    });
+
+    it('sums every play of every user for watchTime, in minutes', async () => {
+      const service = withUsers(users);
+
+      await expect(service.get(WATCH_TIME, movie, ruleGroup)).resolves.toBe(
+        105,
+      );
     });
 
     // Zero here would read as "this user never watched it" and let a rule that
