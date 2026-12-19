@@ -303,17 +303,21 @@ msgstr "{usedSize} utilizzati"
 msgid "{usedSize} used of {totalSize}"
 msgstr "{usedSize} utilizzati su {totalSize}"
 
+#: src/components/Common/MediaCard/MediaModal/WatchStatsPanel/index.tsx
+msgid "{userCount, plural, other {Show All # Users}}"
+msgstr ""
+
 #: src/components/Settings/About/Releases/index.tsx
 msgid "{version} Changelog"
 msgstr "Registro modifiche di {version}"
 
 #: src/components/Common/MediaCard/MediaModal/StreamystatsStatsPanel/index.tsx
-msgid "{watchedEpisodes}/{totalEpisodes} episodes watched"
-msgstr "{watchedEpisodes}/{totalEpisodes} episodi guardati"
+msgid "{watchedEpisodes}/{totalEpisodes} episodes played"
+msgstr ""
 
 #: src/components/Common/MediaCard/MediaModal/StreamystatsStatsPanel/index.tsx
-msgid "{watchedSeasons}/{totalSeasons} seasons complete"
-msgstr "{watchedSeasons}/{totalSeasons} stagioni completate"
+msgid "{watchedSeasons}/{totalSeasons} seasons with playback"
+msgstr ""
 
 #: src/components/OverlayEditor/PropertiesPanel.tsx
 msgid "+ Text"
@@ -622,6 +626,10 @@ msgstr "Raccolte automatiche"
 msgid "Automatically sort items inside the collection on {mediaServerName}. Disabling later does not restore the default order - change it in {mediaServerName} if needed."
 msgstr "Ordina automaticamente gli elementi della raccolta su {mediaServerName}. Disabilitare questa opzione in seguito non ripristina l'ordine predefinito: se necessario, modificalo su {mediaServerName}."
 
+#: src/components/Common/MediaCard/MediaModal/WatchStatsPanel/index.tsx
+msgid "Average Completion"
+msgstr ""
+
 #: src/components/OverlayEditor/PropertiesPanel.tsx
 msgid "Background"
 msgstr "Sfondo"
@@ -868,10 +876,6 @@ msgstr "Regole della community"
 #: src/components/Rules/Rule/RuleCreator/CommunityRuleUpload/index.tsx
 msgid "Community Short Name *"
 msgstr "Nome breve della regola nella community *"
-
-#: src/components/Common/MediaCard/MediaModal/WatchStatsPanel/index.tsx
-msgid "Completion"
-msgstr "Completamento"
 
 #: src/components/StorageMetrics/index.tsx
 msgid "Compute library sizes"
@@ -2030,6 +2034,10 @@ msgstr "Nei prossimi"
 msgid "Inactive"
 msgstr "Inattivo"
 
+#: src/components/Common/MediaCard/MediaModal/WatchStatsPanel/index.tsx
+msgid "Includes recorded plays that were not completed."
+msgstr ""
+
 #: src/components/Common/CommunityRuleModal/index.tsx
 #: src/components/Settings/Logs/index.tsx
 #: src/pages/CollectionDetailPage.tsx
@@ -2155,8 +2163,8 @@ msgid "Last duration"
 msgstr "Ultima durata"
 
 #: src/components/Common/MediaCard/MediaModal/WatchStatsPanel/index.tsx
-msgid "Last watched"
-msgstr "Ultima visualizzazione"
+msgid "Last played"
+msgstr ""
 
 #: src/components/Settings/About/Releases/index.tsx
 msgid "Latest"
@@ -3687,6 +3695,10 @@ msgstr "Serie e stagioni"
 #: src/components/Rules/RuleGroup/AddModal/index.tsx
 msgid "Show + seasons + episodes"
 msgstr "Serie, stagioni ed episodi"
+
+#: src/components/Common/MediaCard/MediaModal/WatchStatsPanel/index.tsx
+msgid "Show Fewer Users"
+msgstr ""
 
 #: src/components/Settings/MediaServerSelector/index.tsx
 msgid "Show incompatible rules ({skippedRules})"

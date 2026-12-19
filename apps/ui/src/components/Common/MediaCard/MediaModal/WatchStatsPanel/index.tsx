@@ -1,12 +1,12 @@
-import { Trans, useLingui } from '@lingui/react/macro'
+import { Plural, Trans, useLingui } from '@lingui/react/macro'
 import type { MediaWatchStats } from '@maintainerr/contracts'
-import type { ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { useWatchStats } from '../../../../../api/watchStats'
 import BrandLink from '../../../BrandLink'
 import { SmallLoadingSpinner } from '../../../LoadingSpinner'
 
 export interface WatchStatsView extends Omit<MediaWatchStats, 'watchTime'> {
-  /** Percent. Shown in place of the total watch time when a service has it. */
+  /** Percent. Shown next to the total watch time when a service has it. */
   completion?: number
   watchTime?: number
   note?: ReactNode
@@ -42,6 +42,9 @@ const formatWatchTime = (seconds: number): string => {
 
 const termClassName = 'text-xs tracking-wide text-zinc-100/60 uppercase'
 
+// Rows shown before the per-user table collapses behind a toggle.
+const COLLAPSED_USER_ROWS = 5
+
 const WatchStatsPanel = <T,>({
   name,
   path,
@@ -50,9 +53,11 @@ const WatchStatsPanel = <T,>({
 }: WatchStatsPanelProps<T>) => {
   const { i18n, t } = useLingui()
   const { data, isPending, isError } = useWatchStats<T>(path)
+  const [showAllUsers, setShowAllUsers] = useState(false)
   const view = data ? toView(data) : undefined
   const href = url ?? view?.url
   const hasUserDates = view?.users.some((user) => user.lastWatched) ?? false
+  const userCount = view?.users.length ?? 0
 
   return (
     <div className="mt-4 min-h-30 rounded-xl bg-zinc-900/70 p-3">
@@ -79,33 +84,38 @@ const WatchStatsPanel = <T,>({
         </p>
       ) : (
         <div className="mt-2 space-y-3 text-sm text-zinc-100">
-          <dl className="grid grid-cols-3 gap-3">
+          <dl
+            className={
+              view.completion != null
+                ? 'grid grid-cols-2 gap-3 sm:grid-cols-4'
+                : 'grid grid-cols-3 gap-3'
+            }
+          >
             <div>
               <dt className={termClassName}>
                 <Trans>Plays</Trans>
               </dt>
               <dd className="font-medium">{view.plays}</dd>
             </div>
+            <div>
+              <dt className={termClassName}>
+                <Trans>Watch time</Trans>
+              </dt>
+              <dd className="font-medium">
+                {formatWatchTime(view.watchTime ?? 0)}
+              </dd>
+            </div>
             {view.completion != null ? (
               <div>
                 <dt className={termClassName}>
-                  <Trans>Completion</Trans>
+                  <Trans>Average Completion</Trans>
                 </dt>
                 <dd className="font-medium">{Math.round(view.completion)}%</dd>
               </div>
-            ) : (
-              <div>
-                <dt className={termClassName}>
-                  <Trans>Watch time</Trans>
-                </dt>
-                <dd className="font-medium">
-                  {formatWatchTime(view.watchTime ?? 0)}
-                </dd>
-              </div>
-            )}
+            ) : null}
             <div>
               <dt className={termClassName}>
-                <Trans>Last watched</Trans>
+                <Trans>Last played</Trans>
               </dt>
               <dd className="font-medium">
                 {formatDate(view.lastWatched, i18n.locale)}
@@ -113,7 +123,16 @@ const WatchStatsPanel = <T,>({
             </div>
           </dl>
 
-          {view.note}
+          {/* One footnote block: the service's own note about this item first,
+              then the note that applies to every service. */}
+          <div className="space-y-1">
+            {view.note}
+            {/* Tautulli (past its ignore interval), Tracearr and Streamystats
+                all count a session as a play however far it got. */}
+            <p className="text-xs text-zinc-100/60">
+              <Trans>Includes recorded plays that were not completed.</Trans>
+            </p>
+          </div>
 
           {view.users.length > 0 ? (
             <div className="overflow-hidden rounded-lg border border-zinc-700/50">
@@ -131,13 +150,16 @@ const WatchStatsPanel = <T,>({
                     </th>
                     {hasUserDates ? (
                       <th className="px-2 py-1 text-right font-medium">
-                        <Trans>Last watched</Trans>
+                        <Trans>Last played</Trans>
                       </th>
                     ) : null}
                   </tr>
                 </thead>
                 <tbody>
-                  {view.users.slice(0, 5).map((user, index) => (
+                  {(showAllUsers
+                    ? view.users
+                    : view.users.slice(0, COLLAPSED_USER_ROWS)
+                  ).map((user, index) => (
                     <tr key={index} className="border-t border-zinc-700/50">
                       <td className="px-2 py-1 text-zinc-100">{user.name}</td>
                       <td className="px-2 py-1 text-right">{user.plays}</td>
@@ -153,6 +175,20 @@ const WatchStatsPanel = <T,>({
                   ))}
                 </tbody>
               </table>
+              {userCount > COLLAPSED_USER_ROWS ? (
+                <button
+                  type="button"
+                  className="w-full border-t border-zinc-700/50 px-2 py-1 text-left text-xs text-zinc-100/80 underline hover:text-white"
+                  aria-expanded={showAllUsers}
+                  onClick={() => setShowAllUsers((value) => !value)}
+                >
+                  {showAllUsers ? (
+                    <Trans>Show Fewer Users</Trans>
+                  ) : (
+                    <Plural value={userCount} other="Show All # Users" />
+                  )}
+                </button>
+              ) : null}
             </div>
           ) : null}
         </div>

@@ -9,6 +9,8 @@ interface StreamystatsStatsPanelProps {
 
 const toView = (data: StreamystatsItemDetails): WatchStatsView => {
   // Named locals so the counts reach the catalog as readable placeholders.
+  // Streamystats counts an episode once it has any play session, and a season
+  // once any of its episodes does, so neither means finished.
   const watchedEpisodes = data.episodeStats?.watchedEpisodes
   const totalEpisodes = data.episodeStats?.totalEpisodes
   const watchedSeasons = data.episodeStats?.watchedSeasons
@@ -16,16 +18,17 @@ const toView = (data: StreamystatsItemDetails): WatchStatsView => {
 
   return {
     plays: data.totalViews,
+    watchTime: data.totalWatchTime,
     completion: data.completionRate,
     lastWatched: data.lastWatched,
     note: data.episodeStats ? (
       <p className="text-xs text-zinc-100/60">
         <Trans>
-          {watchedEpisodes}/{totalEpisodes} episodes watched
+          {watchedEpisodes}/{totalEpisodes} episodes played
         </Trans>{' '}
         &middot;{' '}
         <Trans>
-          {watchedSeasons}/{totalSeasons} seasons complete
+          {watchedSeasons}/{totalSeasons} seasons with playback
         </Trans>
       </p>
     ) : undefined,

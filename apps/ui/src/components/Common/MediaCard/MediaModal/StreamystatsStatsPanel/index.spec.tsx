@@ -51,9 +51,13 @@ describe('StreamystatsStatsPanel', () => {
     expect(await screen.findByText('12')).toBeTruthy()
     expect(getApiHandler).toHaveBeenCalledWith('/streamystats/items/abc')
     expect(screen.getByText('92%')).toBeTruthy()
+    // Completion no longer takes the total watch time's place.
+    expect(screen.getByText('10h')).toBeTruthy()
     // Streamystats' copy of the name is nullable, so the id stands in.
     expect(screen.getByText('u1')).toBeTruthy()
-    expect(screen.getByText(/4\/10 episodes watched/)).toBeTruthy()
+    expect(screen.getByText('Average Completion')).toBeTruthy()
+    expect(screen.getByText(/4\/10 episodes played/)).toBeTruthy()
+    expect(screen.getByText(/1\/2 seasons with playback/)).toBeTruthy()
     expect(
       screen.getByRole('link', { name: /open on streamystats/i }),
     ).toHaveProperty('href', 'http://streamystats.local/servers/1/library/abc')
