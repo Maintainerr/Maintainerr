@@ -9,7 +9,12 @@ import {
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { Mocked, TestBed } from '@suites/unit';
-import { DataSource, FindOperator, Repository } from 'typeorm';
+import {
+  DataSource,
+  FindOperator,
+  Repository,
+  SelectQueryBuilder,
+} from 'typeorm';
 import {
   createCollection,
   createCollectionMedia,
@@ -3302,6 +3307,47 @@ describe('CollectionsService', () => {
     expect(result?.items.map((item) => item.mediaServerId)).toEqual([
       'show-2',
       'show-1',
+    ]);
+  });
+
+  // #4255: an exclusion whose movie is gone is listed, so it can be removed.
+  it('lists an exclusion the server no longer answers for, after the sorted ones', async () => {
+    const entities = [
+      { id: 2, mediaServerId: 'gone', ruleGroupId: null, type: 'movie' },
+      { id: 1, mediaServerId: 'movie-1', ruleGroupId: 10, type: 'movie' },
+    ] as Exclusion[];
+    const queryBuilder = {
+      where: jest.fn().mockReturnThis(),
+      andWhere: jest.fn().mockReturnThis(),
+      orderBy: jest.fn().mockReturnThis(),
+      getCount: jest.fn().mockResolvedValue(entities.length),
+      clone: jest.fn().mockReturnValue({
+        orderBy: jest.fn().mockReturnThis(),
+        getRawAndEntities: jest.fn().mockResolvedValue({ entities }),
+      }),
+    };
+    ruleGroupRepo.findOne.mockResolvedValue({
+      id: 10,
+      dataType: 'movie',
+    } as RuleGroup);
+    exclusionRepo.createQueryBuilder.mockReturnValue(
+      queryBuilder as unknown as SelectQueryBuilder<Exclusion>,
+    );
+    mediaServer.getMetadataBatch.mockResolvedValue([
+      createMediaItem({ id: 'movie-1', type: 'movie', title: 'Alpha' }),
+    ]);
+
+    const result = await service.getCollectionExclusionsWithServerDataAndPaging(
+      22,
+      { sort: 'title', sortOrder: 'asc' },
+    );
+
+    expect(result?.totalSize).toBe(2);
+    expect(
+      result?.items.map((item) => [item.mediaServerId, item.mediaData?.title]),
+    ).toEqual([
+      ['movie-1', 'Alpha'],
+      ['gone', undefined],
     ]);
   });
 
