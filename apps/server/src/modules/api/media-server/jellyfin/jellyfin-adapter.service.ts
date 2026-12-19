@@ -176,6 +176,9 @@ export class JellyfinAdapterService implements IMediaServerService {
   // Set once GET /Items/{id}/Collections answers 404 (route added in Jellyfin 12)
   private itemCollectionsUnsupported = false;
   private readonly cache: Cache;
+  // Counts collection changes, so a children read that was out when one
+  // landed does not cache the list it got from before it.
+  private collectionChanges = 0;
   // Shared in-flight prefetch, so concurrent rule groups sweep once.
   private watchHistoryPrefetches = new Map<string, Promise<void>>();
   // Shared in-flight metadata reads, keyed by item id. See getMetadata.
@@ -2302,6 +2305,7 @@ export class JellyfinAdapterService implements IMediaServerService {
 
     if (!allCollectionChildren) {
       allCollectionChildren = [];
+      const changesBeforeRead = this.collectionChanges;
 
       try {
         const userId = await this.getUserId();
@@ -2365,7 +2369,10 @@ export class JellyfinAdapterService implements IMediaServerService {
 
         // Skip caching empty results: Jellyfin may briefly return [] for a
         // freshly-created collection while indexing.
-        if (allCollectionChildren.length > 0) {
+        if (
+          allCollectionChildren.length > 0 &&
+          changesBeforeRead === this.collectionChanges
+        ) {
           this.cache.data.set(
             cacheKey,
             allCollectionChildren,
@@ -2407,6 +2414,7 @@ export class JellyfinAdapterService implements IMediaServerService {
   }
 
   private invalidateCollectionChildrenCache(collectionId: string): void {
+    this.collectionChanges++;
     this.cache.data.del(
       `${JELLYFIN_CACHE_KEYS.COLLECTIONS}:children:${collectionId}`,
     );
@@ -2558,13 +2566,15 @@ export class JellyfinAdapterService implements IMediaServerService {
         collectionId,
         ids: [itemId],
       });
-      this.invalidateCollectionChildrenCache(collectionId);
     } catch (error) {
       this.logger.error(
         `Failed to remove ${itemId} from collection ${collectionId}`,
         error,
       );
       throw error;
+    } finally {
+      // A removal that failed may still have been applied.
+      this.invalidateCollectionChildrenCache(collectionId);
     }
   }
 

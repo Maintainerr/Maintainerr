@@ -2836,6 +2836,56 @@ describe('JellyfinAdapterService', () => {
         );
       });
 
+      it('invalidates the children cache after a removeFromCollection that fails', async () => {
+        collectionApiMocks.removeFromCollection.mockRejectedValueOnce(
+          new Error('timeout'),
+        );
+
+        await expect(
+          service.removeFromCollection('collection-1', 'item-1'),
+        ).rejects.toThrow('timeout');
+
+        expect(jellyfinCacheMocks.data.del).toHaveBeenCalledWith(
+          'jellyfin:collections:children:collection-1',
+        );
+      });
+
+      it('does not cache a children read that a removal overtook', async () => {
+        type ItemsResponse = {
+          data: { Items: { Id: string; Type: string }[] };
+        };
+        let answer: (response: ItemsResponse) => void = () => undefined;
+        let requested: () => void = () => undefined;
+        const requestSent = new Promise<void>((resolve) => {
+          requested = resolve;
+        });
+        jellyfinApiMocks.getItems.mockImplementationOnce(() => {
+          requested();
+          return new Promise<ItemsResponse>((resolve) => {
+            answer = resolve;
+          });
+        });
+
+        const read = service.getCollectionChildren('collection-1');
+        await requestSent;
+        await service.removeBatchFromCollection('collection-1', ['item-1']);
+        answer({ data: { Items: [{ Id: 'item-1', Type: 'Movie' }] } });
+        await read;
+        jellyfinApiMocks.getItems.mockResolvedValueOnce({
+          data: { Items: [{ Id: 'item-2', Type: 'Movie' }] },
+        });
+        await service.getCollectionChildren('collection-1');
+
+        const cachedLists = jellyfinCacheMocks.data.set.mock.calls
+          .filter(
+            ([key]) => key === 'jellyfin:collections:children:collection-1',
+          )
+          .map(([, children]) =>
+            (children as MediaItem[]).map((child) => child.id),
+          );
+        expect(cachedLists).toEqual([['item-2']]);
+      });
+
       it('invalidates the per-library collections cache after createCollection', async () => {
         collectionApiMocks.createCollection.mockResolvedValueOnce({
           data: { Id: 'collection-new' },
