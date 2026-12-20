@@ -347,10 +347,82 @@ describe('JellyfinAdapterService', () => {
       );
       await service.initialize();
       expect(service.isSetup()).toBe(true);
-      expect(jellyfinApiMocks.getPublicSystemInfo).toHaveBeenCalledWith(
-        undefined,
+      // Startup awaits this, and the SDK client sets no timeout of its own.
+      const config = jellyfinApiMocks.getPublicSystemInfo.mock.calls[0][0];
+      expect(config).toEqual({
+        timeout: 60_000,
+        signal: expect.any(AbortSignal),
+      });
+      expect(jellyfinApiMocks.getUsers.mock.calls[0][1]).toBe(config);
+    });
+
+    // A settings change while an initialize waited on the old server: its
+    // late answer put that server back over the new one.
+    it.each([
+      ['the new server was set up meanwhile', true],
+      ['nothing set the new server up meanwhile', false],
+    ])(
+      'ends on the new server when an older initialize answers late and %s',
+      async (_case, setUpMeanwhile) => {
+        const settingsFor = (userId: string) =>
+          ({ ...mockSettings, jellyfin_user_id: userId }) as unknown as Awaited<
+            ReturnType<SettingsDataService['getSettings']>
+          >;
+        settingsDataService.getSettings
+          .mockResolvedValueOnce(settingsFor('old-user'))
+          .mockResolvedValue(settingsFor('new-user'));
+        let answerOld: (value: unknown) => void;
+        jellyfinApiMocks.getPublicSystemInfo.mockReturnValueOnce(
+          new Promise((resolve) => {
+            answerOld = resolve;
+          }),
+        );
+
+        const older = service.initialize();
+        service.uninitialize();
+        if (setUpMeanwhile) {
+          await service.initialize();
+          // Checked again now, the new server would not answer: the late
+          // setup must not wait for that.
+          jellyfinApiMocks.getPublicSystemInfo.mockReturnValue(
+            new Promise(() => undefined),
+          );
+        }
+        answerOld({ data: { ServerName: 'Old', Version: '10.11.0' } });
+        await older;
+
+        expect(service.isSetup()).toBe(true);
+        jellyfinApiMocks.getItemCollections.mockResolvedValue({
+          data: { Items: [] },
+        });
+        await service.getCollectionsContaining('item-1');
+        expect(jellyfinApiMocks.getItemCollections).toHaveBeenCalledWith(
+          expect.objectContaining({ userId: 'new-user' }),
+        );
+      },
+    );
+
+    // Two setups at once, such as a page and the overlay check: the one that
+    // failed later took the adapter down after the other had set it up.
+    it('keeps a setup that succeeded when another one fails later', async () => {
+      settingsDataService.getSettings.mockResolvedValue(
+        mockSettings as unknown as Awaited<
+          ReturnType<SettingsDataService['getSettings']>
+        >,
       );
-      expect(jellyfinApiMocks.getUsers).toHaveBeenCalledWith({}, undefined);
+      let failLater: (error: Error) => void;
+      jellyfinApiMocks.getPublicSystemInfo.mockReturnValueOnce(
+        new Promise((_, reject) => {
+          failLater = reject;
+        }),
+      );
+
+      const later = service.initialize();
+      await service.initialize();
+      failLater(new Error('Too Many Requests'));
+      await later;
+
+      expect(service.isSetup()).toBe(true);
     });
 
     it('adds the retry policy to the shared SDK axios instance once', async () => {
