@@ -59,6 +59,19 @@ describe('OverlayProviderFactory', () => {
     await expect(provider).resolves.toBe(jellyfinProvider);
   });
 
+  // A late setup of the old Plex server stored its identity over the new
+  // one's, and a late failed Emby setup took down a working one.
+  it.each([MediaServerType.PLEX, MediaServerType.EMBY])(
+    'does not set up %s itself',
+    async (serverType) => {
+      mediaServerFactory.getConfiguredServerType.mockResolvedValue(serverType);
+
+      await factory.getProvider();
+
+      expect(mediaServerFactory.getService).not.toHaveBeenCalled();
+    },
+  );
+
   it('returns null when no media server is configured', async () => {
     mediaServerFactory.getConfiguredServerType.mockResolvedValue(null);
 
