@@ -29,6 +29,9 @@ export class OverlayProviderFactory {
   ) {}
 
   async getProvider(): Promise<IOverlayProvider | null> {
+    // Through getService, an adapter whose startup failed or timed out is set
+    // up again; a provider still not set up then reports itself unavailable.
+    await this.mediaServerFactory.getService().catch(() => undefined);
     const type = await this.mediaServerFactory.getConfiguredServerType();
     switch (type) {
       case MediaServerType.PLEX:

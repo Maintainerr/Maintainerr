@@ -20,6 +20,7 @@ describe('OverlayProviderFactory', () => {
 
     factory = unit;
     mediaServerFactory = unitRef.get(MediaServerFactory);
+    mediaServerFactory.getService.mockResolvedValue(undefined);
     plexProvider = unitRef.get(PlexOverlayProvider);
     jellyfinProvider = unitRef.get(JellyfinOverlayProvider);
     embyProvider = unitRef.get(EmbyOverlayProvider);
@@ -33,6 +34,29 @@ describe('OverlayProviderFactory', () => {
     mediaServerFactory.getConfiguredServerType.mockResolvedValue(serverType);
 
     await expect(factory.getProvider()).resolves.toBe(provider());
+  });
+
+  it('hands out its provider only once the adapter has been set up again', async () => {
+    mediaServerFactory.getConfiguredServerType.mockResolvedValue(
+      MediaServerType.JELLYFIN,
+    );
+    let failSetup: (error: Error) => void;
+    mediaServerFactory.getService.mockReturnValue(
+      new Promise((_, reject) => {
+        failSetup = reject;
+      }),
+    );
+    let handedOut = false;
+
+    const provider = factory.getProvider().then((result) => {
+      handedOut = true;
+      return result;
+    });
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(handedOut).toBe(false);
+
+    failSetup(new Error('unreachable'));
+    await expect(provider).resolves.toBe(jellyfinProvider);
   });
 
   it('returns null when no media server is configured', async () => {
