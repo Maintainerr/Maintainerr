@@ -2425,6 +2425,18 @@ describe('JellyfinAdapterService', () => {
       expect(logger.debug).not.toHaveBeenCalledWith(notFoundError);
     });
 
+    // A user Jellyfin no longer knows 404s on every read: the collection page
+    // then cleared the link of a collection that was still there.
+    it('keeps a collection whose 404 does not prove it gone', async () => {
+      const notFoundError = createResponseError(404);
+      jellyfinApiMocks.getItem.mockRejectedValueOnce(notFoundError);
+      jellyfinApiMocks.getItems.mockRejectedValue(createResponseError(404));
+
+      await expect(service.getCollection('collection-1', true)).rejects.toBe(
+        notFoundError,
+      );
+    });
+
     it('re-throws unexpected lookup failures when strict verification is requested', async () => {
       const serverError = createResponseError(502);
       jellyfinApiMocks.getItem.mockRejectedValueOnce(serverError);
@@ -3105,20 +3117,19 @@ describe('JellyfinAdapterService', () => {
         await expect(service.itemExists('not-a-guid')).resolves.toBe(false);
       });
 
-      it('returns false on a 404 from Jellyfin', async () => {
-        await initializeAdapter();
-        jellyfinApiMocks.getItems.mockRejectedValue(createResponseError(404));
+      // This route answers a missing item with an empty list, and 404 only for
+      // a user Jellyfin no longer knows: reading that as "gone" emptied
+      // exclusions and collections.
+      it.each([404, 502])(
+        'rethrows a %s so callers preserve state',
+        async (status) => {
+          await initializeAdapter();
+          const err = createResponseError(status);
+          jellyfinApiMocks.getItems.mockRejectedValue(err);
 
-        await expect(service.itemExists('42')).resolves.toBe(false);
-      });
-
-      it('rethrows non-404 errors so revert callers preserve state', async () => {
-        await initializeAdapter();
-        const err = createResponseError(502);
-        jellyfinApiMocks.getItems.mockRejectedValue(err);
-
-        await expect(service.itemExists('42')).rejects.toBe(err);
-      });
+          await expect(service.itemExists('42')).rejects.toBe(err);
+        },
+      );
 
       it('throws when the adapter is not initialised so revert callers preserve state', async () => {
         await expect(service.itemExists('42')).rejects.toThrow(

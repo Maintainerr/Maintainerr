@@ -1063,8 +1063,9 @@ export class JellyfinAdapterService implements IMediaServerService {
 
   /**
    * Confirm a Jellyfin item is still present. Distinguishes "definitely
-   * gone" (200 with empty Items, or 404) from "could not check" - the
-   * latter throws so revert callers don't drop their state on a blip.
+   * gone" (200 with empty Items) from "could not check" - the latter throws
+   * so revert callers don't drop their state on a blip. This route answers
+   * 404 only for a user Jellyfin no longer knows, never for a missing item.
    * An uninitialised adapter is treated as inconclusive (throws) for the
    * same reason: callers must never delete the only restore-from-overlay
    * backup just because the media server is temporarily unconfigured.
@@ -1075,20 +1076,13 @@ export class JellyfinAdapterService implements IMediaServerService {
     }
 
     const userId = await this.getUserId();
-    try {
-      const response = await getLibraryApi(this.api).getItems({
-        userId,
-        ids: [itemId],
-        enableUserData: false,
-        limit: 1,
-      });
-      return Boolean(response.data.Items?.some((el) => el.Id === itemId));
-    } catch (error) {
-      if (isAxiosError(error) && error.response?.status === 404) {
-        return false;
-      }
-      throw error;
-    }
+    const response = await getLibraryApi(this.api).getItems({
+      userId,
+      ids: [itemId],
+      enableUserData: false,
+      limit: 1,
+    });
+    return Boolean(response.data.Items?.some((el) => el.Id === itemId));
   }
 
   /**
@@ -2192,7 +2186,13 @@ export class JellyfinAdapterService implements IMediaServerService {
         ? JellyfinMapper.toMediaCollection(response.data)
         : undefined;
     } catch (error) {
-      if (isAxiosError(error) && error.response?.status === 404) {
+      // A 404 also answers a user Jellyfin no longer knows; only itemExists
+      // confirms the collection itself is gone.
+      if (
+        isAxiosError(error) &&
+        error.response?.status === 404 &&
+        !(await this.itemExists(collectionId).catch(() => true))
+      ) {
         this.logger.debug(
           `Jellyfin collection ${collectionId} not found; treating it as missing`,
         );
