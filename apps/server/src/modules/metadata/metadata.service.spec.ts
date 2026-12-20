@@ -111,6 +111,27 @@ describe('MetadataService', () => {
     };
   };
 
+  // Every save sends the whole row as it read it, so a save of another
+  // setting that read it before the provider was changed put the old one back.
+  it('keeps the primary provider a save chose when a later save left it unchanged', () => {
+    const { service } = createService({
+      preference: MetadataProviderPreference.TMDB_PRIMARY,
+    });
+    const tmdb = {
+      metadata_provider_preference: MetadataProviderPreference.TMDB_PRIMARY,
+    };
+
+    service.handleSettingsUpdate({
+      oldSettings: tmdb,
+      settings: {
+        metadata_provider_preference: MetadataProviderPreference.TVDB_PRIMARY,
+      },
+    });
+    service.handleSettingsUpdate({ oldSettings: tmdb, settings: tmdb });
+
+    expect(service.getOrderedProviderKeys()[0]).toBe('tvdb');
+  });
+
   it('resolves a missing TVDB movie id from imdb before selecting the preferred poster provider', async () => {
     const ids = {
       tmdb: 771,

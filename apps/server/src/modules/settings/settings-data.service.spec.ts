@@ -1,5 +1,8 @@
+import { MetadataProviderPreference } from '@maintainerr/contracts';
+import { EventEmitter2 } from '@nestjs/event-emitter';
 import { TestBed, type Mocked } from '@suites/unit';
-import { Repository } from 'typeorm';
+import { DataSource, Repository } from 'typeorm';
+import { createMockLogger } from '../../../test/utils/data';
 import { Settings } from './entities/settings.entities';
 import { SettingsDataService } from './settings-data.service';
 
@@ -92,5 +95,64 @@ describe('SettingsDataService', () => {
         expect.objectContaining({ status: 'NOK', code: 0 }),
       );
     }
+  });
+
+  // A metadata save announces the whole row it read, so one that read it
+  // before another changed the TVDB key put the old key back in memory.
+  it('keeps a metadata setting another save changed in between', () => {
+    service.handleMetadataSettingsUpdate({
+      oldSettings: { tvdb_api_key: 'old-key' },
+      settings: { tvdb_api_key: 'new-key' },
+    });
+    service.handleMetadataSettingsUpdate({
+      oldSettings: {
+        tvdb_api_key: 'old-key',
+        metadata_provider_preference: MetadataProviderPreference.TMDB_PRIMARY,
+      },
+      settings: {
+        tvdb_api_key: 'old-key',
+        metadata_provider_preference: MetadataProviderPreference.TVDB_PRIMARY,
+      },
+    });
+
+    expect(service.tvdb_api_key).toBe('new-key');
+    expect(service.metadata_provider_preference).toBe(
+      MetadataProviderPreference.TVDB_PRIMARY,
+    );
+  });
+
+  // A save wrote back all of the row it had read, so another save that
+  // landed in between, such as a Plex sign-in, was undone.
+  it('keeps what another save wrote after it read the row', async () => {
+    const dataSource = await new DataSource({
+      type: 'better-sqlite3',
+      database: ':memory:',
+      entities: [Settings],
+      synchronize: true,
+    }).initialize();
+    const repo = dataSource.getRepository(Settings);
+    await repo.insert({ applicationTitle: 'Maintainerr' });
+    const settings = new SettingsDataService(
+      repo,
+      undefined,
+      undefined,
+      undefined,
+      new EventEmitter2(),
+      createMockLogger(),
+    );
+
+    const save = repo.save.bind(repo);
+    jest.spyOn(repo, 'save').mockImplementationOnce(async (entity) => {
+      await settings.saveSettings({ plex_auth_token: 'new-token' });
+      return save(entity);
+    });
+
+    await settings.saveSettings({ applicationTitle: 'New title' });
+
+    await expect(repo.findOne({ where: {} })).resolves.toMatchObject({
+      applicationTitle: 'New title',
+      plex_auth_token: 'new-token',
+    });
+    await dataSource.destroy();
   });
 });

@@ -54,10 +54,9 @@ export class MetadataSettingsService {
   private async saveSettings(update: Partial<Settings>): Promise<Settings> {
     const settingsDb = await this.settingsRepo.findOne({ where: {} });
 
-    const updatedSettings = await this.settingsRepo.save({
-      ...settingsDb,
-      ...update,
-    });
+    // Only these columns, as SettingsDataService.saveSettings writes them.
+    await this.settingsRepo.save({ id: settingsDb?.id, ...update });
+    const updatedSettings = { ...settingsDb, ...update };
 
     this.eventEmitter.emit(MaintainerrEvent.Settings_Updated, {
       oldSettings: settingsDb,

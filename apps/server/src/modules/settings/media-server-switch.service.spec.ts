@@ -532,13 +532,20 @@ describe('MediaServerSwitchService', () => {
         migrateRules: false,
       });
 
+      // Kept by not being written: the switch writes only what it changes, as
+      // the rest of the row it read would undo a save made meanwhile.
       expect(queryRunner.manager.save).toHaveBeenCalledWith(
         expect.any(Function),
-        expect.objectContaining({
-          tracearr_url: 'http://tracearr.local:3000',
-          tracearr_api_key: 'trr_pub_key',
+        {
+          id: 1,
+          media_server_type: MediaServerType.PLEX,
+          jellyfin_url: null,
+          jellyfin_api_key: null,
+          jellyfin_user_id: null,
+          jellyfin_server_name: null,
+          streamystats_url: null,
           tracearr_server_id: null,
-        }),
+        },
       );
     });
   });

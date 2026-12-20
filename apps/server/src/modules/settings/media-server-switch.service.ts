@@ -394,8 +394,10 @@ export class MediaServerSwitchService {
       throw new Error('Settings not found');
     }
 
+    // Only the columns the switch changes: the rest of the row as read here
+    // would undo what another save wrote since.
     const updatedSettings: Partial<Settings> = {
-      ...settingsDb,
+      id: settingsDb.id,
       media_server_type: targetServerType,
     };
 

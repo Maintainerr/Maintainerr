@@ -33,6 +33,13 @@ type PlexConnectionSettingsUpdate = Partial<
   >
 >;
 
+type MetadataSettingsSnapshot = Partial<
+  Pick<
+    Settings,
+    'tmdb_api_key' | 'tvdb_api_key' | 'metadata_provider_preference'
+  >
+>;
+
 /** The settings `GET /api/settings` masks. */
 // The fields the bulk schema reads null for, as unset; GET shows each as null
 // when it is blank, so a body sent back changes nothing there.
@@ -286,21 +293,24 @@ export class SettingsDataService implements SettingDto {
 
   @OnEvent(MaintainerrEvent.Settings_Updated)
   handleMetadataSettingsUpdate(payload: {
-    settings: {
-      tmdb_api_key?: string | null;
-      tvdb_api_key?: string | null;
-      metadata_provider_preference?: MetadataProviderPreference;
-    };
+    oldSettings: MetadataSettingsSnapshot;
+    settings: MetadataSettingsSnapshot;
   }) {
-    if ('tmdb_api_key' in payload.settings) {
+    // Only what the save changed: the rest is what it read, which a save in
+    // between may have changed.
+    const changed = (key: keyof MetadataSettingsSnapshot) =>
+      key in payload.settings &&
+      payload.settings[key] !== payload.oldSettings?.[key];
+
+    if (changed('tmdb_api_key')) {
       this.tmdb_api_key = payload.settings.tmdb_api_key ?? undefined;
     }
 
-    if ('tvdb_api_key' in payload.settings) {
+    if (changed('tvdb_api_key')) {
       this.tvdb_api_key = payload.settings.tvdb_api_key ?? undefined;
     }
 
-    if ('metadata_provider_preference' in payload.settings) {
+    if (changed('metadata_provider_preference')) {
       this.metadata_provider_preference =
         payload.settings.metadata_provider_preference ??
         MetadataProviderPreference.TMDB_PRIMARY;
@@ -558,13 +568,13 @@ export class SettingsDataService implements SettingDto {
    * does not re-hydrate the in-memory snapshot; callers that need the snapshot
    * refreshed call init() afterwards.
    */
-  public async saveSettings(settings: Settings): Promise<Settings> {
+  public async saveSettings(settings: Partial<Settings>): Promise<Settings> {
     const settingsDb = await this.settingsRepo.findOne({ where: {} });
 
-    const updatedSettings = await this.settingsRepo.save({
-      ...settingsDb,
-      ...settings,
-    });
+    // Only the given columns: the rest of the row as read here would undo
+    // what another save wrote since.
+    await this.settingsRepo.save({ id: settingsDb?.id, ...settings });
+    const updatedSettings = { ...settingsDb, ...settings };
 
     this.eventEmitter.emit(MaintainerrEvent.Settings_Updated, {
       oldSettings: settingsDb,
@@ -585,7 +595,7 @@ export class SettingsDataService implements SettingDto {
     const settingsDb = await this.settingsRepo.findOne({ where: {} });
     if (!settingsDb) return;
 
-    await this.settingsRepo.save({ ...settingsDb, ...details });
+    await this.settingsRepo.save({ id: settingsDb.id, ...details });
 
     // Sync in-memory state so subsequent reads are consistent
     if (details.plex_hostname !== undefined)
