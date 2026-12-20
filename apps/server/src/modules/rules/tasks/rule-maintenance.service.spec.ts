@@ -1,4 +1,6 @@
+import { Repository } from 'typeorm';
 import { createMockLogger } from '../../../../test/utils/data';
+import { Exclusion } from '../entities/exclusion.entities';
 import { RuleMaintenanceService } from './rule-maintenance.service';
 
 describe('RuleMaintenanceService', () => {
@@ -34,6 +36,7 @@ describe('RuleMaintenanceService', () => {
       delete: jest.fn(),
     };
     const collectionsService = { removeStaleCollectionMedia: jest.fn() };
+    const exclusionRepo = { update: jest.fn() };
 
     const service = new RuleMaintenanceService(
       { createJob: jest.fn(), updateJob: jest.fn() } as any,
@@ -45,6 +48,7 @@ describe('RuleMaintenanceService', () => {
       collectionRepo as any,
       { getService: jest.fn().mockResolvedValue(mediaServer) } as any,
       collectionsService as any,
+      exclusionRepo as unknown as Repository<Exclusion>,
     );
 
     return {
@@ -53,6 +57,7 @@ describe('RuleMaintenanceService', () => {
       mediaServer,
       collectionRepo,
       collectionsService,
+      exclusionRepo,
     };
   };
 
@@ -63,13 +68,18 @@ describe('RuleMaintenanceService', () => {
     [true, [{ id: 2 }]],
     [false, []],
   ])(
-    'prunes collections no rule group owns only while the media server is reachable (%s)',
+    'prunes collections no rule group owns and types exclusions only while the media server is reachable (%s)',
     async (reachable, pruned) => {
-      const { service, collectionRepo, collectionsService } = createService({
-        reachable,
-        collections: [{ id: 1 }, { id: 2 }],
-        ruleGroups: [{ collection: { id: 1 } }],
-      });
+      const { service, collectionRepo, collectionsService, exclusionRepo } =
+        createService({
+          reachable,
+          collections: [{ id: 1 }, { id: 2 }],
+          ruleGroups: [{ collection: { id: 1 } }],
+          exclusions: [{ id: 1, mediaServerId: '11', type: null }],
+          getMetadataBatch: jest
+            .fn()
+            .mockResolvedValue([{ id: '11', type: 'movie' }]),
+        });
 
       await (service as any).executeTask();
 
@@ -79,8 +89,30 @@ describe('RuleMaintenanceService', () => {
       expect(
         collectionsService.removeStaleCollectionMedia,
       ).toHaveBeenCalledTimes(reachable ? 1 : 0);
+      expect(exclusionRepo.update).toHaveBeenCalledTimes(reachable ? 1 : 0);
     },
   );
+
+  // The exclusions view lists typed rows only. The startup backfill that
+  // typed them had not run since #2330.
+  it('types an untyped exclusion from the media server', async () => {
+    const { service, exclusionRepo } = createService({
+      exclusions: [
+        { id: 1, mediaServerId: '11', type: null },
+        { id: 2, mediaServerId: '12', type: 'show' },
+      ],
+      getMetadataBatch: jest.fn().mockResolvedValue([
+        { id: '11', type: 'season' },
+        { id: '12', type: 'show' },
+      ]),
+    });
+
+    await (
+      service as unknown as { executeTask: () => Promise<void> }
+    ).executeTask();
+
+    expect(exclusionRepo.update.mock.calls).toEqual([[1, { type: 'season' }]]);
+  });
 
   it('removes an exclusion only when the media server confirms the item is gone', async () => {
     const { service, rulesService } = createService({

@@ -2,14 +2,10 @@ import { MediaItemType } from '@maintainerr/contracts';
 import { Injectable, OnModuleInit } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
-import { readItemPresence } from '../../api/media-server/item-presence.util';
-import { MediaServerFactory } from '../../api/media-server/media-server.factory';
 import { Collection } from '../../collections/entities/collection.entities';
 import { MaintainerrLogger } from '../../logging/logs.service';
-import { SettingsOperationsService } from '../../settings/settings-operations.service';
 import { Exclusion } from '../entities/exclusion.entities';
 import { RuleGroup } from '../entities/rule-group.entities';
-import { RulesService } from '../rules.service';
 
 /**
  * Map of legacy integer-as-string type values to MediaItemType strings.
@@ -25,9 +21,6 @@ const LEGACY_INT_TO_MEDIA_TYPE: Record<string, MediaItemType> = {
 @Injectable()
 export class ExclusionTypeCorrectorService implements OnModuleInit {
   constructor(
-    private readonly mediaServerFactory: MediaServerFactory,
-    private readonly settingsOperationsService: SettingsOperationsService,
-    private readonly rulesService: RulesService,
     @InjectRepository(Exclusion)
     private readonly exclusionRepo: Repository<Exclusion>,
     @InjectRepository(Collection)
@@ -45,14 +38,6 @@ export class ExclusionTypeCorrectorService implements OnModuleInit {
       // This MUST complete before the app accepts requests to prevent
       // the collection-clearing race condition (Bug #2358).
       await this.convertLegacyIntegerTypes();
-
-      // Backfill null exclusion types by fetching metadata from the media server.
-      // Only runs work when there are exclusions with null types (typically once
-      // after migration). Subsequent startups return immediately.
-      const isSetup = await this.settingsOperationsService.testSetup();
-      if (isSetup) {
-        await this.correctExclusionTypes();
-      }
     } catch (error) {
       this.logger.warn('Exclusion type corrections failed');
       this.logger.debug(error);
@@ -125,48 +110,5 @@ export class ExclusionTypeCorrectorService implements OnModuleInit {
       }
       await this.ruleGroupRepo.save(ruleGroupsWithLegacyType);
     }
-  }
-
-  private async correctExclusionTypes() {
-    // get all exclusions without a type
-    const exclusionsWithoutType = await this.exclusionRepo
-      .createQueryBuilder('exclusion')
-      .where('type is null')
-      .getMany();
-
-    if (exclusionsWithoutType.length === 0) {
-      return;
-    }
-
-    this.logger.log(
-      `Backfilling type for ${exclusionsWithoutType.length} exclusion(s) from media server metadata - this may take a moment on first run`,
-    );
-
-    const mediaServer = await this.mediaServerFactory.getService();
-
-    // Neither typed nor confirmed gone: the row stays untyped and the next
-    // startup retries it.
-    const { found, missing } = await readItemPresence(
-      mediaServer,
-      exclusionsWithoutType.map((el) => el.mediaServerId),
-      (error) => this.logger.debug(error),
-    );
-
-    const corrected: typeof exclusionsWithoutType = [];
-    for (const el of exclusionsWithoutType) {
-      const metaData = found.get(el.mediaServerId);
-      if (metaData) {
-        el.type = metaData.type;
-        corrected.push(el);
-      } else if (missing.has(el.mediaServerId)) {
-        await this.rulesService.removeExclusion(el.id);
-      }
-    }
-
-    // Save only the rows that received a type: saving the full list would
-    // re-insert the exclusions removed above.
-    await this.exclusionRepo.save(corrected);
-
-    this.logger.log('Exclusion type backfill complete');
   }
 }
