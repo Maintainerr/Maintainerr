@@ -65,10 +65,17 @@ export class MetadataService {
 
   @OnEvent(MaintainerrEvent.Settings_Updated)
   handleSettingsUpdate(payload: {
+    oldSettings: { metadata_provider_preference?: MetadataProviderPreference };
     settings: { metadata_provider_preference?: MetadataProviderPreference };
   }) {
-    if (payload.settings.metadata_provider_preference) {
-      this.preference = payload.settings.metadata_provider_preference;
+    // Only a save that changed it: any other carries the value it read, which
+    // a save in between may have changed.
+    const preference = payload.settings.metadata_provider_preference;
+    if (
+      preference &&
+      preference !== payload.oldSettings?.metadata_provider_preference
+    ) {
+      this.preference = preference;
     }
   }
 
