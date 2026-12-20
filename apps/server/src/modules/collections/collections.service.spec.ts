@@ -803,6 +803,27 @@ describe('CollectionsService', () => {
     expect(mediaServer.deleteCollection).not.toHaveBeenCalled();
   });
 
+  // Saved, the update was answered as failed when its log write then failed.
+  it('reports a saved update whose log write fails', async () => {
+    const dbCollection = createCollection({ id: 37, mediaServerId: null });
+    collectionRepo.findOne.mockResolvedValue(dbCollection);
+    collectionRepo.save.mockImplementation(async (c) => c as Collection);
+    jest
+      .spyOn(service, 'addLogRecord')
+      .mockRejectedValueOnce(new Error('database or disk is full'));
+
+    const result = await service.updateCollection({
+      id: 37,
+      title: 'Renamed',
+      type: dbCollection.type,
+      libraryId: dbCollection.libraryId,
+      isActive: true,
+      arrAction: dbCollection.arrAction,
+    });
+
+    expect(result?.dbCollection?.title).toBe('Renamed');
+  });
+
   // #3344 on the save path: a media server hiccup while a rule group is saved
   // must not drop the link or delete the collection either.
   it('keeps the link and skips the media server update when the save-time lookup fails', async () => {
