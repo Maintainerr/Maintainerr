@@ -1307,9 +1307,16 @@ export class SettingsOperationsService {
     return (
       url.slice(0, authorityStart).toLowerCase() +
       url.slice(authorityStart, hostStart) +
-      url.slice(hostStart, authorityEnd).toLowerCase() +
+      this.lowercaseEachCharacter(url.slice(hostStart, authorityEnd)) +
       url.slice(authorityEnd)
     );
+  }
+
+  // Each character on its own: lowered as a whole, a capital sigma that ends
+  // a word becomes the final sigma, which the URL parser reads as another
+  // host than the one typed.
+  private lowercaseEachCharacter(text: string | undefined) {
+    return text && Array.from(text, (char) => char.toLowerCase()).join('');
   }
 
   private stripPlexProtocolPrefix(hostname: string | null | undefined) {
@@ -1337,7 +1344,9 @@ export class SettingsOperationsService {
     port: number | null | undefined;
     fallbackSsl: number | null | undefined;
   }) {
-    const normalizedHostnameInput = hostname?.trim().toLowerCase();
+    const normalizedHostnameInput = this.lowercaseEachCharacter(
+      hostname?.trim(),
+    );
     const normalizedHostname = this.stripPlexProtocolPrefix(
       normalizedHostnameInput,
     );
