@@ -2478,11 +2478,15 @@ export class CollectionsService {
 
       const dbResp: ICollection = await this.saveCollection(updated);
 
+      // Saved: a log write that fails now does not make the update a failure.
       await this.addLogRecord(
         { id: dbResp.id } as Collection,
         "Successfully updated the collection's settings",
         ECollectionLogType.COLLECTION,
-      );
+      ).catch((error: unknown) => {
+        this.logger.warn(`Could not log the update of collection ${dbResp.id}`);
+        this.logger.debug(error);
+      });
 
       return { dbCollection: dbResp };
     } catch (error) {
