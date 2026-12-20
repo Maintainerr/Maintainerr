@@ -484,26 +484,32 @@ describe('SettingsOperationsService', () => {
     expect(settingsDataService.saveSettings).not.toHaveBeenCalled();
   });
 
-  it('treats equivalent Plex host representations as unchanged for auth enforcement', async () => {
-    settingsRepo.findOne.mockResolvedValue(
-      createSettings({
-        plex_auth_token: null,
-        plex_hostname: 'plex.local',
+  it.each([
+    ['plex.local', 'HTTP://PLEX.LOCAL'],
+    ['νασ.example', 'ΝΑΣ.Example'],
+  ])(
+    'treats %s and %s as the same Plex host for auth enforcement',
+    async (stored, sent) => {
+      settingsRepo.findOne.mockResolvedValue(
+        createSettings({
+          plex_auth_token: null,
+          plex_hostname: stored,
+          plex_port: 32400,
+          plex_ssl: 0,
+        }),
+      );
+
+      const response = await service.updateSettings({
+        applicationTitle: 'Maintainerr Dev',
+        plex_hostname: sent,
         plex_port: 32400,
         plex_ssl: 0,
-      }),
-    );
+      });
 
-    const response = await service.updateSettings({
-      applicationTitle: 'Maintainerr Dev',
-      plex_hostname: 'HTTP://PLEX.LOCAL',
-      plex_port: 32400,
-      plex_ssl: 0,
-    });
-
-    expect(response).toEqual({ status: 'OK', code: 1, message: 'Success' });
-    expect(settingsDataService.saveSettings).toHaveBeenCalledTimes(1);
-  });
+      expect(response).toEqual({ status: 'OK', code: 1, message: 'Success' });
+      expect(settingsDataService.saveSettings).toHaveBeenCalledTimes(1);
+    },
+  );
 
   it('normalizes Plex hostname and derives ssl before saving', async () => {
     await service.updateSettings(
@@ -770,5 +776,36 @@ describe('SettingsOperationsService', () => {
     )?.[0] as Settings;
     expect(saved.streamystats_url).toBeNull();
     expect(streamystats.init).toHaveBeenCalled();
+  });
+
+  // JavaScript lowers a capital sigma before a hyphen to the final sigma,
+  // which the URL parser reads as another host than the one typed.
+  it.each([
+    [
+      'an *arr URL',
+      async () => {
+        await service.addRadarrSetting({
+          serverName: 'Arr',
+          url: 'http://ΝΑΣ-01.Example:7878',
+          apiKey: 'api-key',
+        });
+        return (radarrSettingsRepo.save.mock.calls[0][0] as RadarrSettings).url;
+      },
+    ],
+    [
+      'the Plex hostname',
+      async () => {
+        await service.updateSettings(
+          createSettings({ plex_hostname: 'ΝΑΣ-01.Example', plex_port: 7878 }),
+        );
+        const saved = settingsDataService.saveSettings.mock
+          .calls[0][0] as Settings;
+        return `http://${saved.plex_hostname}:7878`;
+      },
+    ],
+  ])('saves %s with the host it was typed with', async (_case, save) => {
+    expect(new URL(await save()).host).toBe(
+      new URL('http://ΝΑΣ-01.Example:7878').host,
+    );
   });
 });
