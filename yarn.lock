@@ -2883,7 +2883,7 @@ __metadata:
     "@typescript-eslint/parser": "npm:^8.76.0"
     axios: "npm:^1.22.0"
     better-sqlite3: "npm:^13.2.0"
-    canvas: "npm:^3.2.4"
+    canvas: "npm:^3.2.5"
     chalk: "npm:^4.1.2"
     compression: "npm:^1.8.2"
     cron-validator: "npm:^1.4.0"
@@ -6990,14 +6990,14 @@ __metadata:
   languageName: node
   linkType: hard
 
-"canvas@npm:^3.2.4":
-  version: 3.2.4
-  resolution: "canvas@npm:3.2.4"
+"canvas@npm:^3.2.5":
+  version: 3.2.5
+  resolution: "canvas@npm:3.2.5"
   dependencies:
     node-addon-api: "npm:^7.0.0"
     node-gyp: "npm:latest"
     prebuild-install: "npm:^7.1.3"
-  checksum: 10c0/78e7f5cf927935c1dfef8e03792186d4b8022c4bed679b6f5bdbb8c096a8e76e356cac9bebe49dc9f7a65cd27e009f7de8a1d226024f06575439378f41b84aa1
+  checksum: 10c0/89ee35237f68421cc35e09c351202650b963db94b9de6b26f17fec193e60ab57026acbaf7a374e9809ac620ba84823ceed5808dbfc766501b40beb58018dc0c9
   languageName: node
   linkType: hard
 
