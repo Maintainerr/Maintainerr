@@ -89,6 +89,6 @@
     "vitest": "^5.1.2"
   },
   "optionalDependencies": {
-    "rolldown": "^1.5.0"
+    "rolldown": "^1.5.1"
   }
 }
