@@ -68,6 +68,7 @@ import {
   BACKGROUND_CONNECTION_TEST_TIMEOUT_MS,
   NO_TIMEOUT,
 } from '../../lib/httpTimeouts';
+import { rejectWebPage } from '../../lib/webPageAnswer';
 import type { ArrLookupCache } from '../../../rules/helpers/arr-lookup-cache';
 import {
   isBlankMediaServerId,
@@ -232,7 +233,9 @@ export class JellyfinAdapterService implements IMediaServerService {
     if (!retryingSdkInstances.has(api.axiosInstance)) {
       // Typed by axios's ESM declarations (see the axios import), which no
       // longer match the CJS ones since axios 1.19 (axios/axios#11151).
-      applyHttpRetry(api.axiosInstance as AxiosInstance);
+      applyHttpRetry(api.axiosInstance as AxiosInstance, {
+        onResponse: rejectWebPage,
+      });
       retryingSdkInstances.add(api.axiosInstance);
     }
 
