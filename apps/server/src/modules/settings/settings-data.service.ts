@@ -167,6 +167,8 @@ export class SettingsDataService implements SettingDto {
 
   telemetryEnabled: boolean | null;
 
+  private lastTurn: Promise<unknown> = Promise.resolve();
+
   constructor(
     @InjectRepository(Settings)
     private readonly settingsRepo: Repository<Settings>,
@@ -182,7 +184,11 @@ export class SettingsDataService implements SettingDto {
     logger.setContext(SettingsDataService.name);
   }
 
-  public async init() {
+  public init(): Promise<void> {
+    return this.inTurn(() => this.loadSettings());
+  }
+
+  private async loadSettings(): Promise<void> {
     const settingsDb = await this.settingsRepo.findOne({
       where: {},
     });
@@ -280,7 +286,7 @@ export class SettingsDataService implements SettingDto {
         // can take. Null stays "predates the setting, still to be asked".
         telemetryEnabled: true,
       });
-      await this.init();
+      await this.loadSettings();
     }
   }
 
@@ -552,19 +558,34 @@ export class SettingsDataService implements SettingDto {
   }
 
   /**
-   * Persist a full settings object and emit the Settings_Updated event.
+   * Persist the given settings and emit the Settings_Updated event.
    *
    * Low-level persistence used by SettingsOperationsService's coordination methods. It
    * does not re-hydrate the in-memory snapshot; callers that need the snapshot
    * refreshed call init() afterwards.
    */
-  public async saveSettings(settings: Settings): Promise<Settings> {
+  public saveSettings(settings: Partial<Settings>): Promise<Settings> {
+    return this.inTurn(() => this.writeSettings(settings));
+  }
+
+  // One at a time: listeners act on what a save's event shows as changed, and
+  // a reload must not put back in memory what was changed after it read.
+  private inTurn<T>(work: () => Promise<T>): Promise<T> {
+    const turn = this.lastTurn.then(work);
+    this.lastTurn = turn.catch(() => undefined);
+    return turn;
+  }
+
+  private async writeSettings(settings: Partial<Settings>): Promise<Settings> {
     const settingsDb = await this.settingsRepo.findOne({ where: {} });
 
-    const updatedSettings = await this.settingsRepo.save({
-      ...settingsDb,
-      ...settings,
-    });
+    // Only the given columns: the rest of the row as read here would undo a
+    // Plex sign-in or failover stored since. But all of them: save() leaves
+    // out what its own read shows as stored.
+    if (Object.keys(settings).length > 0) {
+      await this.settingsRepo.update({ id: settingsDb.id }, settings);
+    }
+    const updatedSettings = { ...settingsDb, ...settings };
 
     this.eventEmitter.emit(MaintainerrEvent.Settings_Updated, {
       oldSettings: settingsDb,
@@ -579,13 +600,19 @@ export class SettingsDataService implements SettingDto {
    * reload or re-initialization cycle. Used by PlexApiService during failover
    * to persist the new connection details and machineId.
    */
-  public async updatePlexConnectionDetails(
+  public updatePlexConnectionDetails(
+    details: PlexConnectionSettingsUpdate,
+  ): Promise<void> {
+    return this.inTurn(() => this.writePlexConnectionDetails(details));
+  }
+
+  private async writePlexConnectionDetails(
     details: PlexConnectionSettingsUpdate,
   ): Promise<void> {
     const settingsDb = await this.settingsRepo.findOne({ where: {} });
     if (!settingsDb) return;
 
-    await this.settingsRepo.save({ ...settingsDb, ...details });
+    await this.settingsRepo.update({ id: settingsDb.id }, details);
 
     // Sync in-memory state so subsequent reads are consistent
     if (details.plex_hostname !== undefined)
