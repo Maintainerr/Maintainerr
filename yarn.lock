@@ -2897,7 +2897,7 @@ __metadata:
     mime-types: "npm:^3.0.2"
     nestjs-zod: "npm:^5.6.0"
     node-cache: "npm:^5.1.2"
-    nodemailer: "npm:10.6.6"
+    nodemailer: "npm:10.6.8"
     openpgp: "npm:^6.3.3"
     prettier: "npm:^3.10.3"
     read-last-lines: "npm:^1.10.0"
@@ -12811,10 +12811,10 @@ __metadata:
   languageName: node
   linkType: hard
 
-"nodemailer@npm:10.6.6":
-  version: 10.6.6
-  resolution: "nodemailer@npm:10.6.6"
-  checksum: 10c0/431d7b5eb30eb26da923e43bb94a9e7b0dad719ef81db5a71e3a57366757646c23bfad777c6e3d628ef095b187902389fea16102533e092a544345b9d26dd4df
+"nodemailer@npm:10.6.8":
+  version: 10.6.8
+  resolution: "nodemailer@npm:10.6.8"
+  checksum: 10c0/ba3f80aaf768d0cc7d7d2288063d72240e5d624f67d3a044bbd9feec34c3a77fa35d17ec206b6ef16376b34ec2d696ac498a6bd239585f3c3e3fb187314e1d00
   languageName: node
   linkType: hard
 
