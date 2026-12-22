@@ -2968,7 +2968,7 @@ __metadata:
     react-konva: "npm:^19.3.2"
     react-markdown: "npm:10.1.0"
     react-movable: "npm:^3.4.1"
-    react-router-dom: "npm:^7.18.7"
+    react-router-dom: "npm:^7.18.8"
     react-select: "npm:^5.10.2"
     react-toastify: "npm:^11.2.0"
     reconnecting-eventsource: "npm:^1.6.5"
@@ -14445,21 +14445,21 @@ __metadata:
   languageName: node
   linkType: hard
 
-"react-router-dom@npm:^7.18.7":
-  version: 7.18.7
-  resolution: "react-router-dom@npm:7.18.7"
+"react-router-dom@npm:^7.18.8":
+  version: 7.18.8
+  resolution: "react-router-dom@npm:7.18.8"
   dependencies:
-    react-router: "npm:7.18.7"
+    react-router: "npm:7.18.8"
   peerDependencies:
     react: ">=18"
     react-dom: ">=18"
-  checksum: 10c0/3fab30eca16a629d379c166d51f541fd710facc38a344931dd4ee9889f47100fe011a34a10eec00d6f39eb3a9b7a21beeea541896597311cba28d31a4480d077
+  checksum: 10c0/60ddf02a12a481e7af21c3768e7ece39022b6077ef928741d2fc376a4e5ab4a4c1304d0933eb92c19738646715bc2a9def0476bf081a83802421e189c710a0a5
   languageName: node
   linkType: hard
 
-"react-router@npm:7.18.7":
-  version: 7.18.7
-  resolution: "react-router@npm:7.18.7"
+"react-router@npm:7.18.8":
+  version: 7.18.8
+  resolution: "react-router@npm:7.18.8"
   dependencies:
     cookie: "npm:^1.0.1"
     set-cookie-parser: "npm:^2.6.0"
@@ -14472,7 +14472,7 @@ __metadata:
       optional: true
     react-dom:
       optional: true
-  checksum: 10c0/6c7010ae75e15d55c663921f7e7083ec2bbb4859d70158f11e24f28f97132317abf9aaa4a2545b34da35623ee26a67f0367016c1d10a9c261f5c7ae518e352d0
+  checksum: 10c0/1d376955beb462696f73caff9d248459b0176cbe9c8d47f391400d322450f2ef576885a7c289141294b38138430c23045d76ad193481641237101f688ee9da94
   languageName: node
   linkType: hard
 
