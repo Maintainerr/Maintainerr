@@ -228,9 +228,15 @@ describe('SettingsOperationsService', () => {
       jellyfin_api_key: 'jellyfin-key',
     });
 
-    expect(settingsDataService.saveSettings).toHaveBeenCalledWith(
-      expect.objectContaining({ jellyfin_user_id: 'admin-1' }),
-    );
+    // Nothing else: written back, the row read before the connection test
+    // undid what another route saved while it ran, such as a new title.
+    expect(settingsDataService.saveSettings).toHaveBeenCalledWith({
+      jellyfin_url: 'http://jellyfin.local',
+      jellyfin_api_key: 'jellyfin-key',
+      jellyfin_user_id: 'admin-1',
+      jellyfin_server_name: null,
+      media_server_type: MediaServerType.JELLYFIN,
+    });
   });
 
   it('revokes the stored Plex token and keeps the server settings when clearing it', async () => {
@@ -317,20 +323,8 @@ describe('SettingsOperationsService', () => {
 
     await service.patchSettings(body);
 
-    expect(settingsDataService.saveSettings).toHaveBeenCalledWith(
-      expect.objectContaining({
-        plex_auth_token: 'pl.x-token-1',
-        jellyfin_api_key: 'jellyfin-key',
-        emby_api_key: 'emby-key-12',
-        seerr_api_key: ' seerr-key',
-        ombi_api_key: 'ombi-key-2',
-        tautulli_api_key: 'tautulli-key',
-        tmdb_api_key: '',
-        tvdb_api_key: '       ',
-        tracearr_api_key: ' tracearr-key ',
-        download_client_password: 'pass-word-12',
-      }),
-    );
+    // Nothing changed, so nothing is written, a mask least of all.
+    expect(settingsDataService.saveSettings).toHaveBeenCalledWith({});
   });
 
   it('keeps secrets out of the revision GET returns', async () => {
@@ -373,15 +367,9 @@ describe('SettingsOperationsService', () => {
       applicationTitle: 'New title',
     });
 
-    expect(settingsDataService.saveSettings).toHaveBeenCalledWith(
-      expect.objectContaining({
-        download_client_type: DownloadClientType.QBITTORRENT,
-        download_client_delete_data: false,
-        tautulli_url: 'http://tautulli.local',
-        media_server_type: MediaServerType.PLEX,
-        applicationTitle: 'New title',
-      }),
-    );
+    expect(settingsDataService.saveSettings).toHaveBeenCalledWith({
+      applicationTitle: 'New title',
+    });
   });
 
   it.each([
@@ -529,27 +517,53 @@ describe('SettingsOperationsService', () => {
     );
   });
 
-  it('keeps plex_ssl when a partial update omits the Plex connection fields', async () => {
+  it('leaves the Plex token to signing in when the connection changes', async () => {
+    await service.patchSettings({ plex_hostname: 'new-plex.local' });
+
+    expect(settingsDataService.saveSettings).toHaveBeenCalledWith(
+      expect.not.objectContaining({ plex_auth_token: expect.anything() }),
+    );
+  });
+
+  // Another save may clear the client after this one read it, which left the
+  // replacement with the default options: delete the files, at ratio 0.5.
+  it('stores a replaced download client with the options it keeps', async () => {
+    const options = {
+      download_client_delete_data: false,
+      download_client_fallback_ratio: 1.75,
+    };
+    settingsRepo.findOne.mockResolvedValue(
+      createSettings({ download_client_url: 'http://old.local', ...options }),
+    );
+
+    await service.patchSettings({ download_client_url: 'http://new.local' });
+
+    expect(settingsDataService.saveSettings).toHaveBeenCalledWith({
+      download_client_url: 'http://new.local',
+      ...options,
+    });
+  });
+
+  // Normalizing the stored connection wrote plex_ssl 0 where it was null,
+  // over a first Plex setup saved meanwhile.
+  it('leaves the Plex connection alone when an update does not change it', async () => {
     settingsRepo.findOne.mockResolvedValue(
       createSettings({
         plex_hostname: 'abc.plex.direct',
         plex_port: 32400,
-        plex_ssl: 1,
+        plex_ssl: null,
       }),
     );
 
     const response = await service.patchSettings({
       applicationTitle: 'Maintainerr Dev',
+      plex_port: 32400,
     });
 
     expect(response).toEqual({ status: 'OK', code: 1, message: 'Success' });
-    expect(settingsDataService.saveSettings).toHaveBeenCalledWith(
-      expect.objectContaining({
-        plex_hostname: 'abc.plex.direct',
-        plex_port: 32400,
-        plex_ssl: 1,
-      }),
-    );
+    expect(settingsDataService.saveSettings).toHaveBeenCalledWith({
+      applicationTitle: 'Maintainerr Dev',
+    });
   });
 
   it('lets an explicit plex_ssl update turn ssl off for a bare hostname', async () => {
@@ -641,24 +655,62 @@ describe('SettingsOperationsService', () => {
     },
   );
 
-  it('keeps the case of the Seerr and Tautulli paths on any bulk save', async () => {
-    // Every bulk save lowered both stored URLs, the Jobs page's included, so
-    // a Seerr behind /Media/Seerr broke when the schedules were saved.
-    settingsRepo.findOne.mockResolvedValue(
-      createSettings({
-        seerr_url: 'HTTP://Seerr.LOCAL/Media/Seerr',
-        tautulli_url: 'http://Tautulli.local/Media/Tautulli',
-      }),
-    );
-
-    await service.patchSettings({ rules_handler_job_cron: '0 * * * *' });
-
-    expect(settingsDataService.saveSettings).toHaveBeenCalledWith(
-      expect.objectContaining({
-        seerr_url: 'http://seerr.local/Media/Seerr',
+  // Every bulk save lowered both stored URLs, so a Seerr behind /Media/Seerr
+  // broke when the Jobs page was saved. The schema drops the trailing slash an
+  // older version stored: sent back as GET shows it, that is no change; sent
+  // without the slash, it is a correction.
+  it.each([
+    ['sent back as GET shows it', 'http://Tautulli.local/Media/Tautulli/', {}],
+    [
+      'corrected',
+      'http://Tautulli.local/Media/Tautulli',
+      {
         tautulli_url: 'http://tautulli.local/Media/Tautulli',
-      }),
-    );
+        tautulli_api_key: 'tautulli-key',
+      },
+    ],
+  ])(
+    'keeps the case of a changed URL path, a stored URL %s',
+    async (_case, tautulliUrl, corrected) => {
+      const stored = createSettings({
+        tautulli_url: 'http://Tautulli.local/Media/Tautulli/',
+      });
+      settingsRepo.findOne.mockResolvedValue(stored);
+      const sent = {
+        revision: settingsRevision(stored),
+        seerr_url: 'http://Seerr.LOCAL/Media/Seerr',
+        tautulli_url: tautulliUrl,
+      };
+
+      await service.patchSettings(settingsUpdateSchema.parse(sent), sent);
+
+      expect(settingsDataService.saveSettings).toHaveBeenCalledWith({
+        seerr_url: 'http://seerr.local/Media/Seerr',
+        seerr_api_key: 'seerr-key',
+        ...corrected,
+      });
+    },
+  );
+
+  // A title saved from GET reloaded the running schedule with the stored one,
+  // tidied of a trailing space, over a schedule saved meanwhile.
+  it('reloads the collection schedule only when the request writes it', async () => {
+    const stored = createSettings({
+      collection_handler_job_cron: '0 2 * * * ',
+    });
+    settingsRepo.findOne.mockResolvedValue(stored);
+    const sent = {
+      revision: settingsRevision(stored),
+      applicationTitle: 'New title',
+      collection_handler_job_cron: '0 2 * * * ',
+    };
+
+    await service.patchSettings(settingsUpdateSchema.parse(sent), sent);
+
+    expect(settingsDataService.saveSettings).toHaveBeenCalledWith({
+      applicationTitle: 'New title',
+    });
+    expect(internalApi.getApi).not.toHaveBeenCalled();
   });
 
   it('validates stored Plex auth tokens without requiring server settings', async () => {
