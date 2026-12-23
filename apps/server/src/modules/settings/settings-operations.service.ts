@@ -89,6 +89,11 @@ const mediaServerKeys: Record<MediaServerType, keyof Settings> = {
   [MediaServerType.PLEX]: 'plex_auth_token',
 };
 
+// The service a setting belongs to, which its name starts with. Signing in to
+// Plex saves the token on its own.
+const serviceOf = (key: string): string =>
+  key === 'plex_auth_token' ? key : key.split('_')[0];
+
 @Injectable()
 export class SettingsOperationsService {
   constructor(
@@ -301,10 +306,7 @@ export class SettingsOperationsService {
 
   public async removeTautulliSetting() {
     try {
-      const settingsDb = await this.settingsRepo.findOne({ where: {} });
-
       await this.settingsDataService.saveSettings({
-        ...settingsDb,
         tautulli_url: null,
         tautulli_api_key: null,
       });
@@ -324,10 +326,7 @@ export class SettingsOperationsService {
     settings: TautulliSetting,
   ): Promise<BasicResponseDto> {
     try {
-      const settingsDb = await this.settingsRepo.findOne({ where: {} });
-
       await this.settingsDataService.saveSettings({
-        ...settingsDb,
         tautulli_url: settings.url,
         tautulli_api_key: settings.api_key,
       });
@@ -347,10 +346,7 @@ export class SettingsOperationsService {
     enabled: boolean,
   ): Promise<BasicResponseDto> {
     try {
-      const settingsDb = await this.settingsRepo.findOne({ where: {} });
-
       await this.settingsDataService.saveSettings({
-        ...settingsDb,
         telemetryEnabled: enabled,
       });
 
@@ -366,10 +362,7 @@ export class SettingsOperationsService {
 
   public async removeStreamystatsSetting() {
     try {
-      const settingsDb = await this.settingsRepo.findOne({ where: {} });
-
       await this.settingsDataService.saveSettings({
-        ...settingsDb,
         streamystats_url: null,
       });
 
@@ -388,10 +381,7 @@ export class SettingsOperationsService {
     settings: StreamystatsSetting,
   ): Promise<BasicResponseDto> {
     try {
-      const settingsDb = await this.settingsRepo.findOne({ where: {} });
-
       await this.settingsDataService.saveSettings({
-        ...settingsDb,
         streamystats_url: settings.url,
       });
 
@@ -408,10 +398,7 @@ export class SettingsOperationsService {
 
   public async removeTracearrSetting(): Promise<BasicResponseDto> {
     try {
-      const settingsDb = await this.settingsRepo.findOne({ where: {} });
-
       await this.settingsDataService.saveSettings({
-        ...settingsDb,
         tracearr_url: null,
         tracearr_api_key: null,
         tracearr_server_id: null,
@@ -432,8 +419,6 @@ export class SettingsOperationsService {
     settings: TracearrSetting,
   ): Promise<BasicResponseDto> {
     try {
-      const settingsDb = await this.settingsRepo.findOne({ where: {} });
-
       // A chosen server wins: it is only ever offered when Tracearr has several
       // of the configured type and nothing can pick between them.
       const serverId =
@@ -472,7 +457,6 @@ export class SettingsOperationsService {
       }
 
       await this.settingsDataService.saveSettings({
-        ...settingsDb,
         tracearr_url: settings.url,
         tracearr_api_key: settings.api_key,
         tracearr_server_id: serverId,
@@ -506,9 +490,7 @@ export class SettingsOperationsService {
         return;
       }
 
-      const settingsDb = await this.settingsRepo.findOne({ where: {} });
       await this.settingsDataService.saveSettings({
-        ...settingsDb,
         tracearr_server_id: null,
       });
       await this.settingsDataService.init();
@@ -540,13 +522,10 @@ export class SettingsOperationsService {
 
   public async removeDownloadClientSetting() {
     try {
-      const settingsDb = await this.settingsRepo.findOne({ where: {} });
-
       // Clear the whole integration config, not just the connection fields, so
       // a removed download client leaves no stale cleanup options behind (and a
       // later reconfigure starts from defaults).
       await this.settingsDataService.saveSettings({
-        ...settingsDb,
         download_client_type: null,
         download_client_url: null,
         download_client_username: null,
@@ -570,10 +549,7 @@ export class SettingsOperationsService {
     settings: DownloadClientSetting,
   ): Promise<BasicResponseDto> {
     try {
-      const settingsDb = await this.settingsRepo.findOne({ where: {} });
-
       await this.settingsDataService.saveSettings({
-        ...settingsDb,
         download_client_type: settings.download_client_type,
         download_client_url: settings.download_client_url,
         download_client_username: settings.download_client_username || null,
@@ -595,10 +571,7 @@ export class SettingsOperationsService {
 
   public async removeSeerrSetting() {
     try {
-      const settingsDb = await this.settingsRepo.findOne({ where: {} });
-
       await this.settingsDataService.saveSettings({
-        ...settingsDb,
         seerr_url: null,
         seerr_api_key: null,
       });
@@ -618,10 +591,7 @@ export class SettingsOperationsService {
     settings: SeerrSetting,
   ): Promise<BasicResponseDto> {
     try {
-      const settingsDb = await this.settingsRepo.findOne({ where: {} });
-
       await this.settingsDataService.saveSettings({
-        ...settingsDb,
         seerr_url: settings.url,
         seerr_api_key: settings.api_key,
       });
@@ -639,10 +609,7 @@ export class SettingsOperationsService {
 
   public async removeOmbiSetting() {
     try {
-      const settingsDb = await this.settingsRepo.findOne({ where: {} });
-
       await this.settingsDataService.saveSettings({
-        ...settingsDb,
         ombi_url: null,
         ombi_api_key: null,
       });
@@ -662,10 +629,7 @@ export class SettingsOperationsService {
     settings: OmbiSetting,
   ): Promise<BasicResponseDto> {
     try {
-      const settingsDb = await this.settingsRepo.findOne({ where: {} });
-
       await this.settingsDataService.saveSettings({
-        ...settingsDb,
         ombi_url: settings.url,
         ombi_api_key: settings.api_key,
       });
@@ -780,7 +744,6 @@ export class SettingsOperationsService {
       }
 
       await this.settingsDataService.saveSettings({
-        ...settingsDb,
         jellyfin_url: settings.jellyfin_url,
         jellyfin_api_key: settings.jellyfin_api_key,
         jellyfin_user_id: userId || null,
@@ -820,12 +783,9 @@ export class SettingsOperationsService {
    */
   public async removeJellyfinSettings(): Promise<BasicResponseDto> {
     try {
-      const settingsDb = await this.settingsRepo.findOne({ where: {} });
-
       // Streamystats can't authenticate without Jellyfin credentials; clear
       // its URL alongside Jellyfin so we don't leave a half-configured state.
       await this.settingsDataService.saveSettings({
-        ...settingsDb,
         jellyfin_url: null,
         jellyfin_api_key: null,
         jellyfin_user_id: null,
@@ -990,7 +950,6 @@ export class SettingsOperationsService {
       }
 
       await this.settingsDataService.saveSettings({
-        ...settingsDb,
         emby_url: settings.emby_url,
         emby_api_key: settings.emby_api_key,
         emby_user_id: userId || null,
@@ -1025,10 +984,7 @@ export class SettingsOperationsService {
    */
   public async removeEmbySettings(): Promise<BasicResponseDto> {
     try {
-      const settingsDb = await this.settingsRepo.findOne({ where: {} });
-
       await this.settingsDataService.saveSettings({
-        ...settingsDb,
         emby_url: null,
         emby_api_key: null,
         emby_user_id: null,
@@ -1275,8 +1231,9 @@ export class SettingsOperationsService {
   /** Kept as its own route verb; updateSettings merges over the stored row too. */
   public async patchSettings(
     settings: Partial<Settings> & { revision?: string },
+    sent?: Record<string, unknown>,
   ): Promise<BasicResponseDto> {
-    return this.updateSettings(settings);
+    return this.updateSettings(settings, sent);
   }
 
   // Scheme and host are case-insensitive and stored lower-case, as a browser
@@ -1399,6 +1356,7 @@ export class SettingsOperationsService {
 
   public async updateSettings(
     settings: Partial<Settings> & { revision?: string },
+    sent?: Record<string, unknown>,
   ): Promise<BasicResponseDto> {
     try {
       const settingsDb = await this.settingsRepo.findOne({ where: {} });
@@ -1470,6 +1428,7 @@ export class SettingsOperationsService {
         selected &&
         !merged[mediaServerKeys[selected]]
       ) {
+        changes.media_server_type = null;
         merged.media_server_type = null;
       }
 
@@ -1518,7 +1477,26 @@ export class SettingsOperationsService {
         merged,
       );
 
-      await this.settingsDataService.saveSettings(merged);
+      // Only the services this request changes: the rest is the row as read
+      // above, and written back it would undo what another route saved in
+      // between. A changed one goes whole, or it would mix with such a save: a
+      // download client removed meanwhile left its replacement deleting files.
+      // A value sent back as GET shows it is no change, also when the schema
+      // tidied it on the way in (trimmed, a URL's trailing slash dropped).
+      const changedServices = Object.keys(changes)
+        .filter(
+          (key) =>
+            changes[key] !== undefined &&
+            changes[key] !== settingsDb[key] &&
+            (sent?.[key] === undefined || sent[key] !== settingsDb[key]),
+        )
+        .map(serviceOf);
+      const written = Object.fromEntries(
+        Object.entries(merged).filter(([key]) =>
+          changedServices.includes(serviceOf(key)),
+        ),
+      );
+      await this.settingsDataService.saveSettings(written);
 
       await this.settingsDataService.init();
       // After init: Plex re-initializes from these in-memory settings.
@@ -1536,11 +1514,8 @@ export class SettingsOperationsService {
         await this.revalidateMediaServerDependentSettings();
       }
 
-      // reload Collection handler job if changed
-      if (
-        settingsDb.collection_handler_job_cron !==
-        merged.collection_handler_job_cron
-      ) {
+      // reload Collection handler job if this request changed it
+      if ('collection_handler_job_cron' in written) {
         this.logger.log(
           `Collection Handler cron schedule changed.. Reloading job.`,
         );

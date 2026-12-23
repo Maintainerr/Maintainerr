@@ -21,12 +21,12 @@
   "dependencies": {
     "@headlessui/react": "^2.2.10",
     "@heroicons/react": "^1.0.6",
-    "@hookform/resolvers": "^7.0.15",
+    "@hookform/resolvers": "^7.0.22",
     "@lingui/core": "^6.13.0",
     "@lingui/react": "^6.13.0",
     "@maintainerr/contracts": "workspace:^",
     "@monaco-editor/react": "^4.7.0",
-    "@tanstack/react-query": "^5.108.7",
+    "@tanstack/react-query": "^5.108.9",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "axios": "^1.22.0",
@@ -43,7 +43,7 @@
     "react-konva": "^19.3.2",
     "react-markdown": "10.1.0",
     "react-movable": "^3.4.1",
-    "react-router-dom": "^7.18.7",
+    "react-router-dom": "^7.18.8",
     "react-select": "^5.10.2",
     "react-toastify": "^11.2.0",
     "reconnecting-eventsource": "^1.6.5",
@@ -58,7 +58,7 @@
     "not IE 11"
   ],
   "devDependencies": {
-    "@babel/core": "^8.1.7",
+    "@babel/core": "^8.1.9",
     "@eslint-react/eslint-plugin": "^5.30.9",
     "@eslint/js": "^10.0.1",
     "@lingui/babel-plugin-lingui-macro": "^6.13.0",
