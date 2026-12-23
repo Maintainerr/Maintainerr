@@ -15,6 +15,7 @@ import type { IConstants } from '../../../../contexts/constants-context'
 import { buildQuerySuccessResult } from '../../../../test-utils/queryResults'
 import { fireEvent, render, screen } from '../../../../test-utils/render'
 import { buildRuleGroup } from '../../../../test-utils/ruleGroups'
+import type { ICollection } from '../../../Collection'
 import RuleCreator from '../../Rule/RuleCreator'
 import AddModal, {
   getStoredLibraryFallbackState,
@@ -364,6 +365,31 @@ describe('AddModal', () => {
     expect(screen.getByLabelText<HTMLInputElement>('sonarr 2').checked).toBe(
       false,
     )
+  })
+
+  it('offers no poster for a clone, which would change the original', () => {
+    vi.mocked(useMediaServerLibraries).mockReturnValue(
+      buildQuerySuccessResult<MediaLibrary[]>([]),
+    )
+    vi.mocked(useRuleConstants).mockReturnValue(
+      buildQuerySuccessResult<IConstants>({ applications: [] }),
+    )
+    vi.mocked(useServarrSettings).mockReturnValue(
+      buildQuerySuccessResult<IServarrSetting[]>([]),
+    )
+
+    render(
+      <MemoryRouter>
+        <AddModal
+          isCloneMode
+          onCancel={vi.fn()}
+          onSuccess={vi.fn()}
+          editData={buildRuleGroup({ collection: { id: 42 } as ICollection })}
+        />
+      </MemoryRouter>,
+    )
+
+    expect(screen.getByText('Save first to enable poster upload.')).toBeTruthy()
   })
 
   // OR, the next rule's own operator, would collect what this AND holds back.
