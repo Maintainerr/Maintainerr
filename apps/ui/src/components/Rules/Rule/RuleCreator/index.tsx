@@ -5,7 +5,7 @@ import {
   MenuIcon,
 } from '@heroicons/react/solid'
 import { type MediaItemType, MediaType } from '@maintainerr/contracts'
-import { isEqual } from 'lodash-es'
+import { isEqual, noop } from 'lodash-es'
 import {
   type KeyboardEvent,
   useEffect,
@@ -207,7 +207,6 @@ const RuleCreator = (props: iRuleCreator) => {
     setSections((prev) => arrayMove(prev, oldIndex, newIndex))
   }
 
-  let absoluteCounter = 0
   const totalRules = sections.reduce((n, s) => n + s.rules.length, 0)
   const completed = sections.reduce(
     (n, s) => n + s.rules.filter((r) => r.rule !== null).length,
@@ -236,8 +235,16 @@ const RuleCreator = (props: iRuleCreator) => {
             {children}
           </div>
         )}
-        renderItem={({ value: section, props: itemProps, index }) => {
+        renderItem={({
+          value: section,
+          props: itemProps,
+          index,
+          isDragged: isSectionCopy,
+        }) => {
           const sectionNumber = (index ?? 0) + 1
+          const rulesBefore = sections
+            .slice(0, sectionNumber - 1)
+            .reduce((n, s) => n + s.rules.length, 0)
           const { key: itemKey, style: itemStyle, ...itemRest } = itemProps
           return (
             <div
@@ -280,9 +287,13 @@ const RuleCreator = (props: iRuleCreator) => {
                     value: slot,
                     props: ruleProps,
                     index: ruleIndex,
+                    isDragged: isRuleCopy,
                   }) => {
                     const tagId = (ruleIndex ?? 0) + 1
-                    const absoluteId = ++absoluteCounter
+                    const absoluteId = rulesBefore + tagId
+                    // The copy drawn while dragging is a live card as well; only
+                    // the rule's own card reports.
+                    const isCopy = isSectionCopy || isRuleCopy
                     const {
                       key: ruleKey,
                       style: ruleStyle,
@@ -320,8 +331,10 @@ const RuleCreator = (props: iRuleCreator) => {
                               radarrSettingsId={props.radarrSettingsId}
                               sonarrSettingsId={props.sonarrSettingsId}
                               sportarrSettingsId={props.sportarrSettingsId}
-                              onCommit={handleCommit(slot.uid)}
-                              onIncomplete={handleIncomplete(slot.uid)}
+                              onCommit={isCopy ? noop : handleCommit(slot.uid)}
+                              onIncomplete={
+                                isCopy ? noop : handleIncomplete(slot.uid)
+                              }
                               onDelete={handleDelete(section.uid, slot.uid)}
                               allowDelete={allowDelete}
                             />
