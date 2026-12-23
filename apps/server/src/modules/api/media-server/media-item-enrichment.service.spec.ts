@@ -253,6 +253,101 @@ describe('MediaItemEnrichmentService', () => {
     expect(enriched[enriched.length - 1].maintainerrExclusionId).toBe(7);
   });
 
+  describe('exclusions made through a show', () => {
+    const excluded = (
+      mediaServerId: string,
+      type: Exclusion['type'],
+      ruleGroupId: number | null = null,
+    ) =>
+      ({
+        id: 1,
+        mediaServerId,
+        parent: 'show-1',
+        type,
+        ruleGroupId,
+      }) as Exclusion;
+    const item = (id: string, parentId?: string, grandparentId?: string) =>
+      ({ id, parentId, grandparentId }) as MediaItem;
+
+    // Answers as the table does: only the rows the lookup asks for.
+    const store = (...rows: Exclusion[]) =>
+      exclusionRepo.find.mockImplementation(async (options) =>
+        rows.filter((row) =>
+          (options?.where as Record<string, FindOperator<unknown>>[]).some(
+            (where) =>
+              Object.entries(where).every(([column, ids]) =>
+                (ids.value as unknown[]).includes(
+                  row[column as keyof Exclusion],
+                ),
+              ),
+          ),
+        ),
+      );
+
+    beforeEach(() => collectionMediaRepo.find.mockResolvedValue([]));
+
+    // Rules still act on the show's other seasons and episodes (#2858).
+    it('marks the show, the excluded items and what is below them', async () => {
+      store(excluded('episode-1', 'episode'), excluded('season-2', 'season'));
+
+      const enriched = await service.enrichItems([
+        item('show-1'),
+        item('season-1', 'show-1'),
+        item('episode-1', 'season-1', 'show-1'),
+        item('episode-2', 'season-1', 'show-1'),
+        item('season-2', 'show-1'),
+        item('episode-3', 'season-2', 'show-1'),
+      ]);
+
+      expect(
+        enriched
+          .filter((media) => media.maintainerrExclusionType)
+          .map(({ id }) => id),
+      ).toEqual(['show-1', 'episode-1', 'season-2', 'episode-3']);
+    });
+
+    it("marks a global exclusion over the item's own for one collection", async () => {
+      store(excluded('episode-1', 'episode', 9), excluded('show-1', 'show'));
+
+      await expect(
+        service.enrichItems([item('episode-1', 'season-1', 'show-1')]),
+      ).resolves.toMatchObject([{ maintainerrExclusionType: 'global' }]);
+    });
+
+    // The confirmation of a global exclusion names them all: it replaces them.
+    it.each([
+      { on: 'the episode', media: item('episode-1', 'season-1', 'show-1') },
+      { on: 'its show', media: item('show-1') },
+      { on: 'its season', media: item('season-1', 'show-1'), other: true },
+      {
+        on: 'another episode',
+        media: item('episode-2', 'season-1', 'show-1'),
+        other: true,
+      },
+    ])(
+      "lists an episode's exclusions on $on",
+      async ({ media, other = false }) => {
+        store(
+          excluded('episode-1', 'episode', 9),
+          excluded('episode-1', 'episode'),
+        );
+        ruleGroupRepo.find.mockResolvedValue([
+          { id: 9, name: 'Sample rule' },
+        ] as RuleGroup[]);
+        const entry = { label: 'Sample rule', targetPath: '/rules/edit/9' };
+
+        await expect(
+          service.getMaintainerrStatusDetails(media),
+        ).resolves.toEqual({
+          excludedFrom: other
+            ? [{ ...entry, onOtherItem: true }]
+            : [{ label: 'Global' }, entry],
+          manuallyAddedTo: [],
+        });
+      },
+    );
+  });
+
   it('does not inherit manual state from parent or grandparent relations', async () => {
     const episode = {
       id: 'episode-1',
