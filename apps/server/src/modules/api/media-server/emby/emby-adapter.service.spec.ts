@@ -828,6 +828,21 @@ describe('EmbyAdapterService', () => {
       );
     });
 
+    // Emby answered 500 to the watch count sort without a user (#2911). Every
+    // other read, a rule run's too, must keep what no single user may see.
+    it.each([
+      ['watchCount' as const, 'PlayCount', 'user-1'],
+      ['rating' as const, 'CommunityRating', undefined],
+      [undefined, 'SortName', undefined],
+    ])('reads a library sorted by %s: %s, user %s', async (sort, by, user) => {
+      http.get.mockResolvedValue({ data: { Items: [], TotalRecordCount: 0 } });
+
+      await service.getLibraryContents('library-1', { sort });
+
+      const params = http.get.mock.calls.at(-1)?.[1]?.params;
+      expect([params.SortBy, params.UserId]).toEqual([by, user]);
+    });
+
     // A rule run identifies an episode by its file in Sonarr (#3896).
     it('requests each item path', async () => {
       http.get
