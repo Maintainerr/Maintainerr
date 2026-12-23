@@ -151,6 +151,31 @@ describe('CollectionExclusions bulk removal', () => {
     )
   }
 
+  // As on the media tab: the default kept the sort chosen before it (#2586).
+  it('goes back to the default order after another sort', async () => {
+    getApiHandlerMock.mockImplementation(async (path: string) => ({
+      totalSize: 1,
+      items: path.includes('/content/1?')
+        ? [
+            buildExclusion(
+              11,
+              path.includes('sort=') ? 'by-title' : 'latest',
+              5,
+            ),
+          ]
+        : [],
+    }))
+    render(<CollectionExclusions collection={collection} />)
+    await screen.findByText('Item latest')
+
+    const sort = screen.getByRole('combobox')
+    fireEvent.change(sort, { target: { value: 'title.desc' } })
+    await screen.findByText('Item by-title')
+    fireEvent.change(sort, { target: { value: '' } })
+
+    expect(await screen.findByText('Item latest')).toBeTruthy()
+  })
+
   // #4255: an exclusion whose movie is gone comes without media data.
   it('lists an exclusion whose item is gone by its file, and removes it', async () => {
     getApiHandlerMock.mockImplementation(async (path: string) => ({
