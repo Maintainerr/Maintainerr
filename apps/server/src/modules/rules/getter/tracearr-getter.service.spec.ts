@@ -57,6 +57,20 @@ const createHistoryIndex = (
   const earliestStartedAt = Math.min(
     ...rows.map((row) => new Date(row.started_at).getTime()),
   );
+  const rowsByMovieProviderId = new Map<string, TracearrHistoryItem[]>();
+  for (const row of rows) {
+    if (row.media_type !== 'movie') continue;
+    for (const key of [
+      row.imdb_id && `imdb:${row.imdb_id}`,
+      row.tmdb_id && `tmdb:${row.tmdb_id}`,
+    ]) {
+      if (!key) continue;
+      rowsByMovieProviderId.set(key, [
+        ...(rowsByMovieProviderId.get(key) ?? []),
+        row,
+      ]);
+    }
+  }
   const unfinishedChainIds = new Set(
     rows.filter((row) => row.stopped_at == null).map((row) => row.id),
   );
@@ -78,6 +92,7 @@ const createHistoryIndex = (
     rowsById,
     rowsByRatingKey,
     rowsByShowRatingKey,
+    rowsByMovieProviderId,
     earliestStartedAt,
     unfinishedChainIds,
   };
@@ -91,9 +106,13 @@ const createService = (
     watchedPercentOverride?: number | null;
     episodeIds?: string[];
     historyAvailable?: boolean;
+    goneRatingKeys?: string[];
   } = {},
 ) => {
   const tracearrApi = {
+    isItemGone: jest.fn(async (ratingKey: string) =>
+      (options.goneRatingKeys ?? []).includes(ratingKey),
+    ),
     getHistoryIndex: jest
       .fn()
       .mockReturnValue(
@@ -495,4 +514,57 @@ describe('TracearrGetterService', () => {
       expect(tracearrApi.prefetchHistory).toHaveBeenCalledTimes(1);
     },
   );
+
+  // #4344: a movie removed and added again
+  describe('a movie with a new rating key', () => {
+    const readded = createMediaItem({
+      type: 'movie',
+      id: 'movie-new',
+      addedAt: new Date('2026-01-02T00:00:00.000Z'),
+      providerIds: { imdb: ['tt1234567'], tmdb: ['1234567'], tvdb: [] },
+    });
+    const oldPlay = historyItem('old-play', {
+      media_type: 'movie',
+      rating_key: 'movie-old',
+      grandparent_rating_key: null,
+      imdb_id: 'tt1234567',
+      tmdb_id: 1234567,
+    });
+
+    it('counts the plays of the old key once that item is gone', async () => {
+      const { service } = createService([oldPlay], {
+        goneRatingKeys: ['movie-old'],
+      });
+
+      await expect(service.get(VIEW_COUNT, readded)).resolves.toBe(1);
+    });
+
+    it('adds them to the plays of the new key, each play once', async () => {
+      const newPlay = historyItem('new-play', {
+        media_type: 'movie',
+        rating_key: 'movie-new',
+        grandparent_rating_key: null,
+        imdb_id: 'tt1234567',
+        tmdb_id: 1234567,
+      });
+      const { service } = createService([oldPlay, newPlay], {
+        goneRatingKeys: ['movie-old'],
+      });
+
+      await expect(service.get(VIEW_COUNT, readded)).resolves.toBe(2);
+    });
+
+    it('leaves the plays of another copy that still exists', async () => {
+      const { service } = createService([oldPlay]);
+
+      await expect(service.get(VIEW_COUNT, readded)).resolves.toBe(0);
+    });
+
+    it('answers nothing when the media server cannot say', async () => {
+      const { service, tracearrApi } = createService([oldPlay]);
+      tracearrApi.isItemGone.mockRejectedValue(new Error('timeout'));
+
+      await expect(service.get(VIEW_COUNT, readded)).resolves.toBeUndefined();
+    });
+  });
 });

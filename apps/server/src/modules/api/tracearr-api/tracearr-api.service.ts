@@ -81,6 +81,8 @@ export interface TracearrHistoryIndex {
   rowsById: Map<string, TracearrHistoryItem>;
   rowsByRatingKey: Map<string, TracearrHistoryItem[]>;
   rowsByShowRatingKey: Map<string, TracearrHistoryItem[]>;
+  // Movie plays by provider id, as `tmdb:603`.
+  rowsByMovieProviderId: Map<string, TracearrHistoryItem[]>;
   earliestStartedAt: number;
   unfinishedChainIds: Set<string>;
 }
@@ -91,6 +93,7 @@ export class TracearrApiService {
   private activeHistoryIndex: TracearrHistoryIndex | undefined;
   private activeUsernamesByTracearrUserId: Map<string, string[]> | undefined;
   private episodeIdsByItemId = new Map<string, Promise<string[]>>();
+  private goneByRatingKey = new Map<string, Promise<boolean>>();
   private resolvedServerId: string | undefined;
   private itemServer:
     { serverId: Promise<string | undefined>; retryAt: number } | undefined;
@@ -124,6 +127,36 @@ export class TracearrApiService {
     );
   }
 
+  /** Throws when the media server cannot say, so a failed read is not "gone". */
+  public async isItemGone(ratingKey: string): Promise<boolean> {
+    let gone = this.goneByRatingKey.get(ratingKey);
+    if (gone === undefined) {
+      gone = this.readIsItemGone(ratingKey);
+      this.goneByRatingKey.set(ratingKey, gone);
+    }
+
+    try {
+      return await gone;
+    } catch (error) {
+      this.goneByRatingKey.delete(ratingKey);
+      throw error;
+    }
+  }
+
+  private async readIsItemGone(ratingKey: string): Promise<boolean> {
+    const mediaServer = await this.mediaServerFactory.getService();
+    if (!(await mediaServer.itemExists(ratingKey))) {
+      return true;
+    }
+
+    // Plex still answers for a removed item until its trash is emptied.
+    const item = await mediaServer.getMetadata(ratingKey, { trashState: true });
+    if (!item) {
+      throw new Error(`Could not read the trash state of item ${ratingKey}`);
+    }
+    return item.trashed === true;
+  }
+
   public getHistoryIndex(): TracearrHistoryIndex | undefined {
     return this.activeHistoryIndex;
   }
@@ -136,6 +169,7 @@ export class TracearrApiService {
     this.activeHistoryIndex = undefined;
     this.activeUsernamesByTracearrUserId = undefined;
     this.episodeIdsByItemId.clear();
+    this.goneByRatingKey.clear();
     this.resolvedServerId = undefined;
     this.itemServer = undefined;
     // A sweep already in flight resolves after this, so mark its results stale
@@ -626,6 +660,7 @@ export class TracearrApiService {
     this.activeHistoryIndex = undefined;
     this.activeUsernamesByTracearrUserId = undefined;
     this.episodeIdsByItemId.clear();
+    this.goneByRatingKey.clear();
 
     const serverId = await this.resolveActiveServerId();
     if (!serverId) {
@@ -804,6 +839,7 @@ export class TracearrApiService {
   ): TracearrHistoryIndex {
     const rowsByRatingKey = new Map<string, TracearrHistoryItem[]>();
     const rowsByShowRatingKey = new Map<string, TracearrHistoryItem[]>();
+    const rowsByMovieProviderId = new Map<string, TracearrHistoryItem[]>();
     const unfinishedChainIds = new Set<string>();
     let earliestStartedAt = Number.POSITIVE_INFINITY;
 
@@ -826,12 +862,26 @@ export class TracearrApiService {
         rows.push(row);
         rowsByShowRatingKey.set(row.grandparent_rating_key, rows);
       }
+
+      if (row.media_type === 'movie') {
+        for (const provider of ['imdb', 'tmdb', 'tvdb'] as const) {
+          const id = row[`${provider}_id`];
+          if (!id) {
+            continue;
+          }
+          const key = `${provider}:${id}`;
+          const rows = rowsByMovieProviderId.get(key) ?? [];
+          rows.push(row);
+          rowsByMovieProviderId.set(key, rows);
+        }
+      }
     }
 
     return {
       rowsById,
       rowsByRatingKey,
       rowsByShowRatingKey,
+      rowsByMovieProviderId,
       earliestStartedAt,
       unfinishedChainIds,
     };

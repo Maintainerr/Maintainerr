@@ -434,6 +434,55 @@ describe('TracearrApiService', () => {
     expect(service.getHistoryIndex()).toBeUndefined();
   });
 
+  it('indexes movie plays by the provider ids they were recorded with', async () => {
+    apiMock.getWithoutCache.mockImplementation(async (endpoint: string) =>
+      endpoint === '/recently-added'
+        ? CONFIRMING_LIBRARY
+        : endpoint === '/history'
+          ? {
+              data: [
+                {
+                  ...historyRow('33333333-3333-4333-8333-333333333333', '10'),
+                  tmdb_id: 1234567,
+                  imdb_id: 'tt1234567',
+                },
+              ],
+              meta: { nextCursor: null, pageSize: 100 },
+            }
+          : usersPage,
+    );
+    service.init();
+    await service.prefetchHistory();
+
+    const byProvider = service.getHistoryIndex()?.rowsByMovieProviderId;
+    expect(byProvider?.get('tmdb:1234567')).toHaveLength(1);
+    expect(byProvider?.get('imdb:tt1234567')).toHaveLength(1);
+  });
+
+  it.each([
+    ['missing', false, undefined, true],
+    ['in the trash', true, { trashed: true }, true],
+    ['still in the library', true, {}, false],
+  ])('reads an item that is %s', async (_name, exists, item, gone) => {
+    mediaServerFactory.getService.mockResolvedValue({
+      itemExists: jest.fn().mockResolvedValue(exists),
+      getMetadata: jest.fn().mockResolvedValue(item),
+    } as never);
+
+    await expect(service.isItemGone('10')).resolves.toBe(gone);
+  });
+
+  it('retries a failed read of an old key', async () => {
+    const itemExists = jest
+      .fn()
+      .mockRejectedValueOnce(new Error('timeout'))
+      .mockResolvedValue(false);
+    mediaServerFactory.getService.mockResolvedValue({ itemExists } as never);
+
+    await expect(service.isItemGone('10')).rejects.toThrow('timeout');
+    await expect(service.isItemGone('10')).resolves.toBe(true);
+  });
+
   it('does not expose an empty history index', async () => {
     apiMock.getWithoutCache.mockImplementation(async (endpoint: string) => {
       if (endpoint === '/recently-added') {

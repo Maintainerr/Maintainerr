@@ -77,7 +77,7 @@ export class TracearrGetterService {
         ruleGroup,
         historyIndex,
       );
-      const history = this.getHistoryForItem(historyIndex, libItem);
+      const history = await this.getHistoryForItem(historyIndex, libItem);
       if (!history) {
         return undefined;
       }
@@ -180,11 +180,15 @@ export class TracearrGetterService {
     return !property.showType || property.showType.includes(libItem.type);
   }
 
-  private getHistoryForItem(
+  private async getHistoryForItem(
     historyIndex: TracearrHistoryIndex,
     libItem: MediaItem,
-  ): TracearrHistoryItem[] | undefined {
-    if (libItem.type === 'movie' || libItem.type === 'episode') {
+  ): Promise<TracearrHistoryItem[] | undefined> {
+    if (libItem.type === 'movie') {
+      return await this.getMovieHistory(historyIndex, libItem);
+    }
+
+    if (libItem.type === 'episode') {
       return historyIndex.rowsByRatingKey.get(libItem.id) ?? [];
     }
 
@@ -194,6 +198,43 @@ export class TracearrGetterService {
       historyIndex.rowsByShowRatingKey.get(showRatingKey ?? '') ?? [],
       libItem,
     );
+  }
+
+  /**
+   * A movie that was removed and added again has a new rating key. Plays under
+   * an old key count only when the media server says that key is gone, so two
+   * copies that both exist stay separate.
+   */
+  private async getMovieHistory(
+    historyIndex: TracearrHistoryIndex,
+    libItem: MediaItem,
+  ): Promise<TracearrHistoryItem[]> {
+    const own = historyIndex.rowsByRatingKey.get(libItem.id) ?? [];
+    const otherKeys = new Map<string, Map<string, TracearrHistoryItem>>();
+
+    for (const provider of ['imdb', 'tmdb', 'tvdb'] as const) {
+      for (const id of libItem.providerIds?.[provider] ?? []) {
+        for (const row of historyIndex.rowsByMovieProviderId.get(
+          `${provider}:${id}`,
+        ) ?? []) {
+          if (!row.rating_key || row.rating_key === libItem.id) {
+            continue;
+          }
+          const rows = otherKeys.get(row.rating_key) ?? new Map();
+          rows.set(row.id, row);
+          otherKeys.set(row.rating_key, rows);
+        }
+      }
+    }
+
+    const earlier: TracearrHistoryItem[] = [];
+    for (const [ratingKey, rows] of otherKeys) {
+      if (await this.tracearrApi.isItemGone(ratingKey)) {
+        earlier.push(...rows.values());
+      }
+    }
+
+    return [...own, ...earlier];
   }
 
   private isWatched(

@@ -14,6 +14,10 @@ export const tracearrHistoryItemSchema = z.object({
   // Milliseconds played, summed across the play's segments.
   duration_ms: z.number().nullable().optional(),
   watched: z.boolean(),
+  // The ids the play was recorded with: they outlive a rating key.
+  imdb_id: z.string().nullable().optional(),
+  tmdb_id: z.number().int().nullable().optional(),
+  tvdb_id: z.number().int().nullable().optional(),
   started_at: z.iso.datetime(),
   stopped_at: z.iso.datetime().nullable(),
   user: z.object({
