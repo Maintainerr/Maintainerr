@@ -93,7 +93,7 @@ interface IRuleInput {
   section?: number
   editData?: { rule: IRule }
   onCommit: (rule: IRule) => void
-  onIncomplete: (id: number) => void
+  onIncomplete: (operator?: string) => void
   onDelete: (section: number, id: number) => void
   allowDelete?: boolean
   radarrSettingsId?: number | null
@@ -684,7 +684,7 @@ const RuleInput = (props: IRuleInput) => {
         })
       }
     } else {
-      props.onIncomplete(props.id ? props.id : 0)
+      props.onIncomplete(operator)
     }
   }
 

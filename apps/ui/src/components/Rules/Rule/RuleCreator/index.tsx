@@ -19,6 +19,7 @@ import AddButton from '../../../Common/AddButton'
 import Alert from '../../../Common/Alert'
 import SectionHeading from '../../../Common/SectionHeading'
 import RuleInput, { RULE_USERNAMES_DATALIST_ID } from './RuleInput'
+import { withSectionOperator } from './withSectionOperator'
 
 export interface IRule {
   operator: string | null
@@ -47,7 +48,8 @@ interface iRuleCreator {
   sportarrSettingsId?: number | null
 }
 
-type RuleSlot = { uid: string; rule: IRule | null }
+// `operator` is what an incomplete rule's card shows.
+type RuleSlot = { uid: string; rule: IRule | null; operator?: string }
 type SectionSlot = { uid: string; rules: RuleSlot[] }
 
 let uidCounter = 0
@@ -83,20 +85,13 @@ const buildInitialSections = (
     }))
 }
 
-const flattenSections = (sections: SectionSlot[]): IRule[] => {
-  const out: IRule[] = []
-  sections.forEach((section, sectionIdx) => {
-    section.rules.forEach((slot, ruleIdx) => {
-      if (!slot.rule) return
-      out.push({
-        ...slot.rule,
-        section: sectionIdx,
-        operator: sectionIdx === 0 && ruleIdx === 0 ? null : slot.rule.operator,
-      })
-    })
-  })
-  return out
-}
+const flattenSections = (sections: SectionSlot[]): IRule[] =>
+  sections.flatMap(({ rules: slots }, section) =>
+    withSectionOperator(
+      slots.flatMap(({ rule }) => (rule ? { ...rule, section } : [])),
+      section === 0 ? null : (slots[0].rule ?? slots[0]).operator,
+    ),
+  )
 
 const RuleCreator = (props: iRuleCreator) => {
   const { t } = useLingui()
@@ -135,15 +130,20 @@ const RuleCreator = (props: iRuleCreator) => {
     })
   }
 
-  const handleIncomplete = (uid: string) => () => {
+  const handleIncomplete = (uid: string) => (operator?: string) => {
     setSections((prev) => {
       let changed = false
       const next = prev.map((section) => ({
         ...section,
         rules: section.rules.map((slot) => {
-          if (slot.uid !== uid || slot.rule === null) return slot
+          if (
+            slot.uid !== uid ||
+            (slot.rule === null && slot.operator === operator)
+          ) {
+            return slot
+          }
           changed = true
-          return { ...slot, rule: null }
+          return { ...slot, rule: null, operator }
         }),
       }))
       return changed ? next : prev
