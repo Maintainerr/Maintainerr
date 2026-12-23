@@ -2210,7 +2210,9 @@ const AddModal = (props: AddModal) => {
                         </p>
                       </label>
                       <div className="py-2">
-                        {props.editData?.collection?.id ? (
+                        {/* It acts at once, and a clone still has the original's id. */}
+                        {props.editData?.collection?.id &&
+                        !props.isCloneMode ? (
                           <CollectionPosterPicker
                             collectionId={props.editData.collection.id}
                             mediaServerName={mediaServerName}
