@@ -35,6 +35,7 @@ import {
   supportsFeature,
 } from '@maintainerr/contracts'
 import { isValidCron } from 'cron-validator'
+import { groupBy } from 'lodash-es'
 import { lazy, useEffect, useState, useSyncExternalStore } from 'react'
 import { Controller, useForm, useWatch } from 'react-hook-form'
 import { useNavigate } from 'react-router-dom'
@@ -67,6 +68,7 @@ import { Input } from '../../../Forms/Input'
 import { Select } from '../../../Forms/Select'
 import type { AgentConfiguration } from '../../../../api/notifications'
 import RuleCreator, { IRule } from '../../Rule/RuleCreator'
+import { withSectionOperator } from '../../Rule/RuleCreator/withSectionOperator'
 import AdditionalArrServers from './AdditionalArrServers'
 import ArrAction, { toActionOptions } from './ArrAction'
 import CollectionPosterPicker from './CollectionPosterPicker'
@@ -142,7 +144,7 @@ const filterRulesForArrSettings = (
   sonarrId: number | null | undefined,
   sportarrId: number | null | undefined,
 ): IRule[] => {
-  return rules.filter((rule) => {
+  const stays = (rule: IRule) => {
     if (shouldFilterApp(+rule.firstVal[0], radarrId, sonarrId, sportarrId))
       return false
     if (
@@ -153,7 +155,15 @@ const filterRulesForArrSettings = (
       return false
     }
     return true
-  })
+  }
+  return Object.values(groupBy(rules, (rule) => rule.section ?? 0)).flatMap(
+    (section) =>
+      withSectionOperator(
+        section.filter(stays),
+        // Null on a first section that was moved down: nothing to hand on.
+        section[0].operator ?? undefined,
+      ),
+  )
 }
 
 // Scroll detection using useSyncExternalStore (no useEffect needed)

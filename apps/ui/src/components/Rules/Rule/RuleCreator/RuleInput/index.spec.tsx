@@ -179,6 +179,28 @@ describe('RuleInput', () => {
     expect(onCommit).not.toHaveBeenCalled()
   })
 
+  // The editor joins the section with it while this rule is left out.
+  it('reports the operator an incomplete rule shows', async () => {
+    render(
+      <RuleInput
+        id={2}
+        tagId={1}
+        section={2}
+        onCommit={onCommit}
+        onIncomplete={onIncomplete}
+        onDelete={onDelete}
+      />,
+    )
+
+    fireEvent.change(screen.getByLabelText('Section Operator'), {
+      target: { value: '0' },
+    })
+
+    await waitFor(() => {
+      expect(onIncomplete).toHaveBeenLastCalledWith('0')
+    })
+  })
+
   describe('per-user properties', () => {
     const renderPerUserRule = () => {
       render(
