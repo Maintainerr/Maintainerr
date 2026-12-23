@@ -1,9 +1,16 @@
 import { MediaServerType, type MediaLibrary } from '@maintainerr/contracts'
-import { fireEvent, render, screen, waitFor } from '../../test-utils/render'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from '../../test-utils/render'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { toast } from 'react-toastify'
 import { SearchContextProvider } from '../../contexts/search-context'
 import { useMediaServerType } from '../../hooks/useMediaServerType'
+import { createDeferred } from '../../test-utils/createDeferred'
 import GetApiHandler from '../../utils/ApiHandler'
 import { getCollectionMediaSortConfig } from '../Common/MediaLibrarySortControl'
 import type { MediaActionOutcome } from '../Common/MediaActionModal'
@@ -151,6 +158,10 @@ describe('Overview', () => {
 
       throw new Error(`Unexpected API request: ${path}`)
     })
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
   })
 
   it('keeps failed bulk exclusions selected and reports the partial result', async () => {
@@ -524,6 +535,102 @@ describe('Overview', () => {
         .getByRole('button', { name: 'Add/Exclude selected' })
         .hasAttribute('disabled'),
     ).toBe(true)
+  })
+
+  describe('when the first request of a new sort fails', () => {
+    let requestedOrders: (string | null)[]
+
+    beforeEach(async () => {
+      requestedOrders = []
+      getApiHandlerMock.mockImplementation(async (path: string) => {
+        if (path.startsWith('/media-server/overview/bootstrap?')) {
+          return {
+            libraries: [{ id: 'shows-library', title: 'Shows', type: 'show' }],
+            selectedLibraryId: 'shows-library',
+            content: {
+              totalSize: 31,
+              items: [{ id: 'item-1', title: 'Item One', type: 'show' }],
+            },
+          }
+        }
+        requestedOrders.push(new URLSearchParams(path).get('sortOrder'))
+        if (requestedOrders.length === 1) {
+          throw new Error('Bad gateway')
+        }
+        return {
+          totalSize: 31,
+          items: [{ id: 'item-2', title: 'Item Two', type: 'show' }],
+        }
+      })
+
+      render(
+        <SearchContextProvider>
+          <Overview />
+        </SearchContextProvider>,
+      )
+      await screen.findByText('Item One')
+
+      vi.useFakeTimers()
+      fireEvent.change(screen.getByLabelText('Sort overview items'), {
+        target: { value: 'title.desc' },
+      })
+      await act(() => vi.advanceTimersByTimeAsync(4_999))
+    })
+
+    // The next request used to follow at once, and added the new order's first
+    // items below the old cards.
+    it('asks for it again after a pause and shows it alone', async () => {
+      // What the grid does as soon as it is not loading.
+      fireEvent.click(screen.getByTestId('overview-fetch-more'))
+      expect(requestedOrders).toEqual(['desc'])
+
+      await act(() => vi.advanceTimersByTimeAsync(1))
+      expect(requestedOrders).toEqual(['desc', 'desc'])
+      expect(screen.getByText('Item Two')).toBeTruthy()
+      expect(screen.queryByText('Item One')).toBeNull()
+    })
+
+    it('does not go back to it once another sort is chosen', async () => {
+      fireEvent.change(screen.getByLabelText('Sort overview items'), {
+        target: { value: 'title.asc' },
+      })
+
+      await act(() => vi.advanceTimersByTimeAsync(1))
+      expect(requestedOrders).toEqual(['desc', 'asc'])
+    })
+  })
+
+  // It used to free the page for a second request, and both were added.
+  it('does not ask twice for a page when a replaced bootstrap answers late', async () => {
+    const replaced = createDeferred<object>()
+    const bootstrap = {
+      libraries: [{ id: 'movies-library', title: 'Movies', type: 'movie' }],
+      selectedLibraryId: 'movies-library',
+      content: {
+        totalSize: 31,
+        items: [{ id: 'item-1', title: 'Item One', type: 'movie' }],
+      },
+    }
+    getApiHandlerMock
+      .mockReturnValueOnce(replaced.promise)
+      .mockResolvedValueOnce(bootstrap)
+      .mockReturnValue(createDeferred().promise)
+
+    render(
+      <SearchContextProvider>
+        <Overview />
+      </SearchContextProvider>,
+    )
+    fireEvent.change(screen.getByLabelText('Sort overview items'), {
+      target: { value: 'title.desc' },
+    })
+    await screen.findByText('Item One')
+    fireEvent.click(screen.getByTestId('overview-fetch-more'))
+
+    await act(async () => replaced.resolve(bootstrap))
+    fireEvent.click(screen.getByTestId('overview-fetch-more'))
+
+    expect(getApiHandlerMock).toHaveBeenCalledTimes(3)
   })
 
   it('preserves the loaded page count when refreshing sorted overview content', async () => {
