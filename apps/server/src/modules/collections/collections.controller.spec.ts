@@ -649,4 +649,16 @@ describe('CollectionsController', () => {
       ).not.toHaveBeenCalled();
     });
   });
+
+  it('refuses to ignore the countdown while rules are running', async () => {
+    collectionsService.getCollectionRecord.mockResolvedValue(
+      createCollection({ id: 7 }),
+    );
+    executionLock.isRuleQueueProcessing.mockReturnValue(true);
+
+    await expect(controller.triggerOneCollection(7)).rejects.toBeInstanceOf(
+      ConflictException,
+    );
+    expect(collectionWorkerService.executeForCollection).not.toHaveBeenCalled();
+  });
 });

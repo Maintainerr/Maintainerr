@@ -17,6 +17,7 @@ import {
 } from '../components/Common/MediaLibrarySortControl'
 import PageControlRow from '../components/Common/PageControlRow'
 import OverviewContent from '../components/Overview/Content'
+import useCollectionHandlerFinished from '../hooks/useCollectionHandlerFinished'
 import useInfinitePaginatedList from '../hooks/useInfinitePaginatedList'
 import useMediaSelection from '../hooks/useMediaSelection'
 import { useMediaServerType } from '../hooks/useMediaServerType'
@@ -125,6 +126,12 @@ const CollectionMediaPage = () => {
     mapPageItems: mapCollectionMediaItems,
     onAppendPageItems: appendMediaPage,
     onReset: resetMedia,
+  })
+
+  // The run removes the members it handled from the collection.
+  useCollectionHandlerFinished(() => {
+    resetSelection()
+    resetAndLoad()
   })
 
   const handleSortChange = (nextSortValue: string) => {

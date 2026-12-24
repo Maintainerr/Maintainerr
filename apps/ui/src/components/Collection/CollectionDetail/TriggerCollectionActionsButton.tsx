@@ -1,4 +1,4 @@
-import { PlayIcon } from '@heroicons/react/solid'
+import { LightningBoltIcon } from '@heroicons/react/solid'
 import { t as globalT } from '@lingui/core/macro'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { ServarrAction } from '@maintainerr/contracts'
@@ -43,8 +43,8 @@ const TriggerCollectionActionsButton = ({
   return (
     <ConfirmActionButton
       buttonLabel={t`Trigger Rule Actions`}
-      buttonIcon={<PlayIcon className="mr-1 h-5 w-5" />}
-      buttonType="primary"
+      buttonIcon={<LightningBoltIcon className="mr-1 h-5 w-5" />}
+      buttonType="danger"
       // The size of the ExecuteButtons beside it in the title row.
       buttonClassName="h-9 shrink-0 text-base! font-semibold"
       modalTitle={t`Trigger Rule Actions`}
@@ -74,7 +74,10 @@ const TriggerCollectionActionsButton = ({
         </Trans>
       </p>
       <p className="mt-3">
-        <Trans>Excluded items and items that are playing are skipped.</Trans>
+        <Trans>
+          Excluded items, items that are playing and items added today are
+          skipped.
+        </Trans>
       </p>
     </ConfirmActionButton>
   )

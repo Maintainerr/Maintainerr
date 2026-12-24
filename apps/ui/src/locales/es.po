@@ -1545,7 +1545,7 @@ msgid "Excluded From"
 msgstr "Excluido de"
 
 #: src/components/Collection/CollectionDetail/TriggerCollectionActionsButton.tsx
-msgid "Excluded items and items that are playing are skipped."
+msgid "Excluded items, items that are playing and items added today are skipped."
 msgstr ""
 
 #: src/components/Collection/CollectionDetail/RemoveFromCollectionButton/index.tsx

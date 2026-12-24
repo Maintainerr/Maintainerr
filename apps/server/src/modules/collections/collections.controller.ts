@@ -734,8 +734,15 @@ export class CollectionsController {
     }
 
     // Checked after the lookup, so a run that started meanwhile is refused.
-    if (this.collectionWorkerService.isRunning()) {
-      throw new ConflictException('The collection handler is already running');
+    // Like /media/handle, ignoring the countdown is refused while rules run:
+    // the run would act on whatever they are adding.
+    if (
+      this.collectionWorkerService.isRunning() ||
+      (ignoreCountdown && this.executionLock.isRuleQueueProcessing())
+    ) {
+      throw new ConflictException(
+        'Collection handling is already running. Try again when the current collection or rule execution finishes.',
+      );
     }
 
     this.collectionWorkerService

@@ -670,6 +670,11 @@ describe('CollectionWorkerService', () => {
       });
       const other = createCollection({ id: 2, type: 'movie' });
       const past = new Date('2000-01-01');
+      // Members are dated at midnight, the way a rule run adds them.
+      const today = new Date();
+      today.setHours(0, 0, 0, 0);
+      const daysFromToday = (days: number) =>
+        new Date(today.getTime() + days * 86400000);
       const members = [
         createCollectionMedia(selected, {
           mediaServerId: 'due',
@@ -677,7 +682,15 @@ describe('CollectionWorkerService', () => {
         }),
         createCollectionMedia(selected, {
           mediaServerId: 'not-due',
-          addDate: new Date(),
+          addDate: daysFromToday(-5),
+        }),
+        createCollectionMedia(selected, {
+          mediaServerId: 'added-today',
+          addDate: today,
+        }),
+        createCollectionMedia(selected, {
+          mediaServerId: 'postponed',
+          addDate: daysFromToday(1),
         }),
         createCollectionMedia(selected, {
           mediaServerId: 'excluded',
@@ -708,10 +721,14 @@ describe('CollectionWorkerService', () => {
           collectionId: number;
           addDate?: FindOperator<Date>;
         };
+        const before = (member: CollectionMedia) =>
+          !where.addDate ||
+          (where.addDate.type === 'lessThan'
+            ? member.addDate < where.addDate.value
+            : member.addDate <= where.addDate.value);
         return members.filter(
           (member) =>
-            member.collectionId === where.collectionId &&
-            (!where.addDate || member.addDate <= where.addDate.value),
+            member.collectionId === where.collectionId && before(member),
         );
       });
       exclusionRepository.find.mockResolvedValue([
@@ -733,7 +750,8 @@ describe('CollectionWorkerService', () => {
 
     it.each<[string, boolean, number | null, string[]]>([
       ['keeps the countdown', false, 30, ['due']],
-      ['ignores only the countdown', true, null, ['due', 'not-due']],
+      ['ignores the countdown, not today', true, 30, ['due', 'not-due']],
+      ['does the same without a countdown', true, null, ['due', 'not-due']],
     ])('%s', async (_label, ignoreCountdown, window, expected) => {
       const selected = arrangeTwoCollections(window);
 

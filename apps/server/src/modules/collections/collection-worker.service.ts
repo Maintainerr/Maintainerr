@@ -9,7 +9,7 @@ import {
 import { Injectable } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { InjectRepository } from '@nestjs/typeorm';
-import { LessThanOrEqual, Repository } from 'typeorm';
+import { LessThan, LessThanOrEqual, Repository } from 'typeorm';
 import { delay } from '../../utils/delay';
 import type { IMediaServerService } from '../api/media-server/media-server.interface';
 import { MediaServerFactory } from '../api/media-server/media-server.factory';
@@ -60,6 +60,12 @@ const effectiveDeletionWindow = (collection: Collection): number | null =>
   collection.arrAction === ServarrAction.CHANGE_QUALITY_PROFILE
     ? 0
     : (collection.deleteAfterDays ?? null);
+
+const startOfToday = (): Date => {
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  return today;
+};
 
 @Injectable()
 export class CollectionWorkerService extends TaskBase {
@@ -217,7 +223,7 @@ export class CollectionWorkerService extends TaskBase {
    * Handles one collection in the same run as a scheduled one, so its active
    * status, Do Nothing, exclusions, failed rule evaluations, active playback
    * and the trash hold all still apply. `ignoreCountdown` makes every member
-   * due, as Trigger Rule Action does for a single item.
+   * added before today due, as Trigger Rule Action does for a single item.
    */
   public executeForCollection(
     collection: Pick<Collection, 'id' | 'title'>,
@@ -337,9 +343,12 @@ export class CollectionWorkerService extends TaskBase {
           await this.collectionMediaRepo.find({
             where: {
               collectionId: collection.id,
-              ...(scope?.ignoreCountdown
-                ? {}
-                : { addDate: LessThanOrEqual(dangerDate) }),
+              // A member is dated by day only, so one added or postponed
+              // today cannot be told from one added a second ago: those stay
+              // for a run that keeps the countdown.
+              addDate: scope?.ignoreCountdown
+                ? LessThan(startOfToday())
+                : LessThanOrEqual(dangerDate),
             },
           })
         ).filter(

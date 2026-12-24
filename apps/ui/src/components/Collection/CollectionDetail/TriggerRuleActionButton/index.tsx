@@ -1,4 +1,4 @@
-import { PlayIcon } from '@heroicons/react/solid'
+import { LightningBoltIcon } from '@heroicons/react/solid'
 import { t as globalT } from '@lingui/core/macro'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { effectiveArrAction, ServarrAction } from '@maintainerr/contracts'
@@ -87,8 +87,8 @@ const TriggerRuleActionButton = ({
   return (
     <ConfirmActionButton
       buttonLabel={buttonLabel ?? t`Trigger Rule Action`}
-      buttonIcon={<PlayIcon className="mr-2 h-4 w-4" />}
-      buttonType="primary"
+      buttonIcon={<LightningBoltIcon className="mr-2 h-4 w-4" />}
+      buttonType="danger"
       modalTitle={t`Trigger Rule Action`}
       confirmLabel={t`Trigger now`}
       pendingLabel={t`Triggering...`}

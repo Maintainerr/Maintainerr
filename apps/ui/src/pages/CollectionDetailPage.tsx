@@ -1,3 +1,4 @@
+import { BeakerIcon } from '@heroicons/react/solid'
 import { t as globalT } from '@lingui/core/macro'
 import { useLingui } from '@lingui/react/macro'
 import { lazy, useEffect, useState } from 'react'
@@ -8,10 +9,11 @@ import { useRuleGroupForCollection } from '../api/rules'
 import { ICollection } from '../components/Collection'
 import HandleCollectionButton from '../components/Collection/CollectionDetail/HandleCollectionButton'
 import TriggerCollectionActionsButton from '../components/Collection/CollectionDetail/TriggerCollectionActionsButton'
-import ExecuteButton from '../components/Common/ExecuteButton'
+import Button from '../components/Common/Button'
 import LazyModalBoundary from '../components/Common/LazyModalBoundary'
 import LoadingSpinner from '../components/Common/LoadingSpinner'
 import TabbedLinks, { TabbedRoute } from '../components/Common/TabbedLinks'
+import useCollectionHandlerFinished from '../hooks/useCollectionHandlerFinished'
 import { prefetchRoute } from '../utils/routePrefetch'
 import { logClientError } from '../utils/ClientLogger'
 
@@ -47,7 +49,11 @@ const CollectionDetailPage = () => {
     data: collection,
     error: collectionError,
     isLoading,
+    refetch: refetchCollection,
   } = useCollection(id)
+
+  // The Info tab's counts and the cards' sizes come from here.
+  useCollectionHandlerFinished(() => void refetchCollection())
 
   useEffect(() => {
     if (!collectionError) {
@@ -123,17 +129,20 @@ const CollectionDetailPage = () => {
             {collection.title}
           </h1>
           {/* When the row gets too narrow, the buttons move below the title
-              together instead of squeezing it. */}
+              together instead of squeezing it. Ordered by how much they do,
+              from changing nothing to acting on every member. */}
           <div className="flex flex-wrap justify-center gap-3">
+            {ruleGroup?.useRules ? (
+              <Button
+                className="h-9 shrink-0 text-base! font-semibold"
+                onClick={() => setMediaTestModalOpen(true)}
+              >
+                <BeakerIcon className="mr-1 h-5 w-5" />
+                {t`Test Media`}
+              </Button>
+            ) : null}
             <HandleCollectionButton collection={collection} />
             <TriggerCollectionActionsButton collection={collection} />
-            {ruleGroup?.useRules ? (
-              <ExecuteButton
-                className="mx-0 shrink-0"
-                onClick={() => setMediaTestModalOpen(true)}
-                text={t`Test Media`}
-              />
-            ) : null}
           </div>
         </div>
 
