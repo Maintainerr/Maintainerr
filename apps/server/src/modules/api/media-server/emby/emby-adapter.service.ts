@@ -648,8 +648,10 @@ export class EmbyAdapterService implements IMediaServerService {
             // Skip virtual (unaired) episodes the same way the Jellyfin adapter does.
             ExcludeLocationTypes:
               childType === 'episode' ? 'Virtual' : undefined,
-            // A show's or season's size is summed from its episodes' files.
-            Fields: 'ProviderIds,DateCreated,Overview,Tags,MediaSources',
+            // A show's or season's size is summed from its episodes' files,
+            // its last aired episode read from their dates.
+            Fields:
+              'ProviderIds,DateCreated,Overview,Tags,MediaSources,PremiereDate',
             EnableUserData: true,
             Limit: EMBY_BATCH_SIZE.MAX_PAGE_SIZE,
             StartIndex: paginated ? offset : undefined,
