@@ -2146,6 +2146,10 @@ msgstr "Label"
 msgid "Language"
 msgstr "Taal"
 
+#: src/components/Settings/Main/NotificationLanguageSelector.tsx
+msgid "Language of the messages sent to your notification agents. Applies to every user."
+msgstr ""
+
 #: src/components/StorageMetrics/index.tsx
 msgid "Largest collections"
 msgstr "Grootste collecties"
@@ -2799,6 +2803,10 @@ msgstr "Er wordt niets verzonden zolang dit is uitgeschakeld."
 #: src/components/Rules/RuleGroup/AddModal/ConfigureNotificationModal/index.tsx
 msgid "Notification Agents"
 msgstr "Meldingsdiensten"
+
+#: src/components/Settings/Main/NotificationLanguageSelector.tsx
+msgid "Notification language"
+msgstr ""
 
 #: src/components/Settings/Notifications/index.tsx
 msgid "Notification settings - Maintainerr"

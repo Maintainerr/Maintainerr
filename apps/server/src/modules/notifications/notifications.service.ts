@@ -32,6 +32,10 @@ import {
 } from '../logging/logs.service';
 import { RuleGroup } from '../rules/entities/rule-group.entities';
 import { SettingsDataService } from '../settings/settings-data.service';
+import {
+  getNotificationMessages,
+  type NotificationMessages,
+} from './notification-messages';
 import type { NotificationAgent, NotificationPayload } from './agents/agent';
 import DiscordAgent from './agents/discord';
 import EmailAgent from './agents/email';
@@ -852,119 +856,17 @@ export class NotificationService implements OnModuleInit {
     multiple: boolean,
     dayAmount?: number,
   ): { subject: string; message: string } {
-    let subject: string;
-
-    let message: string;
-
-    if (!multiple) {
-      switch (type) {
-        case NotificationType.TEST_NOTIFICATION:
-          subject = 'Test Notification';
-          message =
-            "\uD83D\uDD0D Just checking if this thing works... if you're seeing this, success! If not, well... we have a problem!";
-          break;
-        case NotificationType.COLLECTION_HANDLING_FAILED:
-          subject = 'Collection Handling Failed';
-          message =
-            "⚠️ Couldn't finish handling one or more items in '{collection_name}'. Check the Maintainerr logs for details.";
-          break;
-        case NotificationType.RULE_HANDLING_FAILED:
-          subject = 'Rule Handling Failed';
-          message =
-            '⚠️ Oops! Something went wrong while processing your rules.';
-          break;
-        case NotificationType.MEDIA_ABOUT_TO_BE_HANDLED:
-          subject = 'Media About to be Handled';
-          message =
-            "⏰ Reminder: '{media_title}'{requested_by} will be handled in {days} days. If you want to keep it, make sure to take action before it's gone. Don’t miss out!";
-          break;
-        case NotificationType.MEDIA_ADDED_TO_COLLECTION:
-          subject = 'Media Added to Collection';
-          message = `\uD83D\uDCC2 '{media_title}' has been added to '{collection_name}'.`;
-          if (dayAmount != null) {
-            message += ' The item will be handled in {days} days.';
-          }
-          break;
-        case NotificationType.MEDIA_REMOVED_FROM_COLLECTION:
-          subject = 'Media Removed from Collection';
-          message = `\uD83D\uDCC2 '{media_title}' has been removed from '{collection_name}'.`;
-          if (dayAmount != null) {
-            message += ` It won't be handled anymore.`;
-          }
-          break;
-        case NotificationType.MEDIA_HANDLED:
-          subject = 'Media Handled';
-          message =
-            "✅ '{media_title}' has been handled by '{collection_name}'.";
-          break;
-        case NotificationType.OVERLAY_APPLIED:
-          subject = 'Overlay Applied';
-          message =
-            "🖼️ Overlay has been applied to '{media_title}' in '{collection_name}'.";
-          break;
-        case NotificationType.OVERLAY_REVERTED:
-          subject = 'Overlay Reverted';
-          message =
-            "↩️ Overlay has been reverted for '{media_title}' in '{collection_name}'.";
-          break;
-        case NotificationType.UPDATE_AVAILABLE:
-          subject = 'Update Available';
-          // {release_notes} carries its own separator so the single replace
-          // always fires, collapsing to '' for a branch build that has no
-          // release page. A raw token can never reach a user.
-          message =
-            "📦 Maintainerr {new_version} is available. You're running {current_version}.{release_notes}\n\nHow to update: https://docs.maintainerr.info/installation/#updating";
-          break;
-      }
-    } else {
-      switch (type) {
-        case NotificationType.MEDIA_ABOUT_TO_BE_HANDLED:
-          subject = 'Media About to be Handled';
-          message =
-            "⏰ Reminder: These media items will be handled in {days} days. If you want to keep them, make sure to take action before they're gone. Don’t miss out!\n\n{media_items}";
-          break;
-        case NotificationType.MEDIA_ADDED_TO_COLLECTION:
-          subject = 'Media Added to Collection';
-          message = `\uD83D\uDCC2 These media items have been added to '{collection_name}'.`;
-          if (dayAmount != null) {
-            message +=
-              ' The items will be handled in {days} days.\n\n{media_items}';
-          } else {
-            message += '\n\n{media_items}';
-          }
-          break;
-        case NotificationType.MEDIA_REMOVED_FROM_COLLECTION:
-          subject = 'Media Removed from Collection';
-          message = `\uD83D\uDCC2 These media items have been removed from '{collection_name}'.`;
-          if (dayAmount != null) {
-            message +=
-              ' The items will not be handled anymore.\n\n{media_items}';
-          } else {
-            message += '\n\n{media_items}';
-          }
-          break;
-        case NotificationType.MEDIA_HANDLED:
-          subject = 'Media Handled';
-          message =
-            "✅ These media items have been handled by '{collection_name}'.\n\n{media_items}";
-          break;
-        case NotificationType.OVERLAY_APPLIED:
-          subject = 'Overlay Applied';
-          message =
-            "🖼️ Overlays have been applied to these media items in '{collection_name}'.\n\n{media_items}";
-          break;
-        case NotificationType.OVERLAY_REVERTED:
-          subject = 'Overlay Reverted';
-          message =
-            "↩️ Overlays have been reverted for these media items in '{collection_name}'.\n\n{media_items}";
-          break;
-      }
-    }
+    const content = this.messages().content(type, multiple, dayAmount != null);
 
     return {
-      subject,
-      message,
+      subject: content?.subject,
+      message: content?.message,
     };
+  }
+
+  /** Notification texts follow the server-side `locale` setting. */
+  private messages(): NotificationMessages {
+    return getNotificationMessages(this.settings.locale);
   }
 
   private async transformMessageContent(
@@ -981,7 +883,7 @@ export class NotificationService implements OnModuleInit {
     // deliver a raw "{collection_name}" token.
     message = collectionName
       ? message.replace('{collection_name}', collectionName)
-      : message.replace(" in '{collection_name}'", '');
+      : message.replace(this.messages().collectionClause, '');
 
     message =
       dayAmount && dayAmount > 0
@@ -1015,11 +917,7 @@ export class NotificationService implements OnModuleInit {
         }
 
         if (numUnknownItems > 0) {
-          titles.push(
-            `${numUnknownItems} item${
-              numUnknownItems > 1 ? 's' : ''
-            } that no longer exist${numUnknownItems > 1 ? '' : 's'} in the media server`,
-          );
+          titles.push(this.messages().missingItems(numUnknownItems));
         }
 
         const result = titles
@@ -1035,9 +933,7 @@ export class NotificationService implements OnModuleInit {
           (await mediaServer.getMetadata(items[0].mediaServerId));
         message = message.replace(
           '{media_title}',
-          item
-            ? this.getTitle(item)
-            : '1 item that no longer exists in the media server',
+          item ? this.getTitle(item) : this.messages().missingItems(1),
         );
         message = this.applyRequestedBy(message, items[0]);
       }
@@ -1077,7 +973,7 @@ export class NotificationService implements OnModuleInit {
 
   private formatRequestedBy(item?: NotificationMediaItem): string {
     return item?.requestedBy?.length
-      ? ` (requested by ${item.requestedBy.join(', ')})`
+      ? this.messages().requestedBy(item.requestedBy)
       : '';
   }
 
@@ -1090,11 +986,15 @@ export class NotificationService implements OnModuleInit {
     switch (item.type) {
       case 'episode':
         return item.parentIndex != null && item.index != null
-          ? `${item.grandparentTitle} - season ${item.parentIndex} - episode ${item.index}`
+          ? this.messages().episode(
+              item.grandparentTitle,
+              item.parentIndex,
+              item.index,
+            )
           : this.underShow(item.grandparentTitle, item.title);
       case 'season':
         return item.index != null
-          ? `${item.parentTitle} - season ${item.index}`
+          ? this.messages().season(item.parentTitle, item.index)
           : this.underShow(item.parentTitle, item.title);
       default:
         return item.title;
