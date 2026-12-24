@@ -1,7 +1,7 @@
 import { MediaItemType } from '@maintainerr/contracts';
 import { Injectable, OnModuleInit } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { IsNull, Repository } from 'typeorm';
 import { Collection } from '../../collections/entities/collection.entities';
 import { MaintainerrLogger } from '../../logging/logs.service';
 import { Exclusion } from '../entities/exclusion.entities';
@@ -109,6 +109,23 @@ export class ExclusionTypeCorrectorService implements OnModuleInit {
         if (mapped) ruleGroup.dataType = mapped;
       }
       await this.ruleGroupRepo.save(ruleGroupsWithLegacyType);
+    }
+
+    // Movie rule groups from before v1.5.0 have no dataType, only their
+    // collection does. A show group keeps none: it excluded the seasons and
+    // episodes along with a show, and takes them back together.
+    const untypedMovieGroups = await this.ruleGroupRepo.find({
+      where: { dataType: IsNull(), collection: { type: 'movie' } },
+    });
+
+    if (untypedMovieGroups.length > 0) {
+      this.logger.log(
+        `Setting the missing dataType of ${untypedMovieGroups.length} movie rule group(s)`,
+      );
+      for (const ruleGroup of untypedMovieGroups) {
+        ruleGroup.dataType = 'movie';
+      }
+      await this.ruleGroupRepo.save(untypedMovieGroups);
     }
   }
 }
