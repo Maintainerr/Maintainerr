@@ -1135,9 +1135,11 @@ export class RuleExecutorService {
             !preservedTransientRemovalMediaServerIdSet.has(mediaServerId),
         );
 
+        // The removals too: one the media server refuses stays a member, which
+        // the handler would act on though no rule wants it.
         await this.collectionService.setCollectionMediaRuleEvaluationFailed(
           collection.id,
-          [...preservedTransientRemovalMediaServerIdSet],
+          [...preservedTransientRemovalMediaServerIdSet, ...mediaToRemove],
           true,
         );
         await this.collectionService.setCollectionMediaRuleEvaluationFailed(

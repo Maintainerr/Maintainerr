@@ -372,13 +372,16 @@ export class CollectionsService {
     }
 
     try {
-      await this.CollectionMediaRepo.update(
-        {
-          collectionId,
-          mediaServerId: In(mediaServerIds),
-        },
-        { ruleEvaluationFailed },
-      );
+      // Chunked: a rule can drop more items than SQLite has parameters (#3431).
+      for (const ids of chunk(mediaServerIds, ENRICHMENT_ID_CHUNK)) {
+        await this.CollectionMediaRepo.update(
+          {
+            collectionId,
+            mediaServerId: In(ids),
+          },
+          { ruleEvaluationFailed },
+        );
+      }
     } catch (error) {
       // Best-effort persistence: a failed flag write must not abort the
       // surrounding rule run. Worst case the worker re-evaluates next pass.

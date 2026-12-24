@@ -15,6 +15,7 @@ import {
   FindOperator,
   Repository,
   SelectQueryBuilder,
+  UpdateResult,
 } from 'typeorm';
 import {
   createCollection,
@@ -22,7 +23,10 @@ import {
   createMediaItem,
 } from '../../../test/utils/data';
 import { ServarrTagService } from '../actions/servarr-tag.service';
-import { MediaItemEnrichmentService } from '../api/media-server/media-item-enrichment.service';
+import {
+  ENRICHMENT_ID_CHUNK,
+  MediaItemEnrichmentService,
+} from '../api/media-server/media-item-enrichment.service';
 import { MediaServerFactory } from '../api/media-server/media-server.factory';
 import { IMediaServerService } from '../api/media-server/media-server.interface';
 import { MaintainerrLogger } from '../logging/logs.service';
@@ -403,6 +407,32 @@ describe('CollectionsService', () => {
 
       expect(removeSpy).not.toHaveBeenCalled();
     });
+  });
+
+  // One IN list for every id would pass SQLite's 32766 parameter ceiling, and
+  // the handler would act on members no rule wants (#3431).
+  it('flags a long list of members in chunks', async () => {
+    const ids = Array.from(
+      { length: ENRICHMENT_ID_CHUNK + 1 },
+      (unused, index) => `item-${index}`,
+    );
+    const flagged: string[] = [];
+    collectionMediaRepo.update.mockImplementation(async (where, changes) => {
+      const { value } = (
+        where as unknown as { mediaServerId: FindOperator<string[]> }
+      ).mediaServerId;
+      if (value.length > ENRICHMENT_ID_CHUNK) {
+        throw new Error('too many SQL variables');
+      }
+      if (changes.ruleEvaluationFailed) {
+        flagged.push(...value);
+      }
+      return {} as UpdateResult;
+    });
+
+    await service.setCollectionMediaRuleEvaluationFailed(1, ids, true);
+
+    expect(flagged).toEqual(ids);
   });
 
   it('persists overlay settings when creating a collection', async () => {
