@@ -372,6 +372,25 @@ describe('CollectionWorkerService', () => {
     );
   });
 
+  it("handles an automatic group's item only once its own rule matches it", async () => {
+    const collection = createCollection({ arrAction: ServarrAction.DELETE });
+    const [listed, matched] = [false, true].map((includedByRule) =>
+      createCollectionMedia(collection, {
+        includedByRule,
+        manualMembershipSource: CollectionMediaManualMembershipSource.AUTOMATIC,
+      }),
+    );
+    collectionRepository.find.mockResolvedValue([collection]);
+    collectionMediaRepository.find.mockResolvedValue([listed, matched]);
+    collectionHandler.handleMedia.mockResolvedValue('handled');
+
+    await collectionWorkerService.execute();
+
+    expect(
+      collectionHandler.handleMedia.mock.calls.map(([, media]) => media),
+    ).toEqual([matched]);
+  });
+
   // A file can go into the Plex trash after the last rule run. Until the next
   // run holds it, the worker must not handle a member only its rule keeps.
   it('holds a rule-owned member that a fresh read finds in the trash, but not a manual one', async () => {
@@ -381,6 +400,10 @@ describe('CollectionWorkerService', () => {
     });
     const members = [
       createCollectionMedia(collection, { mediaServerId: 'rule-owned' }),
+      createCollectionMedia(collection, {
+        mediaServerId: 'rule-owned-twice',
+        manualMembershipSource: CollectionMediaManualMembershipSource.AUTOMATIC,
+      }),
       createCollectionMedia(collection, {
         mediaServerId: 'manual',
         includedByRule: false,

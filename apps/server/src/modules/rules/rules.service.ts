@@ -43,6 +43,7 @@ import { Collection } from '../collections/entities/collection.entities';
 import {
   CollectionMedia,
   hasCollectionMediaRuleMembership,
+  isCollectionMediaAutomatic,
 } from '../collections/entities/collection_media.entities';
 import {
   AlterableMediaContext,
@@ -996,6 +997,7 @@ export class RulesService {
           saved,
           (await members())
             .filter(hasCollectionMediaRuleMembership)
+            .filter((m) => !isCollectionMediaAutomatic(m))
             .map((m) => this.toArrTagItem(m)),
           [],
         );

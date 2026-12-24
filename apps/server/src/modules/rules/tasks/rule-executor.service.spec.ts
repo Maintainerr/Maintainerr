@@ -14,7 +14,10 @@ import {
 import { MediaServerFactory } from '../../api/media-server/media-server.factory';
 import { TracearrApiService } from '../../api/tracearr-api/tracearr-api.service';
 import { CollectionsService } from '../../collections/collections.service';
-import { CollectionMedia } from '../../collections/entities/collection_media.entities';
+import {
+  CollectionMedia,
+  CollectionMediaManualMembershipSource,
+} from '../../collections/entities/collection_media.entities';
 import { RecentlyHandledMediaService } from '../../collections/recently-handled-media.service';
 import { SettingsDataService } from '../../settings/settings-data.service';
 import { RuleGroupDto } from '../dtos/ruleGroup.dto';
@@ -2120,6 +2123,40 @@ describe('RuleExecutorService', () => {
     expect(
       collectionService.setCollectionMediaRuleEvaluationFailed,
     ).toHaveBeenCalledWith(1, [], false);
+  });
+
+  it("claims or gives up an automatic group's items on their rows alone", async () => {
+    const { service, collectionService } = createService(MediaServerType.PLEX);
+    const manualMembershipSource =
+      CollectionMediaManualMembershipSource.AUTOMATIC;
+    const members = [
+      { mediaServerId: 'match', includedByRule: false, manualMembershipSource },
+      { mediaServerId: 'former', includedByRule: true, manualMembershipSource },
+      { mediaServerId: 'held', includedByRule: false, manualMembershipSource },
+      { mediaServerId: 'unread', includedByRule: true, manualMembershipSource },
+      { mediaServerId: 'dropped', includedByRule: true },
+    ] as CollectionMedia[];
+    collectionService.getCollectionMedia.mockResolvedValue(members);
+    const flags = jest.fn();
+    // A refused write must not end the run.
+    const update = jest.fn().mockRejectedValue(new Error('refused'));
+    collectionService.setCollectionMediaRuleEvaluationFailed = flags;
+    collectionService.updateCollectionMediaMembership = update;
+    service.startTime = new Date();
+    service.resultData = ['match', 'held'].map((id) => createMediaItem({ id }));
+    service.heldMediaServerIds = new Set(['held']);
+    service.transientFailureMediaIds = new Set(['unread']);
+
+    await service['handleCollection']({ id: 10, collectionId: 1 } as RuleGroup);
+
+    expect(update.mock.calls).toEqual([
+      [members[0], { includedByRule: true }],
+      [members[1], { includedByRule: false }],
+    ]);
+    expect(flags).toHaveBeenCalledWith(1, ['unread', 'dropped'], true);
+    expect(
+      collectionService.addToCollectionWithResolvedLink,
+    ).not.toHaveBeenCalled();
   });
 
   // The media server can refuse the removal, and the member is then still due.

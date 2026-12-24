@@ -42,8 +42,8 @@ import { ArrLookupCache } from '../rules/helpers/arr-lookup-cache';
 import { Collection } from './entities/collection.entities';
 import {
   CollectionMedia,
-  hasCollectionMediaManualMembership,
   hasCollectionMediaRuleMembership,
+  isCollectionMediaAddedByHand,
 } from './entities/collection_media.entities';
 import { ServarrAction } from './interfaces/collection.interface';
 
@@ -314,8 +314,9 @@ export class CollectionWorkerService extends TaskBase {
           })
         ).filter(
           (media) =>
-            !media.ruleEvaluationFailed ||
-            hasCollectionMediaManualMembership(media),
+            isCollectionMediaAddedByHand(media) ||
+            (hasCollectionMediaRuleMembership(media) &&
+              !media.ruleEvaluationFailed),
         );
 
         const eligibleMedia = await this.dropExcludedMedia(
@@ -425,7 +426,7 @@ export class CollectionWorkerService extends TaskBase {
           if (
             readsTrash &&
             hasCollectionMediaRuleMembership(media) &&
-            !hasCollectionMediaManualMembership(media)
+            !isCollectionMediaAddedByHand(media)
           ) {
             ({ item: mediaData, holdReason } = await this.readTrashState(
               mediaServer,
