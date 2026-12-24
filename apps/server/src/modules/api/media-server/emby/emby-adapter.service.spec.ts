@@ -843,8 +843,9 @@ describe('EmbyAdapterService', () => {
       expect([params.SortBy, params.UserId]).toEqual([by, user]);
     });
 
-    // A rule run identifies an episode by its file in Sonarr (#3896).
-    it('requests each item path', async () => {
+    // A rule run identifies an episode by its file in Sonarr (#3896), and an
+    // item without a year gets one from the end of its title (#4379).
+    it('requests each item path and year', async () => {
       http.get
         .mockResolvedValueOnce({ data: { Items: [], TotalRecordCount: 0 } })
         .mockResolvedValueOnce({ data: { Items: [], TotalRecordCount: 0 } });
@@ -856,7 +857,7 @@ describe('EmbyAdapterService', () => {
         (itemsCall?.[1] as { params: { Fields: string } }).params.Fields.split(
           ',',
         ),
-      ).toContain('Path');
+      ).toEqual(expect.arrayContaining(['Path', 'ProductionYear']));
     });
 
     it('re-throws page read failures so callers never mistake a failed read for an empty library', async () => {
