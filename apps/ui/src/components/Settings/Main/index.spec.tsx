@@ -68,6 +68,7 @@ describe('MainSettings', () => {
       expect(updateSettings).toHaveBeenCalledWith({
         applicationUrl: '',
         apikey: '',
+        locale: 'en',
       })
     })
   })

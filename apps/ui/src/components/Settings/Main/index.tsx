@@ -17,12 +17,17 @@ import {
 } from '../useSettingsFeedback'
 import DatabaseBackupModal from './DatabaseBackupModal'
 import LanguageSelector from './LanguageSelector'
+import NotificationLanguageSelector, {
+  toNotificationLocale,
+} from './NotificationLanguageSelector'
 
 interface GeneralSettingsFormValues {
   applicationUrl: string
   apikey: string
   // Not part of the settings payload - applied on save, stored per browser.
   locale: string
+  // Saved on the server: it decides the language of notification messages.
+  notificationLocale: string
 }
 
 const MainSettings = () => {
@@ -41,8 +46,9 @@ const MainSettings = () => {
       applicationUrl: settings.applicationUrl ?? '',
       apikey: settings.apikey ?? '',
       locale,
+      notificationLocale: toNotificationLocale(settings.locale),
     }),
-    [settings.apikey, settings.applicationUrl, locale],
+    [settings.apikey, settings.applicationUrl, settings.locale, locale],
   )
 
   return (
@@ -68,7 +74,7 @@ const MainSettings = () => {
 
         <div className="section my-2">
           <MainSettingsForm
-            key={`${initialValues.applicationUrl}:${initialValues.apikey}`}
+            key={`${initialValues.applicationUrl}:${initialValues.apikey}:${initialValues.notificationLocale}`}
             initialValues={initialValues}
             onOpenBackup={() => setShowDownloadModal(true)}
             onClearError={clearError}
@@ -111,10 +117,10 @@ const MainSettingsForm = ({
     // The locale rides along in the form so it follows the usual Save flow,
     // but it stays a browser preference: there are no user accounts, so a
     // server-wide value would let one person change what everyone else sees.
-    const { locale, ...settingsPayload } = data
+    const { locale, notificationLocale, ...settingsPayload } = data
 
     try {
-      await updateSettings(settingsPayload)
+      await updateSettings({ ...settingsPayload, locale: notificationLocale })
       await setLocale(locale)
       reset(data)
       onUpdated()
@@ -138,6 +144,7 @@ const MainSettingsForm = ({
           applicationUrl: getValues('applicationUrl'),
           apikey: key,
           locale: getValues('locale'),
+          notificationLocale: getValues('notificationLocale'),
         },
         {
           keepValues: true,
@@ -196,6 +203,8 @@ const MainSettingsForm = ({
       </div>
 
       <LanguageSelector field={register('locale')} />
+
+      <NotificationLanguageSelector field={register('notificationLocale')} />
 
       <div className="actions mt-5 w-full">
         <PageControlRow
