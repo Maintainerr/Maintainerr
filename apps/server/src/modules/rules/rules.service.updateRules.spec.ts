@@ -675,6 +675,64 @@ describe('RulesService.updateRules', () => {
     });
   });
 
+  // An API update without it stored Delete, for members that were already due.
+  it('keeps the saved action when an update leaves it out', async () => {
+    const getCollection = jest.fn().mockResolvedValue({
+      id: 42,
+      libraryId: 'lib-1',
+      arrAction: ServarrAction.UNMONITOR_DELETE_ALL,
+    });
+    const updateCollection = jest
+      .fn()
+      .mockResolvedValue({ dbCollection: { id: 42 } });
+    const service = createRulesService({
+      rulesRepository: { delete: jest.fn(), save: jest.fn() },
+      ruleGroupRepository: {
+        findOne: jest
+          .fn()
+          .mockResolvedValue({ id: 5, collectionId: 42, dataType: 'movie' }),
+      },
+      collectionService: { getCollection, updateCollection },
+      mediaServerFactory: {
+        getService: jest.fn().mockReturnValue({
+          getLibraries: jest
+            .fn()
+            .mockResolvedValue([
+              { id: 'lib-1', title: 'Movies', type: 'movie' },
+            ]),
+        }),
+      },
+    });
+    jest.spyOn(service as any, 'createOrUpdateGroup').mockResolvedValue(5);
+    const update = (radarrSettingsId?: number) =>
+      service.updateRules({
+        id: 5,
+        libraryId: 'lib-1',
+        name: 'Sample group',
+        description: '',
+        rules: [],
+        cleanupLeftoverFolders: true,
+        additionalArrSettingsIds: [2],
+        radarrSettingsId,
+      } as any);
+
+    await update(1);
+
+    expect(updateCollection).toHaveBeenCalledWith(
+      expect.objectContaining({
+        arrAction: ServarrAction.UNMONITOR_DELETE_ALL,
+        cleanupLeftoverFolders: true,
+        additionalArrSettingsIds: null,
+      }),
+    );
+
+    // The media server on its own cannot take it.
+    await expect(update()).rejects.toMatchObject({ status: 400 });
+    getCollection.mockResolvedValue(undefined);
+    await expect(update(1)).rejects.toThrow('could not be read');
+    expect(updateCollection).toHaveBeenCalledTimes(1);
+  });
+
   // The rule-group payload is the only way the UI can turn the leftover-folder
   // cleanup off again; updateRules used to drop the field, so an enabled
   // collection could never be switched back.
