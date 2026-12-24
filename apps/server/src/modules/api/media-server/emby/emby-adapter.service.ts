@@ -1844,12 +1844,18 @@ export class EmbyAdapterService implements IMediaServerService {
   // Cache management
   // ============================================================================
 
-  // The item id is ignored: besides the server-wide aggregates
-  // (users/libraries/status/collections) the only per-item entries are
-  // getMetadata's, and watch reads still hit the API fresh, so a full flush is
-  // the simplest correct reset.
-  resetMetadataCache(): void {
-    this.cache.flush();
+  // With an id, other items' metadata stays, as on Plex and Jellyfin. The rest
+  // goes either way: the server-wide aggregates (users/libraries/status/
+  // collections) and the child lists. Watch reads hit the API fresh.
+  resetMetadataCache(itemId?: string): void {
+    const isOfAnotherItem = (key: string) =>
+      [EMBY_CACHE_KEYS.METADATA, EMBY_CACHE_KEYS.METADATA_BATCH].some(
+        (prefix) =>
+          key.startsWith(`${prefix}:`) && key !== `${prefix}:${itemId}`,
+      );
+    this.cache.data.del(
+      this.cache.data.keys().filter((key) => !itemId || !isOfAnotherItem(key)),
+    );
   }
 
   // ============================================================================

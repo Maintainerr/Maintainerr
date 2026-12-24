@@ -562,6 +562,21 @@ describe('EmbyAdapterService', () => {
   // Mirrors the Jellyfin adapter's collection cache so the cross-library
   // manual-collection lookup stays cheap on repeated rule runs, while
   // create/rename/delete stay immediately visible.
+  it('keeps the metadata of other items when one item is reset', () => {
+    const others = ['emby:metadata:12', 'emby:metadata-batch:12'];
+    const rest = ['emby:metadata:1', 'emby:metadata-batch:1', 'emby:users'];
+    embyCacheMocks.data.keys.mockReturnValue([...others, ...rest]);
+
+    service.resetMetadataCache('1');
+    expect(embyCacheMocks.data.del).toHaveBeenLastCalledWith(rest);
+
+    service.resetMetadataCache();
+    expect(embyCacheMocks.data.del).toHaveBeenLastCalledWith([
+      ...others,
+      ...rest,
+    ]);
+  });
+
   describe('collection caching', () => {
     it('does not cache an empty getCollections result', async () => {
       http.get.mockResolvedValueOnce({ data: { Items: [] } });
