@@ -16,6 +16,7 @@ import {
   createMockLogger,
 } from '../../../test/utils/data';
 import { dataDir } from '../../app/config/dataDir';
+import { CollectionMediaManualMembershipSource } from '../collections/entities/collection_media.entities';
 import {
   ExecutionLockService,
   OVERLAY_EXECUTION_LOCK_KEY,
@@ -1929,6 +1930,19 @@ describe('OverlayProcessorService', () => {
       expect(stateService.removeState).toHaveBeenCalledWith(1, 'season-1');
       expect(stateService.removeState).toHaveBeenCalledWith(1, 'show-1');
       expect(result.reverted).toBe(2);
+    });
+
+    it("draws nothing for an item only an automatic group's rule put there", async () => {
+      const collection = showCollection();
+      Object.assign(collection.collectionMedia[0], {
+        includedByRule: false,
+        manualMembershipSource: CollectionMediaManualMembershipSource.AUTOMATIC,
+      });
+      const { service, applySpy } = buildService(showServer());
+
+      await service.processCollection(collection);
+
+      expect(applySpy).not.toHaveBeenCalled();
     });
 
     it('draws nothing when a single collection is processed on its own', async () => {

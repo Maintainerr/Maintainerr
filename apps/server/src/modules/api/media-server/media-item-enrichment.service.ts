@@ -7,7 +7,10 @@ import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { chunk } from 'lodash';
 import { In, IsNull, Not, Repository } from 'typeorm';
-import { CollectionMedia } from '../../collections/entities/collection_media.entities';
+import {
+  CollectionMedia,
+  isCollectionMediaAddedByHand,
+} from '../../collections/entities/collection_media.entities';
 import { Exclusion } from '../../rules/entities/exclusion.entities';
 import { RuleGroup } from '../../rules/entities/rule-group.entities';
 
@@ -157,7 +160,9 @@ export class MediaItemEnrichmentService {
 
     return {
       excludedFrom: await this.buildExcludedFromEntries(exclusions, item),
-      manuallyAddedTo: this.buildManualCollectionEntries(manualCollectionMedia),
+      manuallyAddedTo: this.buildManualCollectionEntries(
+        manualCollectionMedia.filter(isCollectionMediaAddedByHand),
+      ),
     };
   }
 
@@ -218,7 +223,7 @@ export class MediaItemEnrichmentService {
         return;
       }
 
-      if (item.manualMembershipSource != null) {
+      if (isCollectionMediaAddedByHand(item)) {
         manuallyIncludedIds.add(item.mediaServerId);
       }
 

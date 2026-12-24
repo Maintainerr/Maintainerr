@@ -8,6 +8,7 @@ import {
 import { useQuery, type UseQueryOptions } from '@tanstack/react-query'
 import type { ICollection, ICollectionMedia } from '../components/Collection'
 import GetApiHandler from '../utils/ApiHandler'
+import { isHandledByCollection } from './collections'
 
 export type CalendarEntryReference = {
   collectionId: number
@@ -235,7 +236,7 @@ export const buildCalendarDays = (collections: ICollection[] | undefined) => {
     const deleteAfterDays = collection.deleteAfterDays ?? 0
 
     collection.media.forEach((media: ICollectionMedia) => {
-      if (!media.addDate) {
+      if (!media.addDate || !isHandledByCollection(media)) {
         return
       }
 

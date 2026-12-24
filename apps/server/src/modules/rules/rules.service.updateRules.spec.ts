@@ -1062,6 +1062,7 @@ describe('RulesService.updateRules', () => {
   describe('*arr membership tags on save', () => {
     const ruleMember = { mediaServerId: 'm1', tmdbId: 1, tvdbId: null };
     const manualMember = { mediaServerId: 'm2', tmdbId: 2, tvdbId: null };
+    const sharedMember = { mediaServerId: 'm3', tmdbId: 3, tvdbId: null };
     const members = [
       ruleMember,
       {
@@ -1069,6 +1070,12 @@ describe('RulesService.updateRules', () => {
         includedByRule: false,
         manualMembershipSource: 'local',
         isManual: true,
+      },
+      // An automatic group's rule put it there first: no run would untag it.
+      {
+        ...sharedMember,
+        includedByRule: true,
+        manualMembershipSource: 'automatic',
       },
     ];
     const tagging = {
@@ -1157,7 +1164,7 @@ describe('RulesService.updateRules', () => {
         1,
         tagging,
         [],
-        [ruleMember, manualMember],
+        [ruleMember, manualMember, sharedMember],
       );
       expect(sync).toHaveBeenNthCalledWith(2, saved, [ruleMember], []);
     });
@@ -1172,7 +1179,7 @@ describe('RulesService.updateRules', () => {
       expect(sync).toHaveBeenCalledWith(
         tagging,
         [],
-        [ruleMember, manualMember],
+        [ruleMember, manualMember, sharedMember],
       );
     });
   });
