@@ -1,4 +1,6 @@
+import { DataSource, EntitySchema } from 'typeorm';
 import { createMockLogger } from '../../../../test/utils/data';
+import type { RuleGroup } from '../entities/rule-group.entities';
 import { ExclusionTypeCorrectorService } from './exclusion-corrector.service';
 
 describe('ExclusionTypeCorrectorService', () => {
@@ -38,6 +40,7 @@ describe('ExclusionTypeCorrectorService', () => {
       createQueryBuilder: jest
         .fn()
         .mockReturnValue(createQueryBuilder(ruleGroups)),
+      find: jest.fn().mockResolvedValue([]),
       save: jest.fn().mockResolvedValue(undefined),
     };
 
@@ -108,6 +111,72 @@ describe('ExclusionTypeCorrectorService', () => {
       expect(ruleGroups[0].dataType).toBe('show');
       expect(ruleGroups[1].dataType).toBe('season');
       expect(ruleGroupRepo.save).toHaveBeenCalledWith(ruleGroups);
+    });
+
+    // Real SQLite: which groups it picks is up to the query. The two tables are
+    // mirrored, the entities drag in the whole relation graph.
+    it('gives a movie rule group without a dataType its type, and no other', async () => {
+      const dataSource = await new DataSource({
+        type: 'better-sqlite3',
+        database: ':memory:',
+        synchronize: true,
+        entities: [
+          new EntitySchema({
+            name: 'Collection',
+            columns: {
+              id: { type: 'integer', primary: true },
+              type: { type: 'varchar' },
+            },
+          }),
+          new EntitySchema<RuleGroup>({
+            name: 'RuleGroup',
+            columns: {
+              id: { type: 'integer', primary: true },
+              dataType: { type: 'varchar', nullable: true },
+            },
+            relations: {
+              collection: {
+                type: 'one-to-one',
+                target: 'Collection',
+                joinColumn: true,
+                nullable: true,
+              },
+            },
+          }),
+        ],
+      }).initialize();
+      const collections = dataSource.getRepository('Collection');
+      const ruleGroups = dataSource.getRepository('RuleGroup');
+      await collections.save([
+        { id: 1, type: 'movie' },
+        { id: 2, type: 'show' },
+        { id: 3, type: 'movie' },
+        // From a version that stored the type as a number.
+        { id: 4, type: '1' },
+      ]);
+      await ruleGroups.save([
+        { id: 1, dataType: null, collection: { id: 1 } },
+        { id: 2, dataType: null, collection: { id: 2 } },
+        { id: 3, dataType: 'episode', collection: { id: 3 } },
+        { id: 4, dataType: null, collection: null },
+        { id: 5, dataType: null, collection: { id: 4 } },
+      ]);
+
+      await new ExclusionTypeCorrectorService(
+        createService().exclusionRepo as any,
+        collections as any,
+        ruleGroups as any,
+        logger as any,
+      ).onModuleInit();
+
+      await expect(ruleGroups.find({ order: { id: 'ASC' } })).resolves.toEqual([
+        { id: 1, dataType: 'movie' },
+        { id: 2, dataType: null },
+        { id: 3, dataType: 'episode' },
+        { id: 4, dataType: null },
+        { id: 5, dataType: 'movie' },
+      ]);
+      await dataSource.destroy();
     });
   });
 });
