@@ -9,6 +9,11 @@ import CollectionMediaPage from './CollectionMediaPage'
 
 vi.mock('../utils/ApiHandler', () => ({ default: vi.fn() }))
 
+// The title row's run buttons read whether a collection run is going on.
+vi.mock('../contexts/taskstatus-context', () => ({
+  useTaskStatusContext: () => ({ collectionHandlerRunning: false }),
+}))
+
 vi.mock('../components/Overview/Content', () => ({
   default: ({ data }: { data: Array<{ id: string; title: string }> }) =>
     data.map((item) => <p key={item.id}>{item.title}</p>),
