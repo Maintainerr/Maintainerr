@@ -1,6 +1,6 @@
 import { AxiosError } from 'axios';
 import { NO_TIMEOUT } from '../../lib/httpTimeouts';
-import { withRunSnapshots } from '../../lib/runSnapshots';
+import { ArrLookupCache } from '../../../rules/helpers/arr-lookup-cache';
 import { EMBY_METADATA_FIELDS } from './emby-adapter.service';
 import { EMBY_CACHE_TTL } from './emby.constants';
 import { EmbyAdapterService } from './emby-adapter.service';
@@ -135,8 +135,8 @@ describe('EmbyAdapterService', () => {
   });
 
   describe('deleteFromDisk', () => {
-    it.each(['', '   '])(
-      'refuses a blank item id (%j) rather than calling /Items/',
+    it.each(['', '   ', '.', '..', '42/../7'])(
+      'refuses an item id that is not one plain id (%j) rather than calling another route',
       async (itemId) => {
         setHttp();
 
@@ -826,6 +826,21 @@ describe('EmbyAdapterService', () => {
           SortOrder: 'Descending',
         }),
       );
+    });
+
+    // Emby answered 500 to the watch count sort without a user (#2911). Every
+    // other read, a rule run's too, must keep what no single user may see.
+    it.each([
+      ['watchCount' as const, 'PlayCount', 'user-1'],
+      ['rating' as const, 'CommunityRating', undefined],
+      [undefined, 'SortName', undefined],
+    ])('reads a library sorted by %s: %s, user %s', async (sort, by, user) => {
+      http.get.mockResolvedValue({ data: { Items: [], TotalRecordCount: 0 } });
+
+      await service.getLibraryContents('library-1', { sort });
+
+      const params = http.get.mock.calls.at(-1)?.[1]?.params;
+      expect([params.SortBy, params.UserId]).toEqual([by, user]);
     });
 
     // A rule run identifies an episode by its file in Sonarr (#3896).
@@ -1530,9 +1545,6 @@ describe('EmbyAdapterService', () => {
   });
 
   describe('playlists', () => {
-    // A playlist read is cached for the rule run, so the cache mock gets a real
-    // store here. Only the playlist cache is flushed with data.flushAll.
-    const store = new Map<string, unknown>();
     const playlistItems: Record<string, string[]> = {
       'playlist-1': ['movie-1'],
       'playlist-2': ['movie-2'],
@@ -1558,21 +1570,10 @@ describe('EmbyAdapterService', () => {
               },
             },
       );
-    const itemIds = async (playlistId: string) =>
-      (await service.getPlaylistItems(playlistId)).map(({ id }) => id);
+    const itemIds = async (playlistId: string, run?: ArrLookupCache) =>
+      (await service.getPlaylistItems(playlistId, run)).map(({ id }) => id);
 
     beforeEach(() => {
-      store.clear();
-      embyCacheMocks.data.get.mockImplementation((key: string) =>
-        store.get(key),
-      );
-      embyCacheMocks.data.set.mockImplementation(
-        (key: string, value: unknown) => store.set(key, value),
-      );
-      embyCacheMocks.data.del.mockImplementation((key: string) =>
-        store.delete(key),
-      );
-      embyCacheMocks.data.flushAll.mockImplementation(() => store.clear());
       http.get.mockImplementation(readEmby);
     });
 
@@ -1646,81 +1647,37 @@ describe('EmbyAdapterService', () => {
     );
 
     it('keeps a failed read for the rest of the run instead of reading again', async () => {
+      const run = new ArrLookupCache();
       http.get.mockRejectedValue(createResponseError(502));
-      await expect(service.getPlaylists('')).rejects.toThrow();
+      await expect(service.getPlaylists('', run)).rejects.toThrow();
 
       http.get.mockImplementation(readEmby);
-      await expect(service.getPlaylistItems('playlist-1')).rejects.toThrow();
-    });
-
-    // Test Media resets the caches, so it must read playlists fresh, including
-    // after a failed read earlier in the run.
-    it('reads playlists again after resetMetadataCache', async () => {
-      http.get.mockRejectedValue(createResponseError(502));
-      await expect(service.getPlaylists('')).rejects.toThrow();
-
-      http.get.mockImplementation(readEmby);
-      service.resetMetadataCache();
-
-      expect(await itemIds('playlist-1')).toEqual(['movie-1']);
+      await expect(
+        service.getPlaylistItems('playlist-1', run),
+      ).rejects.toThrow();
     });
 
     // A show read across two snapshots counts against both, and a client a
     // settings save cleared must not answer "in no playlist".
-    it("keeps a rule run's playlists through a Test Media reset and a settings save", async () => {
-      const reads = await withRunSnapshots(async () => {
-        const before = await itemIds('playlist-1');
-        http.get.mockImplementation(async (url: string) => {
-          const response = await readEmby(url);
-          if (url.includes('playlist-1')) {
-            response.data.Items.push({ Id: 'movie-4', Type: 'Movie' });
-          }
-          return response;
-        });
-        service.resetMetadataCache();
-        const afterReset = await itemIds('playlist-1');
-        service.uninitialize();
-        return [before, afterReset, await itemIds('playlist-1')];
-      });
-
-      expect(reads).toEqual([['movie-1'], ['movie-1'], ['movie-1']]);
-      await expect(service.getPlaylists('')).rejects.toThrow();
-    });
-
-    // A rule run flushes the caches when it starts, and a read still pending
-    // then (from a Test Media click) shows playlists from before the run.
-    it('reads again after a flush instead of using a read still pending', async () => {
-      let edited = false;
-      let markHeld: () => void;
-      const held = new Promise<void>((resolve) => {
-        markHeld = resolve;
-      });
-      let release: () => void;
-      const released = new Promise<void>((resolve) => {
-        release = resolve;
-      });
+    it("keeps a rule run's playlists through a playlist change and a settings save", async () => {
+      const run = new ArrLookupCache();
+      const before = await itemIds('playlist-1', run);
       http.get.mockImplementation(async (url: string) => {
         const response = await readEmby(url);
         if (url.includes('playlist-1')) {
-          if (edited) {
-            response.data.Items.push({ Id: 'movie-4', Type: 'Movie' });
-          } else {
-            markHeld!();
-            await released;
-          }
+          response.data.Items.push({ Id: 'movie-4', Type: 'Movie' });
         }
         return response;
       });
+      const afterChange = await itemIds('playlist-1', run);
+      service.uninitialize();
 
-      const before = service.getPlaylistItems('playlist-1');
-      await held;
-      embyCacheMocks.data.flushAll();
-      edited = true;
-      const after = service.getPlaylistItems('playlist-1');
-      release!();
-
-      const [, items] = await Promise.all([before, after]);
-      expect(items.map(({ id }) => id)).toContain('movie-4');
+      expect([before, afterChange, await itemIds('playlist-1', run)]).toEqual([
+        ['movie-1'],
+        ['movie-1'],
+        ['movie-1'],
+      ]);
+      await expect(service.getPlaylists('')).rejects.toThrow();
     });
   });
 });

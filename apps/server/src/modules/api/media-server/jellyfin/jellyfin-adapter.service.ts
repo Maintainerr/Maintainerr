@@ -22,6 +22,7 @@ import {
   getUserApi,
 } from '@jellyfin/sdk/lib/utils/api/index.js';
 import {
+  isSafeFilename,
   MediaServerFeature,
   MediaServerType,
   stripTrailingSlashes,
@@ -63,8 +64,12 @@ import { SettingsDataService } from '../../../settings/settings-data.service';
 import { createPrefetchProgressReporter } from '../../../../utils/prefetch-progress';
 import cacheManager, { type Cache } from '../../lib/cache';
 import { applyHttpRetry } from '../../lib/httpRetry';
-import { NO_TIMEOUT } from '../../lib/httpTimeouts';
-import { readSnapshot } from '../../lib/runSnapshots';
+import {
+  BACKGROUND_CONNECTION_TEST_TIMEOUT_MS,
+  NO_TIMEOUT,
+} from '../../lib/httpTimeouts';
+import { rejectWebPage } from '../../lib/webPageAnswer';
+import type { ArrLookupCache } from '../../../rules/helpers/arr-lookup-cache';
 import {
   isBlankMediaServerId,
   isForeignServerId,
@@ -175,6 +180,12 @@ export class JellyfinAdapterService implements IMediaServerService {
   // Set once GET /Items/{id}/Collections answers 404 (route added in Jellyfin 12)
   private itemCollectionsUnsupported = false;
   private readonly cache: Cache;
+  // Counts collection changes, so a children read that was out when one
+  // landed does not cache the list it got from before it.
+  private collectionChanges = 0;
+  // Bumped by uninitialize, so an initialize that was out when the settings
+  // changed does not install the server it read before them.
+  private initGeneration = 0;
   // Shared in-flight prefetch, so concurrent rule groups sweep once.
   private watchHistoryPrefetches = new Map<string, Promise<void>>();
   // Shared in-flight metadata reads, keyed by item id. See getMetadata.
@@ -222,7 +233,9 @@ export class JellyfinAdapterService implements IMediaServerService {
     if (!retryingSdkInstances.has(api.axiosInstance)) {
       // Typed by axios's ESM declarations (see the axios import), which no
       // longer match the CJS ones since axios 1.19 (axios/axios#11151).
-      applyHttpRetry(api.axiosInstance as AxiosInstance);
+      applyHttpRetry(api.axiosInstance as AxiosInstance, {
+        onResponse: rejectWebPage,
+      });
       retryingSdkInstances.add(api.axiosInstance);
     }
 
@@ -271,6 +284,7 @@ export class JellyfinAdapterService implements IMediaServerService {
   }
 
   async initialize(): Promise<void> {
+    const generation = this.initGeneration;
     const settings = await this.settingsDataService.getSettings();
 
     if (!settings || !('jellyfin_url' in settings)) {
@@ -287,9 +301,28 @@ export class JellyfinAdapterService implements IMediaServerService {
       settings.clientId || 'default',
     );
 
-    const result = await this.verifyConnection(api, settings.jellyfin_api_key);
+    // The SDK client sets no timeout, so a server that accepts and never
+    // answers would hold startup, which awaits this, forever.
+    const result = await this.verifyConnection(
+      api,
+      settings.jellyfin_api_key,
+      connectionTestConfig(BACKGROUND_CONNECTION_TEST_TIMEOUT_MS),
+    );
+
+    // Settings changed while this waited on the server it read before them:
+    // keep what was set up from the new ones since, or set up from them now.
+    if (generation !== this.initGeneration) {
+      if (!this.isSetup()) {
+        await this.initialize();
+      }
+      return;
+    }
 
     if (!result.success) {
+      // Another setup from the same settings may have succeeded meanwhile.
+      if (this.isSetup()) {
+        return;
+      }
       this.initialized = false;
       throw new Error(`Failed to connect to Jellyfin: ${result.error}`);
     }
@@ -304,13 +337,13 @@ export class JellyfinAdapterService implements IMediaServerService {
   }
 
   uninitialize(): void {
+    this.initGeneration += 1;
     this.initialized = false;
     this.api = undefined;
     this.jellyfinUserId = undefined;
     // Clear the cache when uninitializing
     this.cache.flush();
     cacheManager.getCache('jellyfinwatchhistory').data.flushAll();
-    cacheManager.getCache('jellyfinplaylists').data.flushAll();
   }
 
   isSetup(): boolean {
@@ -1060,8 +1093,9 @@ export class JellyfinAdapterService implements IMediaServerService {
 
   /**
    * Confirm a Jellyfin item is still present. Distinguishes "definitely
-   * gone" (200 with empty Items, or 404) from "could not check" - the
-   * latter throws so revert callers don't drop their state on a blip.
+   * gone" (200 with empty Items) from "could not check" - the latter throws
+   * so revert callers don't drop their state on a blip. This route answers
+   * 404 only for a user Jellyfin no longer knows, never for a missing item.
    * An uninitialised adapter is treated as inconclusive (throws) for the
    * same reason: callers must never delete the only restore-from-overlay
    * backup just because the media server is temporarily unconfigured.
@@ -1072,20 +1106,13 @@ export class JellyfinAdapterService implements IMediaServerService {
     }
 
     const userId = await this.getUserId();
-    try {
-      const response = await getLibraryApi(this.api).getItems({
-        userId,
-        ids: [itemId],
-        enableUserData: false,
-        limit: 1,
-      });
-      return Boolean(response.data.Items?.some((el) => el.Id === itemId));
-    } catch (error) {
-      if (isAxiosError(error) && error.response?.status === 404) {
-        return false;
-      }
-      throw error;
-    }
+    const response = await getLibraryApi(this.api).getItems({
+      userId,
+      ids: [itemId],
+      enableUserData: false,
+      limit: 1,
+    });
+    return Boolean(response.data.Items?.some((el) => el.Id === itemId));
   }
 
   /**
@@ -2189,7 +2216,13 @@ export class JellyfinAdapterService implements IMediaServerService {
         ? JellyfinMapper.toMediaCollection(response.data)
         : undefined;
     } catch (error) {
-      if (isAxiosError(error) && error.response?.status === 404) {
+      // A 404 also answers a user Jellyfin no longer knows; only itemExists
+      // confirms the collection itself is gone.
+      if (
+        isAxiosError(error) &&
+        error.response?.status === 404 &&
+        !(await this.itemExists(collectionId).catch(() => true))
+      ) {
         this.logger.debug(
           `Jellyfin collection ${collectionId} not found; treating it as missing`,
         );
@@ -2302,6 +2335,7 @@ export class JellyfinAdapterService implements IMediaServerService {
 
     if (!allCollectionChildren) {
       allCollectionChildren = [];
+      const changesBeforeRead = this.collectionChanges;
 
       try {
         const userId = await this.getUserId();
@@ -2365,7 +2399,10 @@ export class JellyfinAdapterService implements IMediaServerService {
 
         // Skip caching empty results: Jellyfin may briefly return [] for a
         // freshly-created collection while indexing.
-        if (allCollectionChildren.length > 0) {
+        if (
+          allCollectionChildren.length > 0 &&
+          changesBeforeRead === this.collectionChanges
+        ) {
           this.cache.data.set(
             cacheKey,
             allCollectionChildren,
@@ -2407,6 +2444,7 @@ export class JellyfinAdapterService implements IMediaServerService {
   }
 
   private invalidateCollectionChildrenCache(collectionId: string): void {
+    this.collectionChanges++;
     this.cache.data.del(
       `${JELLYFIN_CACHE_KEYS.COLLECTIONS}:children:${collectionId}`,
     );
@@ -2558,13 +2596,15 @@ export class JellyfinAdapterService implements IMediaServerService {
         collectionId,
         ids: [itemId],
       });
-      this.invalidateCollectionChildrenCache(collectionId);
     } catch (error) {
       this.logger.error(
         `Failed to remove ${itemId} from collection ${collectionId}`,
         error,
       );
       throw error;
+    } finally {
+      // A removal that failed may still have been applied.
+      this.invalidateCollectionChildrenCache(collectionId);
     }
   }
 
@@ -2708,33 +2748,37 @@ export class JellyfinAdapterService implements IMediaServerService {
     throw new Error('Collection sort not supported on Jellyfin');
   }
 
-  // OPTIONAL: SERVER-SPECIFIC FEATURES (Not supported)
-
-  // getWatchlistForUser is not implemented for Jellyfin
-  // as it doesn't have a watchlist API
-
   /**
    * Every user's playlists, because Jellyfin lists only the playlists the
    * reader can see. Throws when a read fails, so it never counts as "in no
-   * playlist".
+   * playlist". A rule run's lookup cache keeps one read, a failed one
+   * included, for the whole run.
    */
-  async getPlaylists(libraryId: string): Promise<MediaPlaylist[]> {
-    const snapshot = await this.getPlaylistSnapshot(libraryId);
+  async getPlaylists(
+    libraryId: string,
+    arrLookupCache?: ArrLookupCache,
+  ): Promise<MediaPlaylist[]> {
+    const snapshot = await this.getPlaylistSnapshot(libraryId, arrLookupCache);
     return [...snapshot.values()].map(({ playlist }) => playlist);
   }
 
-  /** Items of any user's playlist. Throws like getPlaylists. */
-  async getPlaylistItems(playlistId: string): Promise<MediaItem[]> {
+  /** Items of any user's playlist. Throws and is kept like getPlaylists. */
+  async getPlaylistItems(
+    playlistId: string,
+    arrLookupCache?: ArrLookupCache,
+  ): Promise<MediaItem[]> {
     // Library id '' is the unfiltered listing, so every playlist is in it.
-    const snapshot = await this.getPlaylistSnapshot('');
+    const snapshot = await this.getPlaylistSnapshot('', arrLookupCache);
     return [...(snapshot.get(playlistId)?.items.values() ?? [])];
   }
 
   private getPlaylistSnapshot(
     libraryId: string,
+    arrLookupCache?: ArrLookupCache,
   ): Promise<JellyfinPlaylistSnapshot> {
-    return readSnapshot('jellyfinplaylists', libraryId, () =>
-      this.fetchPlaylistSnapshot(libraryId),
+    const read = () => this.fetchPlaylistSnapshot(libraryId);
+    return (
+      arrLookupCache?.memoize(`jellyfin:playlists:${libraryId}`, read) ?? read()
     );
   }
 
@@ -2857,9 +2901,11 @@ export class JellyfinAdapterService implements IMediaServerService {
       );
     }
 
-    if (!itemId || itemId.trim() === '') {
+    // One plain id, the rule poster backups use: a blank id, "." or ".."
+    // would resolve to a route other than this single-item delete.
+    if (!isSafeFilename(itemId)) {
       throw new Error(
-        'deleteFromDisk called with empty itemId - aborting to prevent unintended deletion',
+        `deleteFromDisk called with an unsafe itemId ${JSON.stringify(itemId)} - aborting to prevent unintended deletion`,
       );
     }
 
@@ -2881,8 +2927,6 @@ export class JellyfinAdapterService implements IMediaServerService {
     // state, so it has to go too - otherwise a manual mark-watched would stay
     // invisible for the rest of the batch, which is exactly #3274.
     cacheManager.getCache('jellyfinwatchhistory').data.flushAll();
-    // Test Media resets through here, so it reads playlists fresh.
-    cacheManager.getCache('jellyfinplaylists').data.flushAll();
 
     if (itemId) {
       // Watch-history entries are keyed per item. Season/show getters

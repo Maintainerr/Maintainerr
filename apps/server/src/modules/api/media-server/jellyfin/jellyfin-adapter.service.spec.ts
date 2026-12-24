@@ -10,7 +10,7 @@ import {
   jellyfinWatchSnapshotCacheKey,
 } from './jellyfin.constants';
 import { NO_TIMEOUT } from '../../lib/httpTimeouts';
-import { withRunSnapshots } from '../../lib/runSnapshots';
+import { ArrLookupCache } from '../../../rules/helpers/arr-lookup-cache';
 import { JellyfinAdapterService } from './jellyfin-adapter.service';
 import { JELLYFIN_BATCH_SIZE, JELLYFIN_CACHE_TTL } from './jellyfin.constants';
 
@@ -202,26 +202,10 @@ jest.mock('./jellyfin.constants', () => ({
   JELLYFIN_WATCH_SNAPSHOT_MAX_RECORDS: 100,
 }));
 
-// The watch snapshot and the playlist index are real stores: they write a
-// value and later read it back, which a bare jest.fn() cannot model. The
-// playlist index has its own store, so its flushes stay out of the Jellyfin
-// cache call counts. Every other cache keeps the assertable mock.
+// The watch snapshot is a real store: the prefetch writes a value and later
+// reads it back, which a bare jest.fn() cannot model. Every other cache keeps
+// the assertable mock.
 const mockSnapshotStore = new Map<string, unknown>();
-const mockPlaylistStore = new Map<string, unknown>();
-const mockPlaylistCache = {
-  flush: () => mockPlaylistStore.clear(),
-  data: {
-    has: (key: string) => mockPlaylistStore.has(key),
-    get: (key: string) => mockPlaylistStore.get(key),
-    set: (key: string, value: unknown) => {
-      mockPlaylistStore.set(key, value);
-      return true;
-    },
-    del: (key: string) => mockPlaylistStore.delete(key),
-    flushAll: () => mockPlaylistStore.clear(),
-    keys: () => [...mockPlaylistStore.keys()],
-  },
-};
 
 // Mock the cacheManager module
 jest.mock('../../lib/cache', () => ({
@@ -243,25 +227,19 @@ jest.mock('../../lib/cache', () => ({
               keys: () => [...mockSnapshotStore.keys()],
             },
           }
-        : id === 'jellyfinplaylists'
-          ? mockPlaylistCache
-          : {
-              flush: (...args: unknown[]) => jellyfinCacheMocks.flush(...args),
-              data: {
-                has: (...args: unknown[]) =>
-                  jellyfinCacheMocks.data.has(...args),
-                get: (...args: unknown[]) =>
-                  jellyfinCacheMocks.data.get(...args),
-                set: (...args: unknown[]) =>
-                  jellyfinCacheMocks.data.set(...args),
-                del: (...args: unknown[]) =>
-                  jellyfinCacheMocks.data.del(...args),
-                flushAll: (...args: unknown[]) =>
-                  jellyfinCacheMocks.data.flushAll(...args),
-                keys: (...args: unknown[]) =>
-                  jellyfinCacheMocks.data.keys(...args),
-              },
+        : {
+            flush: (...args: unknown[]) => jellyfinCacheMocks.flush(...args),
+            data: {
+              has: (...args: unknown[]) => jellyfinCacheMocks.data.has(...args),
+              get: (...args: unknown[]) => jellyfinCacheMocks.data.get(...args),
+              set: (...args: unknown[]) => jellyfinCacheMocks.data.set(...args),
+              del: (...args: unknown[]) => jellyfinCacheMocks.data.del(...args),
+              flushAll: (...args: unknown[]) =>
+                jellyfinCacheMocks.data.flushAll(...args),
+              keys: (...args: unknown[]) =>
+                jellyfinCacheMocks.data.keys(...args),
             },
+          },
     ),
   },
 }));
@@ -279,7 +257,6 @@ describe('JellyfinAdapterService', () => {
 
   beforeEach(async () => {
     jest.clearAllMocks();
-    mockPlaylistStore.clear();
 
     jellyfinApiMocks.getPublicSystemInfo.mockResolvedValue({
       data: {
@@ -370,10 +347,82 @@ describe('JellyfinAdapterService', () => {
       );
       await service.initialize();
       expect(service.isSetup()).toBe(true);
-      expect(jellyfinApiMocks.getPublicSystemInfo).toHaveBeenCalledWith(
-        undefined,
+      // Startup awaits this, and the SDK client sets no timeout of its own.
+      const config = jellyfinApiMocks.getPublicSystemInfo.mock.calls[0][0];
+      expect(config).toEqual({
+        timeout: 60_000,
+        signal: expect.any(AbortSignal),
+      });
+      expect(jellyfinApiMocks.getUsers.mock.calls[0][1]).toBe(config);
+    });
+
+    // A settings change while an initialize waited on the old server: its
+    // late answer put that server back over the new one.
+    it.each([
+      ['the new server was set up meanwhile', true],
+      ['nothing set the new server up meanwhile', false],
+    ])(
+      'ends on the new server when an older initialize answers late and %s',
+      async (_case, setUpMeanwhile) => {
+        const settingsFor = (userId: string) =>
+          ({ ...mockSettings, jellyfin_user_id: userId }) as unknown as Awaited<
+            ReturnType<SettingsDataService['getSettings']>
+          >;
+        settingsDataService.getSettings
+          .mockResolvedValueOnce(settingsFor('old-user'))
+          .mockResolvedValue(settingsFor('new-user'));
+        let answerOld: (value: unknown) => void;
+        jellyfinApiMocks.getPublicSystemInfo.mockReturnValueOnce(
+          new Promise((resolve) => {
+            answerOld = resolve;
+          }),
+        );
+
+        const older = service.initialize();
+        service.uninitialize();
+        if (setUpMeanwhile) {
+          await service.initialize();
+          // Checked again now, the new server would not answer: the late
+          // setup must not wait for that.
+          jellyfinApiMocks.getPublicSystemInfo.mockReturnValue(
+            new Promise(() => undefined),
+          );
+        }
+        answerOld({ data: { ServerName: 'Old', Version: '10.11.0' } });
+        await older;
+
+        expect(service.isSetup()).toBe(true);
+        jellyfinApiMocks.getItemCollections.mockResolvedValue({
+          data: { Items: [] },
+        });
+        await service.getCollectionsContaining('item-1');
+        expect(jellyfinApiMocks.getItemCollections).toHaveBeenCalledWith(
+          expect.objectContaining({ userId: 'new-user' }),
+        );
+      },
+    );
+
+    // Two setups at once, such as a page and the overlay check: the one that
+    // failed later took the adapter down after the other had set it up.
+    it('keeps a setup that succeeded when another one fails later', async () => {
+      settingsDataService.getSettings.mockResolvedValue(
+        mockSettings as unknown as Awaited<
+          ReturnType<SettingsDataService['getSettings']>
+        >,
       );
-      expect(jellyfinApiMocks.getUsers).toHaveBeenCalledWith({}, undefined);
+      let failLater: (error: Error) => void;
+      jellyfinApiMocks.getPublicSystemInfo.mockReturnValueOnce(
+        new Promise((_, reject) => {
+          failLater = reject;
+        }),
+      );
+
+      const later = service.initialize();
+      await service.initialize();
+      failLater(new Error('Too Many Requests'));
+      await later;
+
+      expect(service.isSetup()).toBe(true);
     });
 
     it('adds the retry policy to the shared SDK axios instance once', async () => {
@@ -2185,6 +2234,7 @@ describe('JellyfinAdapterService', () => {
     );
 
     it('keeps a failed read for the rest of the run instead of sweeping again', async () => {
+      const run = new ArrLookupCache();
       jellyfinApiMocks.getPlaylistItems.mockImplementation(
         (args: { userId: string; playlistId: string }) =>
           args.playlistId === 'playlist-other'
@@ -2192,97 +2242,41 @@ describe('JellyfinAdapterService', () => {
             : readPlaylist(args),
       );
 
-      await expect(service.getPlaylists('')).rejects.toThrow();
+      await expect(service.getPlaylists('', run)).rejects.toThrow();
 
       // Even once Jellyfin answers again, the rest of the run skips.
       jellyfinApiMocks.getPlaylistItems.mockImplementation(readPlaylist);
       await expect(
-        service.getPlaylistItems('playlist-shared'),
+        service.getPlaylistItems('playlist-shared', run),
       ).rejects.toThrow();
-    });
-
-    // Test Media resets the caches, so it must read playlists fresh, including
-    // after a failed read earlier in the run.
-    it('reads playlists again after resetMetadataCache', async () => {
-      jellyfinApiMocks.getPlaylistItems.mockImplementation(
-        (args: { userId: string; playlistId: string }) =>
-          args.playlistId === 'playlist-other'
-            ? Promise.reject(createRetryableError('ECONNRESET'))
-            : readPlaylist(args),
-      );
-      await expect(service.getPlaylists('')).rejects.toThrow();
-
-      jellyfinApiMocks.getPlaylistItems.mockImplementation(readPlaylist);
-      service.resetMetadataCache();
-
-      const items = await service.getPlaylistItems('playlist-other');
-      expect(items.map(({ id }) => id)).toEqual(['movie-3']);
     });
 
     // A show read across two snapshots counts against both, and a client a
     // settings save cleared must not answer "in no playlist".
-    it("keeps a rule run's playlists through a Test Media reset and a settings save", async () => {
+    it("keeps a rule run's playlists through a playlist change and a settings save", async () => {
+      const run = new ArrLookupCache();
       const itemIds = async () =>
-        (await service.getPlaylistItems('playlist-other')).map(({ id }) => id);
-
-      const reads = await withRunSnapshots(async () => {
-        const before = await itemIds();
-        jellyfinApiMocks.getPlaylistItems.mockImplementation(
-          async (args: { userId: string; playlistId: string }) => {
-            const response = await readPlaylist(args);
-            response.data.Items.push({ Id: 'movie-4', Type: 'Movie' });
-            return response;
-          },
+        (await service.getPlaylistItems('playlist-other', run)).map(
+          ({ id }) => id,
         );
-        service.resetMetadataCache();
-        const afterReset = await itemIds();
-        service.uninitialize();
-        return [before, afterReset, await itemIds()];
-      });
 
-      expect(reads).toEqual([['movie-3'], ['movie-3'], ['movie-3']]);
-      await expect(service.getPlaylists('')).rejects.toThrow();
-    });
-
-    // A rule run flushes the caches when it starts, and a read still pending
-    // then (from a Test Media click) shows playlists from before the run.
-    it('reads again after a flush instead of using a read still pending', async () => {
-      let edited = false;
-      let markHeld: () => void;
-      const held = new Promise<void>((resolve) => {
-        markHeld = resolve;
-      });
-      let release: () => void;
-      const released = new Promise<void>((resolve) => {
-        release = resolve;
-      });
+      const before = await itemIds();
       jellyfinApiMocks.getPlaylistItems.mockImplementation(
         async (args: { userId: string; playlistId: string }) => {
           const response = await readPlaylist(args);
-          if (
-            args.userId === 'user-1' &&
-            args.playlistId === 'playlist-shared'
-          ) {
-            if (edited) {
-              response.data.Items.push({ Id: 'movie-4', Type: 'Movie' });
-            } else {
-              markHeld!();
-              await released;
-            }
-          }
+          response.data.Items.push({ Id: 'movie-4', Type: 'Movie' });
           return response;
         },
       );
+      const afterChange = await itemIds();
+      service.uninitialize();
 
-      const before = service.getPlaylistItems('playlist-shared');
-      await held;
-      mockPlaylistCache.data.flushAll();
-      edited = true;
-      const after = service.getPlaylistItems('playlist-shared');
-      release!();
-
-      const [, items] = await Promise.all([before, after]);
-      expect(items.map(({ id }) => id)).toContain('movie-4');
+      expect([before, afterChange, await itemIds()]).toEqual([
+        ['movie-3'],
+        ['movie-3'],
+        ['movie-3'],
+      ]);
+      await expect(service.getPlaylists('')).rejects.toThrow();
     });
   });
 
@@ -2461,6 +2455,16 @@ describe('JellyfinAdapterService', () => {
         { timeout: NO_TIMEOUT },
       );
     });
+
+    it.each(['', '   ', '.', '..', '42/../7'])(
+      'refuses an item id that is not one plain id (%j)',
+      async (itemId) => {
+        await expect(service.deleteFromDisk(itemId)).rejects.toThrow(
+          'aborting to prevent unintended deletion',
+        );
+        expect(jellyfinApiMocks.deleteItem).not.toHaveBeenCalled();
+      },
+    );
   });
 
   describe('collection operations', () => {
@@ -2491,6 +2495,18 @@ describe('JellyfinAdapterService', () => {
         'Jellyfin collection collection-1 not found; treating it as missing',
       );
       expect(logger.debug).not.toHaveBeenCalledWith(notFoundError);
+    });
+
+    // A user Jellyfin no longer knows 404s on every read: the collection page
+    // then cleared the link of a collection that was still there.
+    it('keeps a collection whose 404 does not prove it gone', async () => {
+      const notFoundError = createResponseError(404);
+      jellyfinApiMocks.getItem.mockRejectedValueOnce(notFoundError);
+      jellyfinApiMocks.getItems.mockRejectedValue(createResponseError(404));
+
+      await expect(service.getCollection('collection-1', true)).rejects.toBe(
+        notFoundError,
+      );
     });
 
     it('re-throws unexpected lookup failures when strict verification is requested', async () => {
@@ -2904,6 +2920,56 @@ describe('JellyfinAdapterService', () => {
         );
       });
 
+      it('invalidates the children cache after a removeFromCollection that fails', async () => {
+        collectionApiMocks.removeFromCollection.mockRejectedValueOnce(
+          new Error('timeout'),
+        );
+
+        await expect(
+          service.removeFromCollection('collection-1', 'item-1'),
+        ).rejects.toThrow('timeout');
+
+        expect(jellyfinCacheMocks.data.del).toHaveBeenCalledWith(
+          'jellyfin:collections:children:collection-1',
+        );
+      });
+
+      it('does not cache a children read that a removal overtook', async () => {
+        type ItemsResponse = {
+          data: { Items: { Id: string; Type: string }[] };
+        };
+        let answer: (response: ItemsResponse) => void = () => undefined;
+        let requested: () => void = () => undefined;
+        const requestSent = new Promise<void>((resolve) => {
+          requested = resolve;
+        });
+        jellyfinApiMocks.getItems.mockImplementationOnce(() => {
+          requested();
+          return new Promise<ItemsResponse>((resolve) => {
+            answer = resolve;
+          });
+        });
+
+        const read = service.getCollectionChildren('collection-1');
+        await requestSent;
+        await service.removeBatchFromCollection('collection-1', ['item-1']);
+        answer({ data: { Items: [{ Id: 'item-1', Type: 'Movie' }] } });
+        await read;
+        jellyfinApiMocks.getItems.mockResolvedValueOnce({
+          data: { Items: [{ Id: 'item-2', Type: 'Movie' }] },
+        });
+        await service.getCollectionChildren('collection-1');
+
+        const cachedLists = jellyfinCacheMocks.data.set.mock.calls
+          .filter(
+            ([key]) => key === 'jellyfin:collections:children:collection-1',
+          )
+          .map(([, children]) =>
+            (children as MediaItem[]).map((child) => child.id),
+          );
+        expect(cachedLists).toEqual([['item-2']]);
+      });
+
       it('invalidates the per-library collections cache after createCollection', async () => {
         collectionApiMocks.createCollection.mockResolvedValueOnce({
           data: { Id: 'collection-new' },
@@ -3123,20 +3189,19 @@ describe('JellyfinAdapterService', () => {
         await expect(service.itemExists('not-a-guid')).resolves.toBe(false);
       });
 
-      it('returns false on a 404 from Jellyfin', async () => {
-        await initializeAdapter();
-        jellyfinApiMocks.getItems.mockRejectedValue(createResponseError(404));
+      // This route answers a missing item with an empty list, and 404 only for
+      // a user Jellyfin no longer knows: reading that as "gone" emptied
+      // exclusions and collections.
+      it.each([404, 502])(
+        'rethrows a %s so callers preserve state',
+        async (status) => {
+          await initializeAdapter();
+          const err = createResponseError(status);
+          jellyfinApiMocks.getItems.mockRejectedValue(err);
 
-        await expect(service.itemExists('42')).resolves.toBe(false);
-      });
-
-      it('rethrows non-404 errors so revert callers preserve state', async () => {
-        await initializeAdapter();
-        const err = createResponseError(502);
-        jellyfinApiMocks.getItems.mockRejectedValue(err);
-
-        await expect(service.itemExists('42')).rejects.toBe(err);
-      });
+          await expect(service.itemExists('42')).rejects.toBe(err);
+        },
+      );
 
       it('throws when the adapter is not initialised so revert callers preserve state', async () => {
         await expect(service.itemExists('42')).rejects.toThrow(

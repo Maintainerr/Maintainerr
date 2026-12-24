@@ -10,9 +10,15 @@ class MockResponse extends EventEmitter {
   destroyed = false;
   socket = new MockSocket();
   writableEnded = false;
+  writableFinished = false;
 
   end = jest.fn(() => {
     this.writableEnded = true;
+  });
+
+  destroy = jest.fn(() => {
+    this.destroyed = true;
+    this.emit('close');
   });
 
   write = jest.fn((chunk: string, callback?: WriteCallback) => {
@@ -62,7 +68,7 @@ describe('createSseStreamClient', () => {
     expect(response.listenerCount('error')).toBe(0);
   });
 
-  it('keeps socket errors guarded between explicit close and response close', () => {
+  it('keeps socket errors guarded between explicit close and response close', async () => {
     const response = new MockResponse();
     const onClose = jest.fn();
     const onError = jest.fn();
@@ -73,14 +79,42 @@ describe('createSseStreamClient', () => {
     });
     const epipeError = makeEpipeError();
 
-    client.close();
+    const closing = client.close();
 
     expect(onClose).toHaveBeenCalledTimes(1);
     expect(() => response.socket.emit('error', epipeError)).not.toThrow();
     expect(onError).not.toHaveBeenCalled();
 
     response.emit('close');
+    await closing;
 
     expect(response.socket.listenerCount('error')).toBe(0);
+  });
+});
+
+describe('SSE close at shutdown', () => {
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
+  it('drops a client that does not take the last chunk within 1 s', async () => {
+    jest.useFakeTimers();
+    const response = new MockResponse();
+    const client = createSseStreamClient({
+      response: response as unknown as Response,
+      onClose: jest.fn(),
+    });
+    let done = false;
+    const closing = client.close().then(() => {
+      done = true;
+    });
+
+    await jest.advanceTimersByTimeAsync(999);
+    expect(done).toBe(false);
+    expect(response.destroy).not.toHaveBeenCalled();
+
+    await jest.advanceTimersByTimeAsync(1);
+    await closing;
+    expect(response.destroy).toHaveBeenCalledTimes(1);
   });
 });

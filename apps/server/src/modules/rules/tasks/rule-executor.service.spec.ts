@@ -7,21 +7,20 @@ import {
 } from '@maintainerr/contracts';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import {
+  createMediaItem,
   createMockLogger,
   createMockServarrTagService,
-  createPlexLibraryItem,
-  createPlexMetadata,
 } from '../../../../test/utils/data';
-import cacheManager from '../../api/lib/cache';
-import { readSnapshot } from '../../api/lib/runSnapshots';
 import { MediaServerFactory } from '../../api/media-server/media-server.factory';
-import { PlexAdapterService } from '../../api/media-server/plex/plex-adapter.service';
-import PlexApi from '../../api/lib/plexApi';
-import { PlexApiService } from '../../api/plex-api/plex-api.service';
 import { TracearrApiService } from '../../api/tracearr-api/tracearr-api.service';
 import { CollectionsService } from '../../collections/collections.service';
+import { CollectionMedia } from '../../collections/entities/collection_media.entities';
 import { RecentlyHandledMediaService } from '../../collections/recently-handled-media.service';
 import { SettingsDataService } from '../../settings/settings-data.service';
+import { RuleGroupDto } from '../dtos/ruleGroup.dto';
+import { Exclusion } from '../entities/exclusion.entities';
+import { RuleGroup } from '../entities/rule-group.entities';
+import type { ArrLookupCache } from '../helpers/arr-lookup-cache';
 import { RuleComparatorServiceFactory } from '../helpers/rule.comparator.service';
 import { RulesService } from '../rules.service';
 import { RuleExecutorProgressService } from './rule-executor-progress.service';
@@ -360,8 +359,7 @@ describe('RuleExecutorService', () => {
     expect(tracearrApi.prefetchHistory).toHaveBeenCalledTimes(1);
   });
 
-  // Test Media flushes the playlist cache, and a long run outlives its expiry;
-  // a show read across two snapshots counts against both.
+  // A show read across two playlist snapshots counts against both.
   it('keeps one playlist snapshot for the whole run, across pages', async () => {
     const { service, rulesService, comparatorFactory, mediaServer } =
       createService(MediaServerType.PLEX);
@@ -387,15 +385,16 @@ describe('RuleExecutorService', () => {
     const seen: number[] = [];
     (
       comparatorFactory.create().executeRulesWithData as jest.Mock
-    ).mockImplementation(async () => {
-      seen.push(await readSnapshot('plexplaylists', 'playlists', read));
-      cacheManager.getCache('plexplaylists').data.flushAll();
-      return {
-        stats: [],
-        data: [],
-        transientFailureMediaIds: new Set<string>(),
-      };
-    });
+    ).mockImplementation(
+      async (_group, _data, _progress, _signal, runReads: ArrLookupCache) => {
+        seen.push(await runReads.memoize('plex:playlists', read));
+        return {
+          stats: [],
+          data: [],
+          transientFailureMediaIds: new Set<string>(),
+        };
+      },
+    );
 
     await service.executeForRuleGroups(13, new AbortController().signal);
 
@@ -1912,6 +1911,106 @@ describe('RuleExecutorService', () => {
     );
   });
 
+  // #4255: what the run lists under an excluded id or in an excluded movie's
+  // folder goes to the relink, and an item it holds is neither added by the
+  // rule nor imported from the server collection.
+  it('keeps the items an exclusion holds out of the collection', async () => {
+    const {
+      service,
+      rulesService,
+      comparatorFactory,
+      mediaServer,
+      collectionService,
+    } = createService(MediaServerType.JELLYFIN);
+    const ruleGroup = {
+      id: 13,
+      name: 'Movies',
+      isActive: true,
+      libraryId: 'library-1',
+      dataType: 'movie',
+      useRules: true,
+      rules: [],
+      collectionId: 1,
+      collection: { id: 1, title: 'Test Collection' },
+    };
+    const exclusions = [
+      {
+        id: 1,
+        mediaServerId: 'old',
+        tmdbId: 100,
+        path: '/movies/Sample Movie (2020)/old.mkv',
+      },
+      // Made before the identity was recorded.
+      { id: 2, mediaServerId: 'recorded-later', tmdbId: null, path: null },
+    ] as Exclusion[];
+    const recordedLater = createMediaItem({
+      id: 'recorded-later',
+      type: 'movie',
+      path: '/movies/Later Movie (2022)/later.mkv',
+    });
+    const pathless = createMediaItem({
+      id: 'pathless',
+      type: 'movie',
+      path: undefined,
+    });
+    const held = createMediaItem({
+      id: 'new',
+      type: 'movie',
+      path: '/movies/Sample Movie (2020)/new.mkv',
+    });
+    const other = createMediaItem({
+      id: 'other',
+      type: 'movie',
+      path: '/movies/Other Movie (2021)/other.mkv',
+    });
+    rulesService.getRuleGroup.mockResolvedValue(
+      ruleGroup as unknown as RuleGroupDto,
+    );
+    rulesService.getRuleGroupById.mockResolvedValue(
+      ruleGroup as unknown as RuleGroup,
+    );
+    rulesService.getExclusions.mockResolvedValue(exclusions);
+    rulesService.relinkMovedExclusions = jest
+      .fn()
+      .mockResolvedValue(new Set(['new']));
+    mediaServer.getLibraryContents.mockResolvedValue({
+      items: [held, other, recordedLater, pathless],
+      totalSize: 4,
+    });
+    (
+      comparatorFactory.create().executeRulesWithData as jest.Mock
+    ).mockResolvedValue({
+      stats: [],
+      data: [held, other],
+      transientFailureMediaIds: new Set<string>(),
+    });
+    collectionService.getCollectionMedia.mockResolvedValue([]);
+    mediaServer.getCollectionChildren.mockResolvedValue([held]);
+
+    await service.executeForRuleGroups(13, new AbortController().signal);
+
+    expect(rulesService.relinkMovedExclusions).toHaveBeenCalledWith(
+      exclusions,
+      [held, recordedLater],
+    );
+    expect(collectionService.addToCollection).toHaveBeenCalledWith(1, [
+      expect.objectContaining({ mediaServerId: 'other' }),
+    ]);
+    expect(
+      collectionService.syncMediaServerChildrenToCollection,
+    ).not.toHaveBeenCalled();
+
+    // The hold is this run's only: with the exclusion removed, the next run
+    // adds the item.
+    rulesService.getExclusions.mockResolvedValue([]);
+    collectionService.addToCollection.mockClear();
+    await service.executeForRuleGroups(13, new AbortController().signal);
+    expect(collectionService.addToCollection).toHaveBeenCalledWith(1, [
+      expect.objectContaining({ mediaServerId: 'new' }),
+      expect.objectContaining({ mediaServerId: 'other' }),
+    ]);
+  });
+
   it('preserves items dropped from resultData due to transient getter failure', async () => {
     const { service, collectionService, logger } = createService(
       MediaServerType.PLEX,
@@ -1951,6 +2050,139 @@ describe('RuleExecutorService', () => {
         "Skipped rule-driven removal for 1 media item in 'Flap test'",
       ),
     );
+  });
+
+  // #4255: dropped, the member could be adopted by another rule group sharing
+  // the collection, which may delete it.
+  it('keeps a held rule member that its rule still matches, flagged', async () => {
+    const { service, collectionService } = createService(
+      MediaServerType.JELLYFIN,
+    );
+    collectionService.getCollectionMedia.mockResolvedValue([
+      {
+        mediaServerId: 'held',
+        isManual: false,
+        includedByRule: true,
+        manualMembershipSource: null,
+      },
+    ] as CollectionMedia[]);
+    service.startTime = new Date();
+    service.resultData = [createMediaItem({ id: 'held', type: 'movie' })];
+    service.statisticsData = [];
+    service.heldMediaServerIds = new Set(['held']);
+
+    await (
+      service as unknown as {
+        handleCollection: (group: {
+          id: number;
+          collectionId: number;
+        }) => Promise<unknown>;
+      }
+    ).handleCollection({ id: 10, collectionId: 1 });
+
+    expect(
+      collectionService.removeFromCollectionWithResolvedLink,
+    ).not.toHaveBeenCalled();
+    expect(
+      collectionService.setCollectionMediaRuleEvaluationFailed,
+    ).toHaveBeenCalledWith(1, ['held'], true);
+  });
+
+  it('keeps the flag on a flagged member its rule no longer wants', async () => {
+    const { service, collectionService } = createService(
+      MediaServerType.JELLYFIN,
+    );
+    collectionService.getCollectionMedia.mockResolvedValue([
+      {
+        mediaServerId: 'unwanted',
+        isManual: false,
+        includedByRule: true,
+        manualMembershipSource: null,
+        ruleEvaluationFailed: true,
+      },
+    ] as CollectionMedia[]);
+    service.startTime = new Date();
+    service.resultData = [];
+    service.statisticsData = [];
+
+    await (
+      service as unknown as {
+        handleCollection: (group: {
+          id: number;
+          collectionId: number;
+        }) => Promise<unknown>;
+      }
+    ).handleCollection({ id: 10, collectionId: 1 });
+
+    expect(
+      collectionService.removeFromCollectionWithResolvedLink,
+    ).toHaveBeenCalled();
+    expect(
+      collectionService.setCollectionMediaRuleEvaluationFailed,
+    ).toHaveBeenCalledWith(1, [], false);
+  });
+
+  // #4255: read as none, the moved movie would be added like any other.
+  it('fails a movie run whose exclusions cannot be read', async () => {
+    const {
+      service,
+      rulesService,
+      collectionService,
+      mediaServer,
+      comparatorFactory,
+    } = createService(MediaServerType.JELLYFIN);
+    const ruleGroup = {
+      id: 13,
+      name: 'Movies',
+      isActive: true,
+      libraryId: 'library-1',
+      dataType: 'movie',
+      useRules: true,
+      rules: [],
+      collectionId: 1,
+      collection: { title: 'Test Collection' },
+    };
+    rulesService.getRuleGroup.mockResolvedValue(
+      ruleGroup as unknown as RuleGroupDto,
+    );
+    rulesService.getRuleGroupById.mockResolvedValue(
+      ruleGroup as unknown as RuleGroup,
+    );
+    // getExclusions answers undefined when its read fails; only this run's
+    // first read does here.
+    rulesService.getExclusions.mockResolvedValueOnce(undefined);
+    rulesService.getExclusions.mockResolvedValue([
+      {
+        id: 1,
+        mediaServerId: 'old',
+        tmdbId: 100,
+        path: '/movies/Sample Movie (2020)/old.mkv',
+      } as Exclusion,
+    ]);
+    const moved = createMediaItem({
+      id: 'new',
+      type: 'movie',
+      path: '/movies/Sample Movie (2020)/new.mkv',
+    });
+    mediaServer.getLibraryContents.mockResolvedValue({
+      items: [moved],
+      totalSize: 1,
+    });
+    (
+      comparatorFactory.create().executeRulesWithData as jest.Mock
+    ).mockResolvedValue({
+      stats: [],
+      data: [moved],
+      transientFailureMediaIds: new Set<string>(),
+    });
+
+    const result = await service.executeForRuleGroups(
+      13,
+      new AbortController().signal,
+    );
+
+    expect(result.status).toBe('failed');
+    expect(collectionService.addToCollection).not.toHaveBeenCalled();
   });
 
   it('clears transient rule evaluation flags when a preserved item matches again', async () => {
@@ -2235,148 +2467,47 @@ describe('RuleExecutorService', () => {
     );
   });
 
-  // Plex reads a show's or season's episode lists to tell whether all of it is
-  // in the trash, which only an import that holds trashed children back
-  // needs: a group without rules takes the children in whatever their state,
-  // while a shared collection's reconcile takes them in for every linked
-  // group, so it always reads them.
-  it.each([
-    { name: 'without rules', shared: false, episodeLists: [] },
-    {
-      name: 'without rules, sharing its collection',
-      shared: true,
-      episodeLists: [
-        '/library/metadata/101/children',
-        '/library/metadata/102/children',
-      ],
-    },
-  ])(
-    'reads Plex episode lists to sync the collection of a group $name',
-    async ({ shared, episodeLists }) => {
-      const { service, rulesService, mediaServer, collectionService, logger } =
-        createService(MediaServerType.PLEX);
-      const ruleGroup = {
-        id: 10,
-        name: 'Test Rule',
-        isActive: true,
-        libraryId: 'library-1',
-        dataType: 'show',
-        useRules: false,
-        rules: [],
-        collectionId: 1,
-        collection: { id: 1, title: 'Test Collection' },
-      };
-      rulesService.getRuleGroup.mockResolvedValue(ruleGroup as any);
-      rulesService.getRuleGroupById.mockResolvedValue(ruleGroup as any);
-      collectionService.getCollection.mockResolvedValue({
-        id: 1,
-        title: 'Test Collection',
-        mediaServerId: 'coll-1',
-        manualCollection: true,
-        manualCollectionName: 'Test Collection',
-      } as any);
-      collectionService.isMediaServerCollectionShared.mockResolvedValue(shared);
-      collectionService.getCollectionMedia.mockResolvedValue([]);
-      // The real Plex adapter on a stubbed transport: the collection holds a
-      // show Plex marks deleted, whose only season and episode are trashed.
-      const plexApi = new PlexApiService(
-        {} as any,
-        logger as any,
-        undefined as any,
-      );
-      const plexClient = new PlexApi({
-        hostname: 'plex.invalid',
-        port: 32400,
-        token: 'test',
-      });
-      (plexApi as any).plexClient = plexClient;
-      const plex = new PlexAdapterService(plexApi, logger as any);
-      mediaServer.getCollectionChildren.mockImplementation(
-        plex.getCollectionChildren.bind(plex),
-      );
-      const responses = new Map<string, unknown[]>([
-        [
-          '/library/collections/coll-1/children',
-          [
-            createPlexLibraryItem('show', {
-              ratingKey: '101',
-              Guid: [{ id: 'tmdb://1' }],
-              deletedAt: 123,
-              leafCount: 1,
-            }),
-          ],
-        ],
-        [
-          '/library/metadata/101/children',
-          [
-            createPlexMetadata({
-              ratingKey: '102',
-              type: 'season',
-              deletedAt: 123,
-              leafCount: 1,
-            }),
-          ],
-        ],
-        [
-          '/library/metadata/102/children',
-          [
-            createPlexMetadata({
-              ratingKey: '103',
-              type: 'episode',
-              deletedAt: 123,
-            }),
-          ],
-        ],
-      ]);
-      const requested: string[] = [];
-      (plexClient as any).axios.defaults.adapter = async (config: any) => {
-        const path = config.url.split('?')[0];
-        requested.push(path);
-        const Metadata = responses.get(path);
-        if (!Metadata) {
-          throw new Error(`Unexpected request: ${config.url}`);
-        }
-        return {
-          data: {
-            MediaContainer: {
-              Metadata,
-              size: Metadata.length,
-              totalSize: Metadata.length,
-            },
-          },
-          status: 200,
-          statusText: 'OK',
-          headers: {},
-          config,
-        };
-      };
+  // The reconcile takes children in for every group linked to the collection,
+  // any of which may use rules, so it reads the trash state even for a group
+  // that has none (#4207).
+  it("reads the trash state for a shared collection's reconcile, even without rules", async () => {
+    const { service, rulesService, mediaServer, collectionService } =
+      createService(MediaServerType.PLEX);
+    const ruleGroup = {
+      id: 10,
+      name: 'Test Rule',
+      isActive: true,
+      libraryId: 'library-1',
+      dataType: 'show',
+      useRules: false,
+      rules: [],
+      collectionId: 1,
+      collection: { id: 1, title: 'Test Collection' },
+    };
+    rulesService.getRuleGroup.mockResolvedValue(ruleGroup as any);
+    rulesService.getRuleGroupById.mockResolvedValue(ruleGroup as any);
+    collectionService.getCollection.mockResolvedValue({
+      id: 1,
+      title: 'Test Collection',
+      mediaServerId: 'coll-1',
+      manualCollection: true,
+      manualCollectionName: 'Test Collection',
+    } as any);
+    collectionService.isMediaServerCollectionShared.mockResolvedValue(true);
+    collectionService.getCollectionMedia.mockResolvedValue([]);
+    mediaServer.getCollectionChildren.mockResolvedValue([{ id: '101' }] as any);
+    const run = new AbortController();
 
-      await expect(
-        service.executeForRuleGroups(10, new AbortController().signal),
-      ).resolves.toEqual({ status: 'success' });
+    await expect(service.executeForRuleGroups(10, run.signal)).resolves.toEqual(
+      { status: 'success' },
+    );
 
-      expect(
-        requested.filter((path) => path.startsWith('/library/metadata/')),
-      ).toEqual(episodeLists);
-      // The show is taken in either way.
-      if (shared) {
-        expect(
-          collectionService.reconcileSharedManualCollectionState,
-        ).toHaveBeenCalledWith(
-          expect.objectContaining({ id: 1 }),
-          expect.objectContaining({
-            serverChildren: [expect.objectContaining({ id: '101' })],
-          }),
-        );
-      } else {
-        expect(
-          collectionService.syncMediaServerChildrenToCollection,
-        ).toHaveBeenCalledWith(
-          expect.objectContaining({ id: 1 }),
-          [expect.objectContaining({ mediaServerId: '101' })],
-          'local',
-        );
-      }
-    },
-  );
+    expect(mediaServer.getCollectionChildren).toHaveBeenCalledWith('coll-1', {
+      abortSignal: run.signal,
+      trashState: true,
+    });
+    expect(
+      collectionService.reconcileSharedManualCollectionState,
+    ).toHaveBeenCalled();
+  });
 });

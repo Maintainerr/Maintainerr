@@ -1,7 +1,9 @@
 import { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { AddressInfo } from 'net';
+import { getMetadataArgsStorage } from 'typeorm';
 import { DatabaseDownloadService } from './database-download.service';
+import { Settings } from './entities/settings.entities';
 import { MediaServerSwitchService } from './media-server-switch.service';
 import { MetadataSettingsService } from './metadata-settings.service';
 import { SettingsController } from './settings.controller';
@@ -78,24 +80,29 @@ describe('settings body validation', () => {
 
   it('normalises trailing slashes away instead of rejecting them (#3416)', async () => {
     expect((await patch({ tautulli_url: 'http://t:8181//' })).status).toBe(200);
-    expect(settingsOperationsService.patchSettings).toHaveBeenCalledWith({
-      tautulli_url: 'http://t:8181',
-    });
+    expect(settingsOperationsService.patchSettings).toHaveBeenCalledWith(
+      { tautulli_url: 'http://t:8181' },
+      { tautulli_url: 'http://t:8181//' },
+    );
   });
 
   it('strips keys the client has no business setting', async () => {
     // An `id` in the body made TypeORM insert a second settings row.
     expect((await patch({ id: 999, applicationTitle: 'M' })).status).toBe(200);
-    expect(settingsOperationsService.patchSettings).toHaveBeenCalledWith({
-      applicationTitle: 'M',
-    });
+    expect(settingsOperationsService.patchSettings).toHaveBeenCalledWith(
+      { applicationTitle: 'M' },
+      expect.anything(),
+    );
   });
 
   it('still accepts the partial payloads the UI sends', async () => {
     const body = { plex_hostname: 'plex.local', plex_port: 32400 };
 
     expect((await patch(body)).status).toBe(200);
-    expect(settingsOperationsService.patchSettings).toHaveBeenCalledWith(body);
+    expect(settingsOperationsService.patchSettings).toHaveBeenCalledWith(
+      body,
+      body,
+    );
   });
 
   describe('telemetry toggle', () => {
@@ -126,11 +133,36 @@ describe('settings body validation', () => {
 
   it('keeps every field GET returns, so a read-modify-write loses nothing', async () => {
     const body = {
+      revision: '0123456789abcdef',
       jellyfin_server_name: 'living-room',
       emby_server_name: 'study',
     };
 
     expect((await patch(body)).status).toBe(200);
-    expect(settingsOperationsService.patchSettings).toHaveBeenCalledWith(body);
+    expect(settingsOperationsService.patchSettings).toHaveBeenCalledWith(
+      body,
+      body,
+    );
+  });
+
+  it('accepts the null GET returns for every unset nullable column', async () => {
+    // An unconfigured service reads back as null, so rejecting null failed the
+    // read-modify-write on a typical install. Telemetry has its own route.
+    const body = Object.fromEntries(
+      getMetadataArgsStorage()
+        .columns.filter(
+          ({ target, propertyName, options }) =>
+            target === Settings &&
+            options.nullable &&
+            propertyName !== 'telemetryEnabled',
+        )
+        .map(({ propertyName }) => [propertyName, null]),
+    );
+
+    expect((await patch(body)).status).toBe(200);
+    expect(settingsOperationsService.patchSettings).toHaveBeenCalledWith(
+      body,
+      body,
+    );
   });
 });

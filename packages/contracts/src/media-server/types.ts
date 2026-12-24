@@ -122,6 +122,8 @@ export interface MediaItem {
   studios?: string[]
   maintainerrExclusionType?: 'specific' | 'global'
   maintainerrExclusionId?: number
+  /** The media server does not answer for the item, such as an excluded movie that is gone. */
+  maintainerrUnavailable?: boolean
   maintainerrIsManual?: boolean
   maintainerrCollections?: string[]
 }
@@ -129,6 +131,8 @@ export interface MediaItem {
 export interface MaintainerrMediaStatusEntry {
   label: string
   targetPath?: string
+  /** Only another season or episode of its show is excluded. */
+  onOtherItem?: boolean
 }
 
 export interface MaintainerrMediaStatusDetails {

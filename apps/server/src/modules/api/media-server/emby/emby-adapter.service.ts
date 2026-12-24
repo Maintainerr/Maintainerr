@@ -1,4 +1,5 @@
 import {
+  isSafeFilename,
   MediaServerFeature,
   MediaServerType,
   type CollectionVisibilitySettings,
@@ -28,7 +29,7 @@ import { SettingsDataService } from '../../../settings/settings-data.service';
 import { EmbyApi } from '../../emby-api/emby-api.helper';
 import cacheManager, { type Cache } from '../../lib/cache';
 import { NO_TIMEOUT } from '../../lib/httpTimeouts';
-import { readSnapshot } from '../../lib/runSnapshots';
+import type { ArrLookupCache } from '../../../rules/helpers/arr-lookup-cache';
 import { resolveContextActionIds } from '../context-action.util';
 import { onlyRequestedItemKinds } from '../item-kinds.util';
 import { supportsFeature } from '../media-server.constants';
@@ -170,7 +171,6 @@ export class EmbyAdapterService implements IMediaServerService {
     this.embyApiKey = undefined;
     this.embyUserId = undefined;
     this.cache.flush();
-    cacheManager.getCache('embyplaylists').data.flushAll();
   }
 
   isSetup(): boolean {
@@ -378,8 +378,14 @@ export class EmbyAdapterService implements IMediaServerService {
       const includeItemTypes = options?.type
         ? EmbyMapper.toEmbyItemKind(options.type)
         : 'Movie,Series';
+      // Emby counts plays per user and answers 500 to this sort without one.
+      // Only then: a user may not see every item, and rules read the library
+      // through here too.
+      const userId =
+        options?.sort === 'watchCount' ? await this.resolveUserId() : undefined;
       const { data } = await this.http.get<EmbyItemsQueryResponse>('/Items', {
         params: {
+          ...(userId ? { UserId: userId } : {}),
           ParentId: libraryId,
           Recursive: true,
           IncludeItemTypes: includeItemTypes,
@@ -839,10 +845,13 @@ export class EmbyAdapterService implements IMediaServerService {
     return [...watchers];
   }
 
-  /** Items of any user's playlist. Throws like getPlaylists. */
-  async getPlaylistItems(playlistId: string): Promise<MediaItem[]> {
+  /** Items of any user's playlist. Throws and is kept like getPlaylists. */
+  async getPlaylistItems(
+    playlistId: string,
+    arrLookupCache?: ArrLookupCache,
+  ): Promise<MediaItem[]> {
     // Library id '' is the unfiltered listing, so every playlist is in it.
-    const snapshot = await this.getPlaylistSnapshot('');
+    const snapshot = await this.getPlaylistSnapshot('', arrLookupCache);
     return [...(snapshot.get(playlistId)?.items ?? [])];
   }
 
@@ -1707,18 +1716,24 @@ export class EmbyAdapterService implements IMediaServerService {
 
   /**
    * Every user's playlists: Emby lists them all to an unscoped read. Throws
-   * when a read fails, so it never counts as "in no playlist".
+   * when a read fails, so it never counts as "in no playlist". A rule run's
+   * lookup cache keeps one read, a failed one included, for the whole run.
    */
-  async getPlaylists(libraryId: string): Promise<MediaPlaylist[]> {
-    const snapshot = await this.getPlaylistSnapshot(libraryId);
+  async getPlaylists(
+    libraryId: string,
+    arrLookupCache?: ArrLookupCache,
+  ): Promise<MediaPlaylist[]> {
+    const snapshot = await this.getPlaylistSnapshot(libraryId, arrLookupCache);
     return [...snapshot.values()].map(({ playlist }) => playlist);
   }
 
   private getPlaylistSnapshot(
     libraryId: string,
+    arrLookupCache?: ArrLookupCache,
   ): Promise<EmbyPlaylistSnapshot> {
-    return readSnapshot('embyplaylists', libraryId, () =>
-      this.fetchPlaylistSnapshot(libraryId),
+    const read = () => this.fetchPlaylistSnapshot(libraryId);
+    return (
+      arrLookupCache?.memoize(`emby:playlists:${libraryId}`, read) ?? read()
     );
   }
 
@@ -1785,11 +1800,11 @@ export class EmbyAdapterService implements IMediaServerService {
   async deleteFromDisk(itemId: string): Promise<void> {
     if (!this.http) throw new Error('Emby not initialized');
 
-    // Same guard as the Jellyfin adapter: a blank id would leave `/Items/`,
-    // which is a different route from the single-item delete this intends.
-    if (!itemId || itemId.trim() === '') {
+    // One plain id, the rule poster backups use: a blank id, "." or ".."
+    // would resolve to a route other than this single-item delete.
+    if (!isSafeFilename(itemId)) {
       throw new Error(
-        'deleteFromDisk called with empty itemId - aborting to prevent unintended deletion',
+        `deleteFromDisk called with an unsafe itemId ${JSON.stringify(itemId)} - aborting to prevent unintended deletion`,
       );
     }
 
@@ -1832,8 +1847,6 @@ export class EmbyAdapterService implements IMediaServerService {
   // the simplest correct reset.
   resetMetadataCache(): void {
     this.cache.flush();
-    // Test Media resets through here, so it reads playlists fresh.
-    cacheManager.getCache('embyplaylists').data.flushAll();
   }
 
   // ============================================================================

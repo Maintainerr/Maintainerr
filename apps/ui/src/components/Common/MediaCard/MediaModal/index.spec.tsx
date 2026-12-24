@@ -390,6 +390,11 @@ describe('MediaModal', () => {
               label: 'Testing1',
               targetPath: '/collections/42/exclusions',
             },
+            {
+              label: 'Another episode',
+              targetPath: '/collections/43/exclusions',
+              onOtherItem: true,
+            },
           ],
           manuallyAddedTo: [],
         })
@@ -419,6 +424,7 @@ describe('MediaModal', () => {
     })
 
     expect(screen.getByText('Global')).toBeTruthy()
+    expect(screen.queryByText('Another episode')).toBeNull()
     const excludedHeading = screen.getByText('Excluded From')
     expect(excludedHeading.className).toContain('text-white')
     expect(excludedHeading.parentElement?.className).toContain('bg-zinc-900/70')

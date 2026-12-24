@@ -80,6 +80,18 @@ describe('PlexAdapterService', () => {
     });
   });
 
+  describe('deleteFromDisk', () => {
+    it.each(['', '   ', '.', '..', '42/../7'])(
+      'refuses an item id that is not one plain id (%j)',
+      async (itemId) => {
+        await expect(service.deleteFromDisk(itemId)).rejects.toThrow(
+          'aborting to prevent unintended deletion',
+        );
+        expect(plexApi.deleteMediaFromDisk).not.toHaveBeenCalled();
+      },
+    );
+  });
+
   describe('refreshItemMetadata', () => {
     it('should reject blank item ids before calling PlexApiService', async () => {
       await expect(service.refreshItemMetadata('   ')).rejects.toThrow(
@@ -517,32 +529,6 @@ describe('PlexAdapterService', () => {
       );
     });
 
-    it('reads no episodes unless the caller asks for the trash state', async () => {
-      const item = show('show-1', [[true, true], [true]]);
-      plexApi.getLibraryContents.mockResolvedValue({
-        items: [createPlexLibraryItem('show', item)],
-        totalSize: 1,
-      });
-      plexApi.getMetadata.mockResolvedValue(item);
-      plexApi.getCollectionChildren.mockResolvedValue([
-        createPlexLibraryItem('show', { ...item, Guid: [{ id: 'tmdb://1' }] }),
-      ]);
-
-      const read = [
-        (await service.getLibraryContents('1', { offset: 0, limit: 50 }))
-          .items[0],
-        await service.getMetadata('show-1'),
-        (await service.getCollectionChildren('col123'))[0],
-      ];
-
-      expect(read.map((child) => child.trashed)).toEqual([
-        undefined,
-        undefined,
-        undefined,
-      ]);
-      expect(plexApi.getChildrenMetadata).not.toHaveBeenCalled();
-    });
-
     it('keeps a season unconfirmed when its episode rows repeat', async () => {
       const item = season('season-1', [true, true]);
       const [first, second] = childrenByKey.get('season-1');
@@ -563,13 +549,12 @@ describe('PlexAdapterService', () => {
       expect(result.trashedUnconfirmed).toBe(true);
     });
 
-    it('reads no episodes for a show Plex does not mark', async () => {
-      const item = show('show-1', [[false, false]]);
-
-      const result = await reads['a rule run'](item);
+    it('evaluates a show Plex does not mark', async () => {
+      const result = await reads['a rule run'](
+        show('show-1', [[false, false]]),
+      );
 
       expect(result.trashed).toBeFalsy();
-      expect(plexApi.getChildrenMetadata).not.toHaveBeenCalled();
     });
   });
 

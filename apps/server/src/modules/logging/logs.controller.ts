@@ -5,13 +5,13 @@ import {
   logSettingSchema,
 } from '@maintainerr/contracts';
 import {
-  BeforeApplicationShutdown,
   Body,
   Controller,
   Get,
   HttpException,
   HttpStatus,
   MessageEvent as NestMessageEvent,
+  OnModuleDestroy,
   Param,
   Post,
   RawBodyRequest,
@@ -55,7 +55,7 @@ const isPathInsideDirectory = (directoryPath: string, candidatePath: string) =>
   candidatePath.startsWith(`${directoryPath}${path.sep}`);
 
 @Controller('/api/logs')
-export class LogsController implements BeforeApplicationShutdown {
+export class LogsController implements OnModuleDestroy {
   constructor(
     private readonly logSettingsService: LogSettingsService,
     private readonly eventEmitter: EventEmitter2,
@@ -66,10 +66,18 @@ export class LogsController implements BeforeApplicationShutdown {
 
   connectedClients = new Map<string, SseStreamClient>();
 
-  async beforeApplicationShutdown() {
-    for (const [, client] of this.connectedClients) {
-      client.close();
-    }
+  private shuttingDown = false;
+
+  // Not beforeApplicationShutdown: the graceful-shutdown module's HTTP drain
+  // may run first and wait out its 5 s timeout on these open streams. Awaiting
+  // the responses lets the drain find their connections idle.
+  async onModuleDestroy() {
+    // Set first: a stream registers synchronously, so none can join after
+    // this snapshot without seeing the flag.
+    this.shuttingDown = true;
+    await Promise.all(
+      [...this.connectedClients.values()].map((client) => client.close()),
+    );
   }
 
   // Source: https://github.com/nestjs/nest/issues/12670
@@ -78,6 +86,12 @@ export class LogsController implements BeforeApplicationShutdown {
     @Res() response: Response,
     @Req() request: RawBodyRequest<IncomingMessage>,
   ) {
+    if (this.shuttingDown) {
+      // No new stream once shutdown began; the connection closes after this.
+      response.status(503).set('Connection', 'close').end();
+      return;
+    }
+
     if (request?.socket) {
       request.socket.setKeepAlive(true);
       request.socket.setNoDelay(true);

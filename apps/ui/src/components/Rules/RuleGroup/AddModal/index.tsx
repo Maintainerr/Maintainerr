@@ -35,9 +35,10 @@ import {
   supportsFeature,
 } from '@maintainerr/contracts'
 import { isValidCron } from 'cron-validator'
+import { groupBy } from 'lodash-es'
 import { lazy, useEffect, useState, useSyncExternalStore } from 'react'
 import { Controller, useForm, useWatch } from 'react-hook-form'
-import { useNavigate } from 'react-router-dom'
+import { Navigate, useLocation, useNavigate } from 'react-router-dom'
 import { toast } from 'react-toastify'
 import { z } from 'zod'
 import { IRuleGroup } from '..'
@@ -67,6 +68,7 @@ import { Input } from '../../../Forms/Input'
 import { Select } from '../../../Forms/Select'
 import type { AgentConfiguration } from '../../../../api/notifications'
 import RuleCreator, { IRule } from '../../Rule/RuleCreator'
+import { withSectionOperator } from '../../Rule/RuleCreator/withSectionOperator'
 import AdditionalArrServers from './AdditionalArrServers'
 import ArrAction, { toActionOptions } from './ArrAction'
 import CollectionPosterPicker from './CollectionPosterPicker'
@@ -142,7 +144,7 @@ const filterRulesForArrSettings = (
   sonarrId: number | null | undefined,
   sportarrId: number | null | undefined,
 ): IRule[] => {
-  return rules.filter((rule) => {
+  const stays = (rule: IRule) => {
     if (shouldFilterApp(+rule.firstVal[0], radarrId, sonarrId, sportarrId))
       return false
     if (
@@ -153,7 +155,15 @@ const filterRulesForArrSettings = (
       return false
     }
     return true
-  })
+  }
+  return Object.values(groupBy(rules, (rule) => rule.section ?? 0)).flatMap(
+    (section) =>
+      withSectionOperator(
+        section.filter(stays),
+        // Null on a first section that was moved down: nothing to hand on.
+        section[0].operator ?? undefined,
+      ),
+  )
 }
 
 // Scroll detection using useSyncExternalStore (no useEffect needed)
@@ -518,6 +528,7 @@ const notifySkippedRules = (skipped: number) => {
 const AddModal = (props: AddModal) => {
   const { t } = useLingui()
   const navigate = useNavigate()
+  const location = useLocation()
   const { isPlex, isJellyfin, isEmby, mediaServerType } = useMediaServerType()
   const mediaServerName = isPlex
     ? 'Plex'
@@ -1140,6 +1151,19 @@ const AddModal = (props: AddModal) => {
     }
   }
 
+  // The clone goes on in this form. Back on the edit page, a save would write
+  // the clone's values over the original, so the form closes instead.
+  const [isClone, setIsClone] = useState(props.isCloneMode)
+  const isSaving = isCreatePending || isUpdatePending
+  const leftItsPage = props.isCloneMode !== isClone
+  if (leftItsPage && !isSaving) {
+    if (isClone) {
+      // The key repeats it for a Back pressed again while the list loads.
+      return <Navigate key={location.key} to="/rules" replace />
+    }
+    setIsClone(props.isCloneMode)
+  }
+
   // Only hard-block on rule constants: the form can't render its applications,
   // rule operators, or field options without them. Libraries are allowed to
   // stream in later - when editing, the stored library is surfaced via
@@ -1154,6 +1178,13 @@ const AddModal = (props: AddModal) => {
 
   return (
     <>
+      {leftItsPage && (
+        // While a save runs, the form stays on the page that started it.
+        <Navigate
+          to={`/rules/${isClone ? 'clone' : 'edit'}/${props.editData?.id}`}
+          replace
+        />
+      )}
       <div className="h-full w-full">
         <div className="mb-5 flex flex-col items-center justify-between gap-4 text-center sm:flex-row sm:items-start sm:text-left">
           <div className="ml-0">
@@ -1163,7 +1194,12 @@ const AddModal = (props: AddModal) => {
           </div>
           <div className="flex flex-wrap justify-center gap-2">
             {props.editData && !props.isCloneMode && (
-              <Button buttonType="primary" type="button" onClick={handleClone}>
+              <Button
+                buttonType="primary"
+                type="button"
+                onClick={handleClone}
+                disabled={isSaving}
+              >
                 <DocumentDuplicateIcon />
                 <span>
                   <Trans>Clone</Trans>
@@ -2200,7 +2236,9 @@ const AddModal = (props: AddModal) => {
                         </p>
                       </label>
                       <div className="py-2">
-                        {props.editData?.collection?.id ? (
+                        {/* It acts at once, and a clone still has the original's id. */}
+                        {props.editData?.collection?.id &&
+                        !props.isCloneMode ? (
                           <CollectionPosterPicker
                             collectionId={props.editData.collection.id}
                             mediaServerName={mediaServerName}

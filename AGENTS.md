@@ -16,7 +16,7 @@ yarn test | tail -20
 
 ## Project Overview
 
-Maintainerr is a media management application that helps users automatically manage their media libraries by creating rules to handle unused or unwatched content. It integrates with Plex, Jellyfin, Emby, \*arr applications (Radarr/Sonarr), Seerr, Ombi, Tautulli, and Streamystats (Jellyfin only) to provide comprehensive media lifecycle management.
+Maintainerr is a media management application that helps users automatically manage their media libraries by creating rules to handle unused or unwatched content. It integrates with Plex, Jellyfin, Emby, \*arr applications (Radarr/Sonarr/Sportarr), Seerr, Ombi, Tautulli, Tracearr, Streamystats (Jellyfin only), and the qBittorrent and Transmission download clients to provide comprehensive media lifecycle management.
 
 For the broader system architecture map, see [ARCHITECTURE.md](ARCHITECTURE.md).
 
@@ -101,9 +101,10 @@ no docker on the host: no binary, no daemon, no socket.
 - **`/tmp` inside the box does not survive.** The quadlet runs `podman run --rm --replace`,
   so every restart recreates the container and wipes its writable layer. Anything you want
   to keep goes under `/workspace` (a bind mount) - never `/tmp`.
-- The image entrypoint runs `yarn dev` when the container starts: UI on port 3000, API on
-  port 6246, logs at `/tmp/yarn-dev.log`. Check `curl localhost:6246/api/health/live`
-  before starting another instance; a duplicate dies with `EADDRINUSE`.
+- `yarn dev` starts with the container as its own process, not from the image
+  entrypoint: UI on port 3000, API on port 6246, logs at `/tmp/yarn-dev.log`. Check
+  `curl localhost:6246/api/health/live` before starting another instance; a duplicate
+  dies with `EADDRINUSE`.
 
 **Dev media servers** (Plex, Jellyfin, Emby) run as separate rootless podman containers,
 each its own quadlet in `~/infra/podman/quadlet/`, reachable from inside `devbox` by
@@ -207,7 +208,8 @@ GitHub quality workflows include a separate YAML lint job:
 yamllint -s .
 ```
 
-The formatting, TypeScript lint, and test workflows use Node.js 26, then run:
+The formatting, lint, type-check, test and translation-catalog workflows use Node.js
+26, then run:
 
 ```bash
 corepack install
@@ -215,8 +217,12 @@ corepack enable
 yarn --immutable
 yarn format:check
 yarn lint
+yarn check-node-version
+yarn check-types
 yarn turbo build --filter="./packages/*"
 yarn turbo test
+yarn workspace @maintainerr/server test:e2e
+yarn workspace @maintainerr/ui i18n:check
 ```
 
 The development Docker workflow builds the multi-stage `Dockerfile` for
@@ -333,7 +339,7 @@ server commits, the client gives up, and the two disagree.
 - **Hooks**: Custom hooks for data fetching (TanStack Query) and navigation (useNavigate, useLocation)
 - **Forms**: React Hook Form with Zod resolvers
 - **API**: Axios client with TypeScript contracts
-- **Page Metadata**: React Helmet Async for managing `<head>` elements declaratively
+- **Page Metadata**: React 19 document metadata (`<title>` rendered inside components)
 - **Code Splitting**: React.lazy with Suspense for dynamic imports
 
 #### Shared Contracts
@@ -348,10 +354,10 @@ server commits, the client gives up, and the two disagree.
 
 ```
 apps/server/src/
+├── app/            # App module, health checks, config (data dir, TypeORM)
 ├── modules/        # Feature modules (collections, rules, settings, etc.)
-├── common/         # Shared utilities, decorators, filters
-├── database/       # TypeORM entities and migrations
-├── events/         # Event definitions and handlers
+├── database/       # TypeORM migrations and their specs
+├── utils/          # Shared helpers
 └── main.ts         # Application bootstrap
 ```
 
@@ -359,15 +365,19 @@ apps/server/src/
 
 ```
 apps/ui/src/
+├── api/            # API client calls
 ├── components/     # Reusable UI components
+├── contexts/       # React context providers
 ├── hooks/          # Custom React hooks
-├── pages/          # Page components for routes (DocsPage, PlexLoadingPage)
+├── locales/        # Lingui translation catalogs
+├── pages/          # Route page components
 ├── utils/          # Client-side utilities
 ├── test-utils/     # Vitest helpers (TanStack Query result builders, shared QueryClient)
-├── styles/         # Global styles and Tailwind config
 ├── router.tsx      # React Router configuration with route definitions
 └── main.tsx        # Application entry point
 ```
+
+Global styles (Tailwind v4, CSS-first) live in `apps/ui/styles/globals.css`.
 
 When mocking TanStack Query hooks in specs, use the result builders in
 [apps/ui/src/test-utils/queryResults.ts](apps/ui/src/test-utils/queryResults.ts)
@@ -404,6 +414,8 @@ The application integrates with several external services:
 - **Tautulli**: Plex analytics and statistics
 - **Streamystats**: Jellyfin item-level analytics surfaced on media details
 - **Sportarr**: Sports league management API, plus its metadata API for league artwork
+- **Tracearr**: Play history for watch rules on Plex, Jellyfin and Emby
+- **qBittorrent/Transmission**: Download clients a collection action can remove items from
 
 When working with these integrations:
 
@@ -457,20 +469,24 @@ real services are unavailable; they do not replace real-stack verification.
 Playwright drives the UI, while these scripts provide backend data:
 
 - `tools/dev/fake-jellyfin.mjs` - stateless mock Jellyfin (`:8096`).
+- `tools/dev/fake-emby.mjs` - stateless mock Emby (`:8097`).
 - `tools/dev/fake-plex.mjs` - stateless mock Plex (`:32400`); covers the Plex-only
   getter paths (smart collections, watch history, accounts, ratings,
   shows/seasons/episodes) that the Jellyfin mock can't.
 - `tools/dev/fake-radarr.mjs` - mock Radarr v3 (`:7878`); covers the
   collection-handler → RadarrActionHandler flow (DELETE / UNMONITOR / "add import
   list exclusion") that the media-server mocks can't. Resolves any `tmdbId` to a
-  movie, and replicates Radarr's exclusion semantics: `POST /exclusions/bulk`
-  de-dupes (idempotent), singular `POST /exclusions` 400s on a duplicate.
+  movie, and replicates Radarr's exclusion semantics: both `POST /exclusions` and
+  `POST /exclusions/bulk` answer 400 on a duplicate, which Maintainerr treats as
+  already excluded (#3084).
+- `tools/dev/fake-sonarr.mjs`, `fake-seerr.mjs`, `fake-sportarr.mjs` - mock Sonarr v3,
+  Seerr v1 and Sportarr's native API for their getter paths.
 - `tools/dev/seed-db.mjs` - the **only** DB-touching script. Seeds settings,
   collections, and rule groups **with rules** covering ~all rule properties, plus
   notifications, cron, logs, exclusions, and overlays. The "Stale Movies"
   collection is seeded as UNMONITOR + listExclusions with `tmdbId`s set, so it
   exercises the Radarr exclusion path against `fake-radarr.mjs`. Target a server
-  with `MEDIA_SERVER=plex|jellyfin` (default `jellyfin`).
+  with `MEDIA_SERVER=plex|jellyfin|emby` (default `jellyfin`).
 
 Workflow: start the matching mock(s) and use an isolated application data directory.
 Set `MAINTAINERR_DB` to that directory's database when running the seed; it resets

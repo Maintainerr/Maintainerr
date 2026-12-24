@@ -22,7 +22,10 @@
  *
  * The Plex / Jellyfin / Emby getters use it for the metadata-backed studios
  * and franchise properties (via MetadataRuleValueService). Emby also memoizes
- * the season walks used by its season-prefix view-date rule. The Tautulli
+ * the season walks used by its season-prefix view-date rule, and Plex each
+ * user's plex.tv watchlist, a failed read included (#4256). The three servers'
+ * playlist reads keep one snapshot here for the whole run, a failed one
+ * included, so a show is never counted against two (#4232). The Tautulli
  * getter does not use it at all. (Seerr's own request lookups are API-cached
  * too - only the id-resolution that feeds them is deduped here.)
  */

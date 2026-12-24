@@ -5,7 +5,6 @@ type AvailableCacheIds =
   | 'tvdb'
   | 'plexguid'
   | 'plexwatchhistory'
-  | 'plexplaylists'
   | 'plextv'
   | 'seerr'
   | 'seerrrequests'
@@ -17,9 +16,7 @@ type AvailableCacheIds =
   | 'github'
   | 'jellyfin'
   | 'jellyfinwatchhistory'
-  | 'jellyfinplaylists'
   | 'emby'
-  | 'embyplaylists'
   | 'sportarrmetadata';
 
 type CacheType = AvailableCacheIds | 'radarr' | 'sonarr' | 'sportarr';
@@ -162,17 +159,6 @@ class CacheManager {
         maxKeys: 0,
       },
     ),
-    // PlexApiService.getPlaylistSnapshot, configured like jellyfinplaylists.
-    plexplaylists: new Cache(
-      'plexplaylists',
-      'Plex playlists',
-      'plexplaylists',
-      {
-        stdTtl: 3600, // 1 hour
-        useClones: false,
-        maxKeys: 0, // one snapshot
-      },
-    ),
     plextv: new Cache('plextv', 'Plex.tv', 'plextv'),
     seerr: new Cache('seerr', 'Seerr API', 'seerr'),
     // Holds the run-scoped request index built by SeerrApiService.getRequestsForMedia
@@ -240,31 +226,7 @@ class CacheManager {
         maxKeys: 0,
       },
     ),
-    // JellyfinAdapterService.getPlaylistSnapshot outside a rule run (Test
-    // Media resets it first); a run keeps its own, see runSnapshots.ts.
-    // useClones is off because it holds the read's Promise.
-    jellyfinplaylists: new Cache(
-      'jellyfinplaylists',
-      'Jellyfin playlists',
-      'jellyfinplaylists',
-      {
-        stdTtl: 3600, // 1 hour
-        useClones: false,
-        maxKeys: 0, // one key per library
-      },
-    ),
     emby: new Cache('emby', 'Emby API', 'emby'),
-    // EmbyAdapterService.getPlaylistSnapshot, configured like jellyfinplaylists.
-    embyplaylists: new Cache(
-      'embyplaylists',
-      'Emby playlists',
-      'embyplaylists',
-      {
-        stdTtl: 3600, // 1 hour
-        useClones: false,
-        maxKeys: 0, // one key per library
-      },
-    ),
     // Artwork and descriptions for Sportarr leagues. Long-lived like the tmdb
     // and tvdb caches: a league's poster changes rarely and every card asks
     // for it. The Sportarr card on the metadata settings page clears it.

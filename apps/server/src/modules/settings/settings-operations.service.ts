@@ -3,6 +3,7 @@ import {
   EmbySetting,
   JellyfinSetting,
   DownloadClientSetting,
+  FULL_MASK,
   MediaServerType,
   MINIMUM_SPORTARR_VERSION,
   OmbiSetting,
@@ -36,7 +37,11 @@ import { StreamystatsApiService } from '../api/streamystats-api/streamystats-api
 import { TautulliApiService } from '../api/tautulli-api/tautulli-api.service';
 import { TracearrApiService } from '../api/tracearr-api/tracearr-api.service';
 import { MaintainerrLogger } from '../logging/logs.service';
-import { SettingsDataService } from './settings-data.service';
+import {
+  maskedSettings,
+  SettingsDataService,
+  settingsRevision,
+} from './settings-data.service';
 import {
   DeleteRadarrSettingResponseDto,
   RadarrSettingRawDto,
@@ -56,6 +61,38 @@ import { RadarrSettings } from './entities/radarr_settings.entities';
 import { Settings } from './entities/settings.entities';
 import { SonarrSettings } from './entities/sonarr_settings.entities';
 import { SportarrSettings } from './entities/sportarr_settings.entities';
+
+// GET's mask is '****', or the first and last three characters around
+// '...'. One made before an upgrade masked a secret with the spaces around
+// it, and the schema trims up to three of those from each end: from every
+// secret but the download client password, which it keeps verbatim. A real
+// secret of that shape is set through its service's own settings.
+const isMask = (value: string, trimmed: boolean): boolean => {
+  const most = trimmed ? 3 : 0;
+  for (let lead = 0; lead <= most; lead++) {
+    const trail = 9 - lead - value.length;
+    if (
+      trail >= 0 &&
+      trail <= most &&
+      value.slice(3 - lead, 6 - lead) === '...'
+    ) {
+      return true;
+    }
+  }
+  return value === FULL_MASK;
+};
+
+// The key or token init detects each media server by.
+const mediaServerKeys: Record<MediaServerType, keyof Settings> = {
+  [MediaServerType.JELLYFIN]: 'jellyfin_api_key',
+  [MediaServerType.EMBY]: 'emby_api_key',
+  [MediaServerType.PLEX]: 'plex_auth_token',
+};
+
+// The service a setting belongs to, which its name starts with. Signing in to
+// Plex saves the token on its own.
+const serviceOf = (key: string): string =>
+  key === 'plex_auth_token' ? key : key.split('_')[0];
 
 @Injectable()
 export class SettingsOperationsService {
@@ -187,7 +224,7 @@ export class SettingsOperationsService {
     settings: RadarrSetting,
   ): Promise<RadarrSettingResponseDto> {
     try {
-      settings.url = settings.url.toLowerCase();
+      settings.url = this.lowercaseSchemeAndHost(settings.url);
 
       const savedSetting = await this.radarrSettingsRepo.save(settings);
 
@@ -209,7 +246,7 @@ export class SettingsOperationsService {
     settings: RadarrSetting & { id: number },
   ): Promise<RadarrSettingResponseDto> {
     try {
-      settings.url = settings.url.toLowerCase();
+      settings.url = this.lowercaseSchemeAndHost(settings.url);
 
       const settingsDb = await this.radarrSettingsRepo.findOne({
         where: { id: settings.id },
@@ -269,10 +306,7 @@ export class SettingsOperationsService {
 
   public async removeTautulliSetting() {
     try {
-      const settingsDb = await this.settingsRepo.findOne({ where: {} });
-
       await this.settingsDataService.saveSettings({
-        ...settingsDb,
         tautulli_url: null,
         tautulli_api_key: null,
       });
@@ -292,10 +326,7 @@ export class SettingsOperationsService {
     settings: TautulliSetting,
   ): Promise<BasicResponseDto> {
     try {
-      const settingsDb = await this.settingsRepo.findOne({ where: {} });
-
       await this.settingsDataService.saveSettings({
-        ...settingsDb,
         tautulli_url: settings.url,
         tautulli_api_key: settings.api_key,
       });
@@ -315,10 +346,7 @@ export class SettingsOperationsService {
     enabled: boolean,
   ): Promise<BasicResponseDto> {
     try {
-      const settingsDb = await this.settingsRepo.findOne({ where: {} });
-
       await this.settingsDataService.saveSettings({
-        ...settingsDb,
         telemetryEnabled: enabled,
       });
 
@@ -334,10 +362,7 @@ export class SettingsOperationsService {
 
   public async removeStreamystatsSetting() {
     try {
-      const settingsDb = await this.settingsRepo.findOne({ where: {} });
-
       await this.settingsDataService.saveSettings({
-        ...settingsDb,
         streamystats_url: null,
       });
 
@@ -356,10 +381,7 @@ export class SettingsOperationsService {
     settings: StreamystatsSetting,
   ): Promise<BasicResponseDto> {
     try {
-      const settingsDb = await this.settingsRepo.findOne({ where: {} });
-
       await this.settingsDataService.saveSettings({
-        ...settingsDb,
         streamystats_url: settings.url,
       });
 
@@ -376,10 +398,7 @@ export class SettingsOperationsService {
 
   public async removeTracearrSetting(): Promise<BasicResponseDto> {
     try {
-      const settingsDb = await this.settingsRepo.findOne({ where: {} });
-
       await this.settingsDataService.saveSettings({
-        ...settingsDb,
         tracearr_url: null,
         tracearr_api_key: null,
         tracearr_server_id: null,
@@ -400,8 +419,6 @@ export class SettingsOperationsService {
     settings: TracearrSetting,
   ): Promise<BasicResponseDto> {
     try {
-      const settingsDb = await this.settingsRepo.findOne({ where: {} });
-
       // A chosen server wins: it is only ever offered when Tracearr has several
       // of the configured type and nothing can pick between them.
       const serverId =
@@ -440,7 +457,6 @@ export class SettingsOperationsService {
       }
 
       await this.settingsDataService.saveSettings({
-        ...settingsDb,
         tracearr_url: settings.url,
         tracearr_api_key: settings.api_key,
         tracearr_server_id: serverId,
@@ -474,9 +490,7 @@ export class SettingsOperationsService {
         return;
       }
 
-      const settingsDb = await this.settingsRepo.findOne({ where: {} });
       await this.settingsDataService.saveSettings({
-        ...settingsDb,
         tracearr_server_id: null,
       });
       await this.settingsDataService.init();
@@ -508,13 +522,10 @@ export class SettingsOperationsService {
 
   public async removeDownloadClientSetting() {
     try {
-      const settingsDb = await this.settingsRepo.findOne({ where: {} });
-
       // Clear the whole integration config, not just the connection fields, so
       // a removed download client leaves no stale cleanup options behind (and a
       // later reconfigure starts from defaults).
       await this.settingsDataService.saveSettings({
-        ...settingsDb,
         download_client_type: null,
         download_client_url: null,
         download_client_username: null,
@@ -538,10 +549,7 @@ export class SettingsOperationsService {
     settings: DownloadClientSetting,
   ): Promise<BasicResponseDto> {
     try {
-      const settingsDb = await this.settingsRepo.findOne({ where: {} });
-
       await this.settingsDataService.saveSettings({
-        ...settingsDb,
         download_client_type: settings.download_client_type,
         download_client_url: settings.download_client_url,
         download_client_username: settings.download_client_username || null,
@@ -563,10 +571,7 @@ export class SettingsOperationsService {
 
   public async removeSeerrSetting() {
     try {
-      const settingsDb = await this.settingsRepo.findOne({ where: {} });
-
       await this.settingsDataService.saveSettings({
-        ...settingsDb,
         seerr_url: null,
         seerr_api_key: null,
       });
@@ -586,10 +591,7 @@ export class SettingsOperationsService {
     settings: SeerrSetting,
   ): Promise<BasicResponseDto> {
     try {
-      const settingsDb = await this.settingsRepo.findOne({ where: {} });
-
       await this.settingsDataService.saveSettings({
-        ...settingsDb,
         seerr_url: settings.url,
         seerr_api_key: settings.api_key,
       });
@@ -607,10 +609,7 @@ export class SettingsOperationsService {
 
   public async removeOmbiSetting() {
     try {
-      const settingsDb = await this.settingsRepo.findOne({ where: {} });
-
       await this.settingsDataService.saveSettings({
-        ...settingsDb,
         ombi_url: null,
         ombi_api_key: null,
       });
@@ -630,10 +629,7 @@ export class SettingsOperationsService {
     settings: OmbiSetting,
   ): Promise<BasicResponseDto> {
     try {
-      const settingsDb = await this.settingsRepo.findOne({ where: {} });
-
       await this.settingsDataService.saveSettings({
-        ...settingsDb,
         ombi_url: settings.url,
         ombi_api_key: settings.api_key,
       });
@@ -748,7 +744,6 @@ export class SettingsOperationsService {
       }
 
       await this.settingsDataService.saveSettings({
-        ...settingsDb,
         jellyfin_url: settings.jellyfin_url,
         jellyfin_api_key: settings.jellyfin_api_key,
         jellyfin_user_id: userId || null,
@@ -788,12 +783,9 @@ export class SettingsOperationsService {
    */
   public async removeJellyfinSettings(): Promise<BasicResponseDto> {
     try {
-      const settingsDb = await this.settingsRepo.findOne({ where: {} });
-
       // Streamystats can't authenticate without Jellyfin credentials; clear
       // its URL alongside Jellyfin so we don't leave a half-configured state.
       await this.settingsDataService.saveSettings({
-        ...settingsDb,
         jellyfin_url: null,
         jellyfin_api_key: null,
         jellyfin_user_id: null,
@@ -958,7 +950,6 @@ export class SettingsOperationsService {
       }
 
       await this.settingsDataService.saveSettings({
-        ...settingsDb,
         emby_url: settings.emby_url,
         emby_api_key: settings.emby_api_key,
         emby_user_id: userId || null,
@@ -993,10 +984,7 @@ export class SettingsOperationsService {
    */
   public async removeEmbySettings(): Promise<BasicResponseDto> {
     try {
-      const settingsDb = await this.settingsRepo.findOne({ where: {} });
-
       await this.settingsDataService.saveSettings({
-        ...settingsDb,
         emby_url: null,
         emby_api_key: null,
         emby_user_id: null,
@@ -1020,7 +1008,7 @@ export class SettingsOperationsService {
     settings: SonarrSetting,
   ): Promise<SonarrSettingResponseDto> {
     try {
-      settings.url = settings.url.toLowerCase();
+      settings.url = this.lowercaseSchemeAndHost(settings.url);
 
       const savedSetting = await this.sonarrSettingsRepo.save(settings);
 
@@ -1042,7 +1030,7 @@ export class SettingsOperationsService {
     settings: SonarrSetting & { id: number },
   ): Promise<SonarrSettingResponseDto> {
     try {
-      settings.url = settings.url.toLowerCase();
+      settings.url = this.lowercaseSchemeAndHost(settings.url);
 
       const settingsDb = await this.sonarrSettingsRepo.findOne({
         where: { id: settings.id },
@@ -1104,7 +1092,7 @@ export class SettingsOperationsService {
     settings: Omit<SportarrSettings, 'id' | 'collections'>,
   ): Promise<SportarrSettingResponseDto> {
     try {
-      settings.url = settings.url.toLowerCase();
+      settings.url = this.lowercaseSchemeAndHost(settings.url);
 
       const savedSetting = await this.sportarrSettingsRepo.save(settings);
 
@@ -1126,7 +1114,7 @@ export class SettingsOperationsService {
     settings: Omit<SportarrSettings, 'collections'>,
   ): Promise<SportarrSettingResponseDto> {
     try {
-      settings.url = settings.url.toLowerCase();
+      settings.url = this.lowercaseSchemeAndHost(settings.url);
 
       const settingsDb = await this.sportarrSettingsRepo.findOne({
         where: { id: settings.id },
@@ -1242,9 +1230,50 @@ export class SettingsOperationsService {
 
   /** Kept as its own route verb; updateSettings merges over the stored row too. */
   public async patchSettings(
-    settings: Partial<Settings>,
+    settings: Partial<Settings> & { revision?: string },
+    sent?: Record<string, unknown>,
   ): Promise<BasicResponseDto> {
-    return this.updateSettings(settings);
+    return this.updateSettings(settings, sent);
+  }
+
+  // Scheme and host are case-insensitive and stored lower-case, as a browser
+  // may capitalise the first letter. Userinfo and path keep their case: a
+  // password or a reverse proxy's path can depend on it. The host is read as
+  // the HTTP client reads it: past any more slashes or backslashes after the
+  // scheme, up to the first '/', '\', '?' or '#'.
+  private lowercaseSchemeAndHost(url: string | null | undefined) {
+    const schemeEnd = url ? url.indexOf('://') : -1;
+    if (schemeEnd === -1) {
+      return url;
+    }
+    let authorityStart = schemeEnd + 3;
+    while (url[authorityStart] === '/' || url[authorityStart] === '\\') {
+      authorityStart += 1;
+    }
+    let authorityEnd = authorityStart;
+    while (
+      authorityEnd < url.length &&
+      !['/', '\\', '?', '#'].includes(url[authorityEnd])
+    ) {
+      authorityEnd += 1;
+    }
+    const hostStart = Math.max(
+      authorityStart,
+      url.lastIndexOf('@', authorityEnd) + 1,
+    );
+    return (
+      url.slice(0, authorityStart).toLowerCase() +
+      url.slice(authorityStart, hostStart) +
+      this.lowercaseEachCharacter(url.slice(hostStart, authorityEnd)) +
+      url.slice(authorityEnd)
+    );
+  }
+
+  // Each character on its own: lowered as a whole, a capital sigma that ends
+  // a word becomes the final sigma, which the URL parser reads as another
+  // host than the one typed.
+  private lowercaseEachCharacter(text: string | undefined) {
+    return text && Array.from(text, (char) => char.toLowerCase()).join('');
   }
 
   private stripPlexProtocolPrefix(hostname: string | null | undefined) {
@@ -1272,7 +1301,9 @@ export class SettingsOperationsService {
     port: number | null | undefined;
     fallbackSsl: number | null | undefined;
   }) {
-    const normalizedHostnameInput = hostname?.trim().toLowerCase();
+    const normalizedHostnameInput = this.lowercaseEachCharacter(
+      hostname?.trim(),
+    );
     const normalizedHostname = this.stripPlexProtocolPrefix(
       normalizedHostnameInput,
     );
@@ -1324,7 +1355,8 @@ export class SettingsOperationsService {
   }
 
   public async updateSettings(
-    settings: Partial<Settings>,
+    settings: Partial<Settings> & { revision?: string },
+    sent?: Record<string, unknown>,
   ): Promise<BasicResponseDto> {
     try {
       const settingsDb = await this.settingsRepo.findOne({ where: {} });
@@ -1338,12 +1370,67 @@ export class SettingsOperationsService {
         };
       }
 
+      // A body that carries the revision GET returns, or a null, which only a
+      // GET body carries (development refused one anywhere but the two types),
+      // is refused if the settings changed after it was read: sent then, it
+      // would put back what changed since, such as a service set up after it
+      // or a choice made since. Reading the settings again gives a body that
+      // saves.
+      const { revision, ...changes } = settings;
+      const readFromGet =
+        revision !== undefined ||
+        Object.entries(changes).some(
+          ([key, value]) =>
+            value === null &&
+            key !== 'media_server_type' &&
+            key !== 'download_client_type',
+        );
+      if (readFromGet && revision !== settingsRevision(settingsDb)) {
+        return {
+          status: 'NOK',
+          code: 0,
+          message:
+            'The settings changed since this body was read, or it has no revision; read them again and send the change once more.',
+        };
+      }
+
+      // GET shows an unset column as null, and a null leaves the stored value
+      // as an absent key does; each service clears through its own route.
+      for (const key of Object.keys(changes)) {
+        if (changes[key] === null) {
+          delete changes[key];
+        }
+      }
+
+      // GET masks each secret, and a mask never replaces a stored one, whether
+      // from this read or one older than the secret.
+      for (const key of maskedSettings) {
+        const value = changes[key];
+        if (value && isMask(value, key !== 'download_client_password')) {
+          delete changes[key];
+        }
+      }
+
       // Merge before anything reads the payload. An absent field means "leave
       // as-is", and every step below - cron validation, the Plex-change check,
       // URL lowercasing, hostname/ssl normalisation - assumes it is looking at
       // a complete settings object. Reading the raw partial instead reset
       // plex_ssl to 0 and rescheduled the collection handler to "undefined".
-      const merged: Settings = { ...settingsDb, ...settings };
+      const merged: Settings = { ...settingsDb, ...changes };
+
+      // A media server's own DELETE clears its key and leaves it selected; a
+      // null media_server_type then unselects it, as before. While the key is
+      // stored the null is no change: init would select again from the stored
+      // keys, Jellyfin first, and could switch servers.
+      const selected = merged.media_server_type;
+      if (
+        settings.media_server_type === null &&
+        selected &&
+        !merged[mediaServerKeys[selected]]
+      ) {
+        changes.media_server_type = null;
+        merged.media_server_type = null;
+      }
 
       if (
         !this.cronIsValid(merged.collection_handler_job_cron) ||
@@ -1370,8 +1457,8 @@ export class SettingsOperationsService {
         };
       }
 
-      merged.seerr_url = merged.seerr_url?.toLowerCase();
-      merged.tautulli_url = merged.tautulli_url?.toLowerCase();
+      merged.seerr_url = this.lowercaseSchemeAndHost(merged.seerr_url);
+      merged.tautulli_url = this.lowercaseSchemeAndHost(merged.tautulli_url);
 
       const normalizedPlexServerSettings =
         this.normalizePlexServerConnectionSettings({
@@ -1390,7 +1477,26 @@ export class SettingsOperationsService {
         merged,
       );
 
-      await this.settingsDataService.saveSettings(merged);
+      // Only the services this request changes: the rest is the row as read
+      // above, and written back it would undo what another route saved in
+      // between. A changed one goes whole, or it would mix with such a save: a
+      // download client removed meanwhile left its replacement deleting files.
+      // A value sent back as GET shows it is no change, also when the schema
+      // tidied it on the way in (trimmed, a URL's trailing slash dropped).
+      const changedServices = Object.keys(changes)
+        .filter(
+          (key) =>
+            changes[key] !== undefined &&
+            changes[key] !== settingsDb[key] &&
+            (sent?.[key] === undefined || sent[key] !== settingsDb[key]),
+        )
+        .map(serviceOf);
+      const written = Object.fromEntries(
+        Object.entries(merged).filter(([key]) =>
+          changedServices.includes(serviceOf(key)),
+        ),
+      );
+      await this.settingsDataService.saveSettings(written);
 
       await this.settingsDataService.init();
       // After init: Plex re-initializes from these in-memory settings.
@@ -1408,11 +1514,8 @@ export class SettingsOperationsService {
         await this.revalidateMediaServerDependentSettings();
       }
 
-      // reload Collection handler job if changed
-      if (
-        settingsDb.collection_handler_job_cron !==
-        merged.collection_handler_job_cron
-      ) {
+      // reload Collection handler job if this request changed it
+      if ('collection_handler_job_cron' in written) {
         this.logger.log(
           `Collection Handler cron schedule changed.. Reloading job.`,
         );

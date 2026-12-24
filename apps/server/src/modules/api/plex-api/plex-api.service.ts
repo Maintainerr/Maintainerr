@@ -26,7 +26,8 @@ import { Settings } from '../../settings/entities/settings.entities';
 import { SettingsDataService } from '../../settings/settings-data.service';
 import PlexApi from '../lib/plexApi';
 import PlexTvApi, { PlexTokenValidation, PlexUser } from '../lib/plextvApi';
-import { readSnapshot } from '../lib/runSnapshots';
+import { rejectWebPage } from '../lib/webPageAnswer';
+import type { ArrLookupCache } from '../../rules/helpers/arr-lookup-cache';
 import { CollectionHubSettingsDto } from './dto/collection-hub-settings.dto';
 import { EPlexDataType } from './enums/plex-data-type-enum';
 import {
@@ -243,7 +244,6 @@ export class PlexApiService {
     cacheManager.getCache('plextv').data.flushAll();
     cacheManager.getCache('plexcommunity').data.flushAll();
     cacheManager.getCache('plexwatchhistory').data.flushAll();
-    cacheManager.getCache('plexplaylists').data.flushAll();
   }
 
   public async initialize() {
@@ -813,8 +813,6 @@ export class PlexApiService {
     // state, so a just-watched change would stay invisible to a rules test
     // for up to its TTL.
     cacheManager.getCache('plexwatchhistory').data.flushAll();
-    // Test Media resets through here, so it reads playlists fresh.
-    cacheManager.getCache('plexplaylists').data.flushAll();
   }
 
   public async getUserDataFromPlexTv(): Promise<PlexTvUser[] | undefined> {
@@ -1305,17 +1303,17 @@ export class PlexApiService {
 
   /**
    * The owner's video playlists that hold the item. Throws when they can't be
-   * read, so a failed read never counts as "in no playlist".
+   * read, so a failed read never counts as "in no playlist". A rule run's
+   * lookup cache keeps one read, a failed one included, for the whole run.
    */
-  public async getPlaylists(ratingKey: string): Promise<PlexPlaylist[]> {
-    const snapshot = await this.getPlaylistSnapshot();
+  public async getPlaylists(
+    ratingKey: string,
+    arrLookupCache?: ArrLookupCache,
+  ): Promise<PlexPlaylist[]> {
+    const read = () => this.fetchPlaylistSnapshot();
+    const snapshot = await (arrLookupCache?.memoize('plex:playlists', read) ??
+      read());
     return [...(snapshot.get(ratingKey) ?? [])];
-  }
-
-  private getPlaylistSnapshot(): Promise<PlexPlaylistSnapshot> {
-    return readSnapshot('plexplaylists', VIDEO_PLAYLISTS_URI, () =>
-      this.fetchPlaylistSnapshot(),
-    );
   }
 
   private async fetchPlaylistSnapshot(): Promise<PlexPlaylistSnapshot> {
@@ -2153,15 +2151,20 @@ export class PlexApiService {
     // Deliberately not retryingHttp: a retried network error on a 120s binary
     // upload can leave Plex holding two copies of the same poster.
     // eslint-disable-next-line no-restricted-syntax
-    await axios.post(`${baseUrl}/library/metadata/${plexId}/posters`, buffer, {
-      headers: {
-        'X-Plex-Token': settings.auth_token,
-        'Content-Type': contentType,
+    const response = await axios.post(
+      `${baseUrl}/library/metadata/${plexId}/posters`,
+      buffer,
+      {
+        headers: {
+          'X-Plex-Token': settings.auth_token,
+          'Content-Type': contentType,
+        },
+        maxBodyLength: Infinity,
+        maxContentLength: Infinity,
+        timeout: 120000,
       },
-      maxBodyLength: Infinity,
-      maxContentLength: Infinity,
-      timeout: 120000,
-    });
+    );
+    rejectWebPage(response);
   }
 
   /**

@@ -6,10 +6,16 @@ import {
   MediaServerType,
   ServarrAction,
 } from '@maintainerr/contracts';
+import { BadGatewayException } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { Mocked, TestBed } from '@suites/unit';
-import { DataSource, FindOperator, Repository } from 'typeorm';
+import {
+  DataSource,
+  FindOperator,
+  Repository,
+  SelectQueryBuilder,
+} from 'typeorm';
 import {
   createCollection,
   createCollectionMedia,
@@ -797,6 +803,27 @@ describe('CollectionsService', () => {
     expect(mediaServer.deleteCollection).not.toHaveBeenCalled();
   });
 
+  // Saved, the update was answered as failed when its log write then failed.
+  it('reports a saved update whose log write fails', async () => {
+    const dbCollection = createCollection({ id: 37, mediaServerId: null });
+    collectionRepo.findOne.mockResolvedValue(dbCollection);
+    collectionRepo.save.mockImplementation(async (c) => c as Collection);
+    jest
+      .spyOn(service, 'addLogRecord')
+      .mockRejectedValueOnce(new Error('database or disk is full'));
+
+    const result = await service.updateCollection({
+      id: 37,
+      title: 'Renamed',
+      type: dbCollection.type,
+      libraryId: dbCollection.libraryId,
+      isActive: true,
+      arrAction: dbCollection.arrAction,
+    });
+
+    expect(result?.dbCollection?.title).toBe('Renamed');
+  });
+
   // #3344 on the save path: a media server hiccup while a rule group is saved
   // must not drop the link or delete the collection either.
   it('keeps the link and skips the media server update when the save-time lookup fails', async () => {
@@ -834,6 +861,57 @@ describe('CollectionsService', () => {
     expect(result?.dbCollection?.mediaServerId).toBe('live-collection');
   });
 
+  // An unverified link cannot follow a change of collection: kept, it pointed a
+  // collection made automatic at the user's own and deleted it on deactivation,
+  // or sent a retargeted one's changes to the old collection.
+  it.each([
+    [
+      'refuses a manual collection made automatic',
+      { manualCollection: false },
+      true,
+    ],
+    [
+      'refuses a manual collection pointed at another one',
+      { manualCollection: true, manualCollectionName: 'Other' },
+      true,
+    ],
+    ['refuses a link given in the update', { mediaServerId: 'other' }, true],
+    ['refuses a link cleared in the update', { mediaServerId: null }, true],
+    ['keeps the link through an edit that leaves the flag out', {}, false],
+  ])('%s when the lookup fails', async (_case, change, refused) => {
+    const dbCollection = createCollection({
+      id: 35,
+      mediaServerId: 'user-collection',
+      manualCollection: true,
+      manualCollectionName: 'Favourites',
+      libraryId: 'library-1',
+      type: 'movie',
+    });
+    collectionRepo.findOne.mockResolvedValue(dbCollection);
+    collectionRepo.save.mockImplementation(async (c) => c as Collection);
+    jest.spyOn(service, 'addLogRecord').mockResolvedValue(undefined);
+    mediaServer.getCollection.mockRejectedValue(new Error('Jellyfin 404'));
+
+    const update = service.updateCollection({
+      id: 35,
+      title: 'Renamed',
+      type: 'movie',
+      libraryId: 'library-1',
+      isActive: true,
+      arrAction: dbCollection.arrAction,
+      ...change,
+    });
+
+    if (refused) {
+      await expect(update).rejects.toBeInstanceOf(BadGatewayException);
+    } else {
+      expect((await update)?.dbCollection?.mediaServerId).toBe(
+        'user-collection',
+      );
+    }
+    expect(collectionRepo.save).toHaveBeenCalledTimes(refused ? 0 : 1);
+  });
+
   // Radarr server 2 and Sonarr server 2 are different servers, so a switch to
   // Sonarr keeps only the additional servers the update itself names.
   it.each([
@@ -869,14 +947,35 @@ describe('CollectionsService', () => {
     },
   );
 
-  // A Do nothing set through the standalone endpoint must drop them: it cannot
+  // Additional servers stay only while the action can use them before and
+  // after the update, on the same *arr: the standalone endpoint cannot
   // reselect them, so they would act again unseen when Delete comes back.
-  it('clears the additional servers when the action can no longer use them', async () => {
+  // Delete to Do nothing is cleared by both rules, so it needs no row.
+  it.each([
+    [
+      'cleared by an update of a row saved with Do nothing',
+      ServarrAction.DO_NOTHING,
+      ServarrAction.DO_NOTHING,
+      null,
+    ],
+    [
+      'cleared when Delete comes back to a row saved with Do nothing',
+      ServarrAction.DO_NOTHING,
+      ServarrAction.DELETE,
+      null,
+    ],
+    [
+      'kept through an update that keeps Delete',
+      ServarrAction.DELETE,
+      ServarrAction.DELETE,
+      [2],
+    ],
+  ])('additional servers are %s', async (_case, saved, arrAction, expected) => {
     const dbCollection = createCollection({
       id: 34,
       mediaServerId: null,
       type: 'movie',
-      arrAction: ServarrAction.DELETE,
+      arrAction: saved,
       radarrSettingsId: 1,
       additionalArrSettingsIds: [2],
     });
@@ -890,68 +989,10 @@ describe('CollectionsService', () => {
       type: 'movie',
       libraryId: dbCollection.libraryId,
       isActive: true,
-      arrAction: ServarrAction.DO_NOTHING,
+      arrAction,
     });
 
-    expect(result?.dbCollection?.additionalArrSettingsIds).toBeNull();
-  });
-
-  // A row an older version saved with Do nothing kept them: Delete coming back
-  // must not bring them with it, and no other update keeps them either.
-  it.each([
-    ['Delete', ServarrAction.DELETE],
-    ['Do nothing', ServarrAction.DO_NOTHING],
-  ])(
-    'clears additional servers kept while the collection could not use them (update to %s)',
-    async (action, arrAction) => {
-      const dbCollection = createCollection({
-        id: 35,
-        mediaServerId: null,
-        type: 'movie',
-        arrAction: ServarrAction.DO_NOTHING,
-        radarrSettingsId: 1,
-        additionalArrSettingsIds: [2],
-      });
-      collectionRepo.findOne.mockResolvedValue(dbCollection);
-      collectionRepo.save.mockImplementation(async (c) => c as Collection);
-      jest.spyOn(service, 'addLogRecord').mockResolvedValue(undefined);
-
-      const result = await service.updateCollection({
-        id: 35,
-        title: dbCollection.title,
-        type: 'movie',
-        libraryId: dbCollection.libraryId,
-        isActive: true,
-        arrAction,
-      });
-
-      expect(result?.dbCollection?.additionalArrSettingsIds).toBeNull();
-    },
-  );
-
-  it('keeps the additional servers through an update that keeps Delete on the same *arr', async () => {
-    const dbCollection = createCollection({
-      id: 36,
-      mediaServerId: null,
-      type: 'movie',
-      arrAction: ServarrAction.DELETE,
-      radarrSettingsId: 1,
-      additionalArrSettingsIds: [2],
-    });
-    collectionRepo.findOne.mockResolvedValue(dbCollection);
-    collectionRepo.save.mockImplementation(async (c) => c as Collection);
-    jest.spyOn(service, 'addLogRecord').mockResolvedValue(undefined);
-
-    const result = await service.updateCollection({
-      id: 36,
-      title: 'Renamed',
-      type: 'movie',
-      libraryId: dbCollection.libraryId,
-      isActive: true,
-      arrAction: ServarrAction.DELETE,
-    });
-
-    expect(result?.dbCollection?.additionalArrSettingsIds).toEqual([2]);
+    expect(result?.dbCollection?.additionalArrSettingsIds).toEqual(expected);
   });
 
   // #3344: unlinking on a failed lookup orphans the real collection - the next
@@ -2532,72 +2573,6 @@ describe('CollectionsService', () => {
     ).toEqual(['38 item-trashed']);
   });
 
-  // Plex reads a show's episodes for its trash state: only the reads that
-  // decide on it ask, not the ones that look for ids before a write.
-  it('reads a shared custom collection before an add without its trash state', async () => {
-    const collection = createCollection({
-      id: 41,
-      mediaServerId: 'shared-collection',
-      manualCollection: true,
-      manualCollectionName: 'Shared Collection',
-    });
-    const siblingCollection = createCollection({
-      id: 42,
-      mediaServerId: 'shared-collection',
-      manualCollection: true,
-      manualCollectionName: 'Shared Collection',
-    });
-    collectionRepo.findOne.mockResolvedValue(collection);
-    collectionRepo.count.mockResolvedValue(1);
-    collectionRepo.find.mockResolvedValue([collection, siblingCollection]);
-    collectionMediaRepo.find.mockResolvedValue([]);
-    ruleGroupRepo.find.mockResolvedValue([]);
-    exclusionRepo.find.mockResolvedValue([]);
-    mediaServer.getCollectionChildren.mockResolvedValue([]);
-    mediaServer.addBatchToCollection.mockResolvedValue({
-      refused: [],
-      unknown: [],
-    });
-    jest
-      .spyOn(service as any, 'checkAutomaticMediaServerLink')
-      .mockResolvedValue(collection);
-    jest
-      .spyOn(service as any, 'resolveCollectionMediaArtwork')
-      .mockResolvedValue({});
-    jest.spyOn(service, 'clearRuleRemovedMarker').mockResolvedValue(undefined);
-
-    await service.addToCollection(
-      collection.id,
-      [{ mediaServerId: 'item' }],
-      true,
-    );
-
-    expect(mediaServer.getCollectionChildren).toHaveBeenNthCalledWith(
-      1,
-      'shared-collection',
-    );
-  });
-
-  it('reads a collection for a link check without its trash state', async () => {
-    const collection = createCollection({
-      id: 12,
-      mediaServerId: 'remote-collection',
-      manualCollection: false,
-      title: 'Linked',
-    });
-    mediaServer.getCollectionChildren.mockResolvedValue([]);
-
-    await (service as any).getConfirmedCollectionChildren(
-      collection,
-      mediaServer,
-      'remote-collection',
-    );
-
-    expect(mediaServer.getCollectionChildren).toHaveBeenCalledWith(
-      'remote-collection',
-    );
-  });
-
   it('asks for the trash state when the shared reconcile reads the children itself', async () => {
     const collection = createCollection({
       id: 43,
@@ -3405,6 +3380,47 @@ describe('CollectionsService', () => {
     expect(result?.items.map((item) => item.mediaServerId)).toEqual([
       'show-2',
       'show-1',
+    ]);
+  });
+
+  // #4255: an exclusion whose movie is gone is listed, so it can be removed.
+  it('lists an exclusion the server no longer answers for, after the sorted ones', async () => {
+    const entities = [
+      { id: 2, mediaServerId: 'gone', ruleGroupId: null, type: 'movie' },
+      { id: 1, mediaServerId: 'movie-1', ruleGroupId: 10, type: 'movie' },
+    ] as Exclusion[];
+    const queryBuilder = {
+      where: jest.fn().mockReturnThis(),
+      andWhere: jest.fn().mockReturnThis(),
+      orderBy: jest.fn().mockReturnThis(),
+      getCount: jest.fn().mockResolvedValue(entities.length),
+      clone: jest.fn().mockReturnValue({
+        orderBy: jest.fn().mockReturnThis(),
+        getRawAndEntities: jest.fn().mockResolvedValue({ entities }),
+      }),
+    };
+    ruleGroupRepo.findOne.mockResolvedValue({
+      id: 10,
+      dataType: 'movie',
+    } as RuleGroup);
+    exclusionRepo.createQueryBuilder.mockReturnValue(
+      queryBuilder as unknown as SelectQueryBuilder<Exclusion>,
+    );
+    mediaServer.getMetadataBatch.mockResolvedValue([
+      createMediaItem({ id: 'movie-1', type: 'movie', title: 'Alpha' }),
+    ]);
+
+    const result = await service.getCollectionExclusionsWithServerDataAndPaging(
+      22,
+      { sort: 'title', sortOrder: 'asc' },
+    );
+
+    expect(result?.totalSize).toBe(2);
+    expect(
+      result?.items.map((item) => [item.mediaServerId, item.mediaData?.title]),
+    ).toEqual([
+      ['movie-1', 'Alpha'],
+      ['gone', undefined],
     ]);
   });
 

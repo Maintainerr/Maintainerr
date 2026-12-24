@@ -1830,6 +1830,10 @@ msgstr ""
 msgid "Find it here: Dashboard → API Keys"
 msgstr ""
 
+#: src/components/Settings/DownloadClient/index.tsx
+msgid "Find it here: Options → WebUI → API Key"
+msgstr ""
+
 #: src/components/Settings/Metadata/index.tsx
 msgid "Find it here: Settings → API"
 msgstr ""
@@ -1870,6 +1874,10 @@ msgstr "Fuente"
 #: src/pages/OverlayTemplateEditorPage.tsx
 msgid "Font \"{fontName}\" uploaded"
 msgstr "Fuente \"{fontName}\" cargada"
+
+#: src/components/Settings/DownloadClient/index.tsx
+msgid "For an API key (5.2+), leave Username blank."
+msgstr ""
 
 #: src/components/Rules/RuleGroup/AddModal/index.tsx
 msgid "Force delete Ombi request"
@@ -4336,6 +4344,7 @@ msgid "unavailable"
 msgstr "no disponible"
 
 #: src/components/Collection/CollectionItem/index.tsx
+#: src/components/Common/MediaCard/index.tsx
 #: src/components/Rules/RuleGroup/index.tsx
 #: src/components/StorageMetrics/index.tsx
 msgid "Unavailable"

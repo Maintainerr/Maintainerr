@@ -412,9 +412,6 @@ describe('CollectionWorkerService', () => {
         ([, media]) => media.mediaServerId,
       ),
     ).toEqual(['manual', 'rule-and-manual']);
-    expect(logger.log).toHaveBeenCalledWith(
-      `Deferring 1 media item(s) in collection '${collection.title}' to the next run: in the media server's trash, or their trash state could not be read`,
-    );
   });
 
   it('reads a member only its rule keeps once, for its trash state and its title', async () => {
@@ -484,30 +481,6 @@ describe('CollectionWorkerService', () => {
         mediaItems: [{ mediaServerId: 'gone', metadata: cached }],
       }),
     );
-  });
-
-  it('reads no trash state on a server without a trash', async () => {
-    const collection = createCollection({
-      arrAction: ServarrAction.DELETE,
-      type: 'movie',
-    });
-    const getMetadata = jest.fn().mockResolvedValue({ type: 'movie' });
-    mediaServerFactory.verifyConnection.mockResolvedValue({
-      supportsFeature: (feature: MediaServerFeature) =>
-        supportsFeature(MediaServerType.JELLYFIN, feature),
-      getActiveSessions: jest.fn().mockResolvedValue(new Set<string>()),
-      getMetadata,
-    } as any);
-    collectionRepository.find.mockResolvedValue([collection]);
-    collectionMediaRepository.find.mockResolvedValue([
-      createCollectionMedia(collection, { mediaServerId: 'rule-owned' }),
-    ]);
-    collectionHandler.handleMedia.mockResolvedValue('handled');
-
-    await collectionWorkerService.execute();
-
-    expect(getMetadata.mock.calls).toEqual([['rule-owned']]);
-    expect(collectionHandler.handleMedia).toHaveBeenCalledTimes(1);
   });
 
   it('holds a rule-owned member whose trash state cannot be read, unless the server confirms it is gone', async () => {

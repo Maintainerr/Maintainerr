@@ -53,7 +53,17 @@ yarn workspace @maintainerr/server migration:create src/database/migrations/<mig
 //
 // Steps:
 //
-// 1. Check out the last released version and start the app to build a migrated database:
+// 1. Stop yarn dev and set the shared database aside (the CLI and the app both open
+//    /workspace/data/maintainerr.sqlite). mktemp gives a name no later copy can reuse,
+//    and each && runs a step only if the one before succeeded (set -e is not enough:
+//    a shell ignores it inside an && list):
+//
+//    cd /workspace && mkdir -p data/backups &&
+//      B=$(mktemp data/backups/maintainerr-XXXXXX.sqlite) &&
+//      cp data/maintainerr.sqlite "$B" && rm data/maintainerr.sqlite && echo "backup: $B"
+//
+//    Go on only once it printed "backup: <file>"; that file goes back in step 4.
+//    Check out the last released version and start the app to build a migrated database:
 //
 //    git checkout v<last-release-tag>   (e.g. v3.1.0)
 //    yarn install --frozen-lockfile
@@ -71,8 +81,11 @@ yarn workspace @maintainerr/server migration:create src/database/migrations/<mig
 //    - "No changes in database schema were found" - schema is in sync, no migration needed.
 //    - A migration file is generated - review it, the changes are real schema drift.
 //
-// 4. Clean up: remove or empty data/maintainerr.sqlite so it doesn't get committed,
-//    and delete apps/server/tsconfig.migrate.json.
+// 4. Clean up from the repository root: put the backup from step 1 back (data/ is
+//    gitignored), then delete the tsconfig override:
+//
+//    cd /workspace && cp data/backups/maintainerr-<printed>.sqlite data/maintainerr.sqlite &&
+//      rm -f apps/server/tsconfig.migrate.json
 //
 // ---
 // Adding a migration on a feature branch
@@ -84,11 +97,20 @@ yarn workspace @maintainerr/server migration:create src/database/migrations/<mig
 //
 // So when regenerating after changing your entity:
 //
-//   rm apps/server/src/database/migrations/<your-migration>.ts
-//   rm data/maintainerr.sqlite
 //   (stop yarn dev first - it recreates and migrates the database on boot)
-//   TS_NODE_PROJECT=./tsconfig.migrate.json yarn migration:run      # existing migrations only
-//   TS_NODE_PROJECT=./tsconfig.migrate.json yarn migration:generate src/database/migrations/<Name>
+//   cd /workspace && mkdir -p data/backups &&
+//     B=$(mktemp data/backups/maintainerr-XXXXXX.sqlite) &&
+//     cp data/maintainerr.sqlite "$B" && rm data/maintainerr.sqlite && echo "backup: $B" &&
+//     rm -f apps/server/src/database/migrations/<your-migration>.ts &&
+//     cd apps/server &&
+//     TS_NODE_PROJECT=./tsconfig.migrate.json yarn migration:run &&    # existing migrations only
+//     TS_NODE_PROJECT=./tsconfig.migrate.json yarn migration:generate src/database/migrations/<Name>
+//
+// Each && runs a step only if the one before succeeded, so nothing runs against the
+// shared database.
+// Every copy gets its own mktemp name, so repeating these steps never overwrites the
+// shared database's backup: the first copy is the one to put back when you are done
+// (from /workspace: cp <that file> data/maintainerr.sqlite).
 //
 // Then verify: rebuild from empty and generate again - it must report
 // "No changes in database schema were found".

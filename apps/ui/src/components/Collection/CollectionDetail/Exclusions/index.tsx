@@ -3,6 +3,7 @@ import {
   MediaServerFeature,
   supportsFeature,
   type MediaItem,
+  type MediaItemType,
 } from '@maintainerr/contracts'
 import { useCallback } from 'react'
 import { ICollection } from '../..'
@@ -31,10 +32,14 @@ export interface IExclusionMedia {
   mediaServerId: string
   ruleGroupId: number
   parent: number
-  type: number
-  /** Server-agnostic media metadata */
+  type: MediaItemType
+  path: string | null
+  /** Server-agnostic media metadata, absent when the server has no item for it */
   mediaData?: MediaItem
 }
+
+const fileName = (path: string) =>
+  path.slice(Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\')) + 1)
 
 const CollectionExcludions = (props: ICollectionExclusions) => {
   const { t } = useLingui()
@@ -59,19 +64,25 @@ const CollectionExcludions = (props: ICollectionExclusions) => {
 
   const mapExclusionItems = useCallback((items: IExclusionMedia[]) => {
     return items.map((item) => {
-      if (item.mediaData) {
-        item.mediaData.maintainerrExclusionId = item.id
-        item.mediaData.maintainerrExclusionType = item.ruleGroupId
-          ? 'specific'
-          : 'global'
-      }
+      // Listed by the file it recorded when the server no longer answers for
+      // the item, so the exclusion can still be removed.
+      const media =
+        item.mediaData ??
+        ({
+          id: item.mediaServerId,
+          type: item.type,
+          title: item.path ? fileName(item.path) : item.mediaServerId,
+          maintainerrUnavailable: true,
+        } as MediaItem)
+      media.maintainerrExclusionId = item.id
+      media.maintainerrExclusionType = item.ruleGroupId ? 'specific' : 'global'
 
-      return item.mediaData ? item.mediaData : ({} as MediaItem)
+      return media
     })
   }, [])
 
   const fetchExclusionsPage = useCallback(
-    async (page: number, requestSortParams = sortParams) => {
+    async (page: number, requestSortParams: typeof sortParams) => {
       const query = new URLSearchParams({
         size: `${fetchAmount}`,
         ...(requestSortParams ?? {}),
@@ -84,14 +95,14 @@ const CollectionExcludions = (props: ICollectionExclusions) => {
         `/collections/exclusions/${props.collection.id}/content/${page}?${query.toString()}`,
       )
     },
-    [fetchAmount, props.collection.id, sortParams],
+    [fetchAmount, props.collection.id],
   )
 
   const fetchPage = useCallback(
     async (page: number) => {
-      return await fetchExclusionsPage(page)
+      return await fetchExclusionsPage(page, sortParams)
     },
-    [fetchExclusionsPage],
+    [fetchExclusionsPage, sortParams],
   )
 
   const {
