@@ -275,15 +275,23 @@ describe('EmbyAdapterService', () => {
       },
     );
 
-    it('getChildrenMetadata names the file sizes show and season sizes sum (#3997)', async () => {
-      http.get.mockResolvedValue({ data: { Items: [] } });
+    // Show and season sizes sum the file sizes (#3997), "Last episode aired at"
+    // reads the air dates.
+    it.each([
+      [undefined, 'MediaSources'],
+      ['episode', 'PremiereDate'],
+    ] as const)(
+      'getChildrenMetadata of type %s names %s',
+      async (childType, field) => {
+        http.get.mockResolvedValue({
+          data: { Items: [], TotalRecordCount: 0 },
+        });
 
-      await service.getChildrenMetadata('show-1');
+        await service.getChildrenMetadata('show-1', childType);
 
-      expect(fieldsOf(http.get.mock.calls[0]).split(',')).toContain(
-        'MediaSources',
-      );
-    });
+        expect(fieldsOf(http.get.mock.calls[0]).split(',')).toContain(field);
+      },
+    );
 
     // The keys the list route answers without being asked, verified on 4.9.5
     // for a movie and an episode. Everything else the mapper consumes must be
