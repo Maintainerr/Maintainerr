@@ -131,6 +131,8 @@ export interface MediaItem {
 export interface MaintainerrMediaStatusEntry {
   label: string
   targetPath?: string
+  /** Only another season or episode of its show is excluded. */
+  onOtherItem?: boolean
 }
 
 export interface MaintainerrMediaStatusDetails {

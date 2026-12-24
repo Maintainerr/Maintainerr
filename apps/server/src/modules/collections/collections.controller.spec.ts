@@ -169,6 +169,22 @@ describe('CollectionsController', () => {
     },
   );
 
+  it('answers 500 when the update fails', async () => {
+    collectionsService.getCollectionRecord.mockResolvedValue(
+      createCollection({ id: 42 }),
+    );
+    collectionsService.updateCollection.mockResolvedValueOnce(undefined);
+
+    await expect(
+      controller.updateCollection({
+        ...episodeCollection,
+        type: 'movie',
+        arrAction: ServarrAction.DO_NOTHING,
+        id: 42,
+      }),
+    ).rejects.toMatchObject({ status: 500 });
+  });
+
   // No editor offers it, but API clients sent it before #4146 refused it, and
   // Radarr's handler runs it as Delete. The check is shared by every save path.
   it("saves Radarr's unmonitor and delete existing on a movie collection as sent", async () => {

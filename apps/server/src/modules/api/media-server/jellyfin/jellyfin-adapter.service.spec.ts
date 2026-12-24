@@ -347,10 +347,82 @@ describe('JellyfinAdapterService', () => {
       );
       await service.initialize();
       expect(service.isSetup()).toBe(true);
-      expect(jellyfinApiMocks.getPublicSystemInfo).toHaveBeenCalledWith(
-        undefined,
+      // Startup awaits this, and the SDK client sets no timeout of its own.
+      const config = jellyfinApiMocks.getPublicSystemInfo.mock.calls[0][0];
+      expect(config).toEqual({
+        timeout: 60_000,
+        signal: expect.any(AbortSignal),
+      });
+      expect(jellyfinApiMocks.getUsers.mock.calls[0][1]).toBe(config);
+    });
+
+    // A settings change while an initialize waited on the old server: its
+    // late answer put that server back over the new one.
+    it.each([
+      ['the new server was set up meanwhile', true],
+      ['nothing set the new server up meanwhile', false],
+    ])(
+      'ends on the new server when an older initialize answers late and %s',
+      async (_case, setUpMeanwhile) => {
+        const settingsFor = (userId: string) =>
+          ({ ...mockSettings, jellyfin_user_id: userId }) as unknown as Awaited<
+            ReturnType<SettingsDataService['getSettings']>
+          >;
+        settingsDataService.getSettings
+          .mockResolvedValueOnce(settingsFor('old-user'))
+          .mockResolvedValue(settingsFor('new-user'));
+        let answerOld: (value: unknown) => void;
+        jellyfinApiMocks.getPublicSystemInfo.mockReturnValueOnce(
+          new Promise((resolve) => {
+            answerOld = resolve;
+          }),
+        );
+
+        const older = service.initialize();
+        service.uninitialize();
+        if (setUpMeanwhile) {
+          await service.initialize();
+          // Checked again now, the new server would not answer: the late
+          // setup must not wait for that.
+          jellyfinApiMocks.getPublicSystemInfo.mockReturnValue(
+            new Promise(() => undefined),
+          );
+        }
+        answerOld({ data: { ServerName: 'Old', Version: '10.11.0' } });
+        await older;
+
+        expect(service.isSetup()).toBe(true);
+        jellyfinApiMocks.getItemCollections.mockResolvedValue({
+          data: { Items: [] },
+        });
+        await service.getCollectionsContaining('item-1');
+        expect(jellyfinApiMocks.getItemCollections).toHaveBeenCalledWith(
+          expect.objectContaining({ userId: 'new-user' }),
+        );
+      },
+    );
+
+    // Two setups at once, such as a page and the overlay check: the one that
+    // failed later took the adapter down after the other had set it up.
+    it('keeps a setup that succeeded when another one fails later', async () => {
+      settingsDataService.getSettings.mockResolvedValue(
+        mockSettings as unknown as Awaited<
+          ReturnType<SettingsDataService['getSettings']>
+        >,
       );
-      expect(jellyfinApiMocks.getUsers).toHaveBeenCalledWith({}, undefined);
+      let failLater: (error: Error) => void;
+      jellyfinApiMocks.getPublicSystemInfo.mockReturnValueOnce(
+        new Promise((_, reject) => {
+          failLater = reject;
+        }),
+      );
+
+      const later = service.initialize();
+      await service.initialize();
+      failLater(new Error('Too Many Requests'));
+      await later;
+
+      expect(service.isSetup()).toBe(true);
     });
 
     it('adds the retry policy to the shared SDK axios instance once', async () => {
@@ -2425,6 +2497,18 @@ describe('JellyfinAdapterService', () => {
       expect(logger.debug).not.toHaveBeenCalledWith(notFoundError);
     });
 
+    // A user Jellyfin no longer knows 404s on every read: the collection page
+    // then cleared the link of a collection that was still there.
+    it('keeps a collection whose 404 does not prove it gone', async () => {
+      const notFoundError = createResponseError(404);
+      jellyfinApiMocks.getItem.mockRejectedValueOnce(notFoundError);
+      jellyfinApiMocks.getItems.mockRejectedValue(createResponseError(404));
+
+      await expect(service.getCollection('collection-1', true)).rejects.toBe(
+        notFoundError,
+      );
+    });
+
     it('re-throws unexpected lookup failures when strict verification is requested', async () => {
       const serverError = createResponseError(502);
       jellyfinApiMocks.getItem.mockRejectedValueOnce(serverError);
@@ -3105,20 +3189,19 @@ describe('JellyfinAdapterService', () => {
         await expect(service.itemExists('not-a-guid')).resolves.toBe(false);
       });
 
-      it('returns false on a 404 from Jellyfin', async () => {
-        await initializeAdapter();
-        jellyfinApiMocks.getItems.mockRejectedValue(createResponseError(404));
+      // This route answers a missing item with an empty list, and 404 only for
+      // a user Jellyfin no longer knows: reading that as "gone" emptied
+      // exclusions and collections.
+      it.each([404, 502])(
+        'rethrows a %s so callers preserve state',
+        async (status) => {
+          await initializeAdapter();
+          const err = createResponseError(status);
+          jellyfinApiMocks.getItems.mockRejectedValue(err);
 
-        await expect(service.itemExists('42')).resolves.toBe(false);
-      });
-
-      it('rethrows non-404 errors so revert callers preserve state', async () => {
-        await initializeAdapter();
-        const err = createResponseError(502);
-        jellyfinApiMocks.getItems.mockRejectedValue(err);
-
-        await expect(service.itemExists('42')).rejects.toBe(err);
-      });
+          await expect(service.itemExists('42')).rejects.toBe(err);
+        },
+      );
 
       it('throws when the adapter is not initialised so revert callers preserve state', async () => {
         await expect(service.itemExists('42')).rejects.toThrow(

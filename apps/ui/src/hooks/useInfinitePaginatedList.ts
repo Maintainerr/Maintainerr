@@ -1,6 +1,9 @@
 import { debounce } from 'lodash-es'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { DEFAULT_INFINITE_SCROLL_THRESHOLD } from '../utils/uiBehavior'
+import {
+  DEFAULT_INFINITE_SCROLL_THRESHOLD,
+  waitAfterFailedPage,
+} from '../utils/uiBehavior'
 
 interface PaginatedResponse<TPageItem> {
   totalSize: number
@@ -142,6 +145,8 @@ const useInfinitePaginatedList = <TPageItem, TItem>({
         ]
         dataRef.current = nextData
         setData(nextData)
+      } catch {
+        await waitAfterFailedPage()
       } finally {
         if (requestGeneration === requestGenerationRef.current) {
           fetchingRef.current = false

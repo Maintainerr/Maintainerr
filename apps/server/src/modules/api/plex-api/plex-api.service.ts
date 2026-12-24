@@ -26,6 +26,7 @@ import { Settings } from '../../settings/entities/settings.entities';
 import { SettingsDataService } from '../../settings/settings-data.service';
 import PlexApi from '../lib/plexApi';
 import PlexTvApi, { PlexTokenValidation, PlexUser } from '../lib/plextvApi';
+import { rejectWebPage } from '../lib/webPageAnswer';
 import type { ArrLookupCache } from '../../rules/helpers/arr-lookup-cache';
 import { CollectionHubSettingsDto } from './dto/collection-hub-settings.dto';
 import { EPlexDataType } from './enums/plex-data-type-enum';
@@ -2150,15 +2151,20 @@ export class PlexApiService {
     // Deliberately not retryingHttp: a retried network error on a 120s binary
     // upload can leave Plex holding two copies of the same poster.
     // eslint-disable-next-line no-restricted-syntax
-    await axios.post(`${baseUrl}/library/metadata/${plexId}/posters`, buffer, {
-      headers: {
-        'X-Plex-Token': settings.auth_token,
-        'Content-Type': contentType,
+    const response = await axios.post(
+      `${baseUrl}/library/metadata/${plexId}/posters`,
+      buffer,
+      {
+        headers: {
+          'X-Plex-Token': settings.auth_token,
+          'Content-Type': contentType,
+        },
+        maxBodyLength: Infinity,
+        maxContentLength: Infinity,
+        timeout: 120000,
       },
-      maxBodyLength: Infinity,
-      maxContentLength: Infinity,
-      timeout: 120000,
-    });
+    );
+    rejectWebPage(response);
   }
 
   /**

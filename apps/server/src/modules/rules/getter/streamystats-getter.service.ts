@@ -49,6 +49,19 @@ export class StreamystatsGetterService {
         return await this.getUserStat(prop.name, libItem, currentRule);
       }
 
+      if (prop.name === 'watchTime') {
+        // As for the per-user properties: a season holds no session of its own.
+        if (libItem.type === 'season') {
+          return null;
+        }
+        const details = await this.streamystatsApi.getItemDetails(libItem.id);
+        if (!details) {
+          return undefined;
+        }
+
+        return Math.round(details.totalWatchTime / 60);
+      }
+
       if (prop.name === 'lastPlayedAt') {
         // Streamystats records every observed session, so its aggregate
         // lastWatched is the last play attempt. Null covers an unsynced item

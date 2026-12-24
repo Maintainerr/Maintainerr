@@ -6,6 +6,7 @@ import {
   MediaServerType,
   ServarrAction,
 } from '@maintainerr/contracts';
+import { BadGatewayException } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { Mocked, TestBed } from '@suites/unit';
@@ -14,6 +15,7 @@ import {
   FindOperator,
   Repository,
   SelectQueryBuilder,
+  UpdateResult,
 } from 'typeorm';
 import {
   createCollection,
@@ -21,7 +23,10 @@ import {
   createMediaItem,
 } from '../../../test/utils/data';
 import { ServarrTagService } from '../actions/servarr-tag.service';
-import { MediaItemEnrichmentService } from '../api/media-server/media-item-enrichment.service';
+import {
+  ENRICHMENT_ID_CHUNK,
+  MediaItemEnrichmentService,
+} from '../api/media-server/media-item-enrichment.service';
 import { MediaServerFactory } from '../api/media-server/media-server.factory';
 import { IMediaServerService } from '../api/media-server/media-server.interface';
 import { MaintainerrLogger } from '../logging/logs.service';
@@ -402,6 +407,32 @@ describe('CollectionsService', () => {
 
       expect(removeSpy).not.toHaveBeenCalled();
     });
+  });
+
+  // One IN list for every id would pass SQLite's 32766 parameter ceiling, and
+  // the handler would act on members no rule wants (#3431).
+  it('flags a long list of members in chunks', async () => {
+    const ids = Array.from(
+      { length: ENRICHMENT_ID_CHUNK + 1 },
+      (unused, index) => `item-${index}`,
+    );
+    const flagged: string[] = [];
+    collectionMediaRepo.update.mockImplementation(async (where, changes) => {
+      const { value } = (
+        where as unknown as { mediaServerId: FindOperator<string[]> }
+      ).mediaServerId;
+      if (value.length > ENRICHMENT_ID_CHUNK) {
+        throw new Error('too many SQL variables');
+      }
+      if (changes.ruleEvaluationFailed) {
+        flagged.push(...value);
+      }
+      return {} as UpdateResult;
+    });
+
+    await service.setCollectionMediaRuleEvaluationFailed(1, ids, true);
+
+    expect(flagged).toEqual(ids);
   });
 
   it('persists overlay settings when creating a collection', async () => {
@@ -802,6 +833,27 @@ describe('CollectionsService', () => {
     expect(mediaServer.deleteCollection).not.toHaveBeenCalled();
   });
 
+  // Saved, the update was answered as failed when its log write then failed.
+  it('reports a saved update whose log write fails', async () => {
+    const dbCollection = createCollection({ id: 37, mediaServerId: null });
+    collectionRepo.findOne.mockResolvedValue(dbCollection);
+    collectionRepo.save.mockImplementation(async (c) => c as Collection);
+    jest
+      .spyOn(service, 'addLogRecord')
+      .mockRejectedValueOnce(new Error('database or disk is full'));
+
+    const result = await service.updateCollection({
+      id: 37,
+      title: 'Renamed',
+      type: dbCollection.type,
+      libraryId: dbCollection.libraryId,
+      isActive: true,
+      arrAction: dbCollection.arrAction,
+    });
+
+    expect(result?.dbCollection?.title).toBe('Renamed');
+  });
+
   // #3344 on the save path: a media server hiccup while a rule group is saved
   // must not drop the link or delete the collection either.
   it('keeps the link and skips the media server update when the save-time lookup fails', async () => {
@@ -837,6 +889,57 @@ describe('CollectionsService', () => {
     expect(mediaServer.updateCollection).not.toHaveBeenCalled();
     expect(mediaServer.deleteCollection).not.toHaveBeenCalled();
     expect(result?.dbCollection?.mediaServerId).toBe('live-collection');
+  });
+
+  // An unverified link cannot follow a change of collection: kept, it pointed a
+  // collection made automatic at the user's own and deleted it on deactivation,
+  // or sent a retargeted one's changes to the old collection.
+  it.each([
+    [
+      'refuses a manual collection made automatic',
+      { manualCollection: false },
+      true,
+    ],
+    [
+      'refuses a manual collection pointed at another one',
+      { manualCollection: true, manualCollectionName: 'Other' },
+      true,
+    ],
+    ['refuses a link given in the update', { mediaServerId: 'other' }, true],
+    ['refuses a link cleared in the update', { mediaServerId: null }, true],
+    ['keeps the link through an edit that leaves the flag out', {}, false],
+  ])('%s when the lookup fails', async (_case, change, refused) => {
+    const dbCollection = createCollection({
+      id: 35,
+      mediaServerId: 'user-collection',
+      manualCollection: true,
+      manualCollectionName: 'Favourites',
+      libraryId: 'library-1',
+      type: 'movie',
+    });
+    collectionRepo.findOne.mockResolvedValue(dbCollection);
+    collectionRepo.save.mockImplementation(async (c) => c as Collection);
+    jest.spyOn(service, 'addLogRecord').mockResolvedValue(undefined);
+    mediaServer.getCollection.mockRejectedValue(new Error('Jellyfin 404'));
+
+    const update = service.updateCollection({
+      id: 35,
+      title: 'Renamed',
+      type: 'movie',
+      libraryId: 'library-1',
+      isActive: true,
+      arrAction: dbCollection.arrAction,
+      ...change,
+    });
+
+    if (refused) {
+      await expect(update).rejects.toBeInstanceOf(BadGatewayException);
+    } else {
+      expect((await update)?.dbCollection?.mediaServerId).toBe(
+        'user-collection',
+      );
+    }
+    expect(collectionRepo.save).toHaveBeenCalledTimes(refused ? 0 : 1);
   });
 
   // Radarr server 2 and Sonarr server 2 are different servers, so a switch to

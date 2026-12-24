@@ -6,6 +6,7 @@ import {
   DELETE_AFTER_MAX_DAYS,
   ECollectionLogType,
   isPerUserProperty,
+  isValidMediaItemType,
   leftoverCleanupScope,
   MaintainerrEvent,
   MediaItem,
@@ -429,13 +430,25 @@ export class RulesService {
   // a TV library uses the rule group's selected dataType (show/season/episode),
   // defaulting to 'show'.
   private resolveCollectionType(
-    libType: MediaItemType,
-    params: RuleGroupDto,
+    library: MediaLibrary,
+    dataType: MediaItemType | null | undefined,
   ): MediaItemType {
-    if (libType === 'movie') {
-      return 'movie';
+    return library.type === 'movie' ? 'movie' : (dataType ?? 'show');
+  }
+
+  // A run lists the library by this type, so one it does not hold finds nothing.
+  private assertTypeFitsLibrary(
+    type: MediaItemType,
+    library: MediaLibrary,
+  ): void {
+    if (
+      library.type !== 'movie' &&
+      (type === 'movie' || !isValidMediaItemType(type))
+    ) {
+      throw new BadRequestException(
+        `Type ${JSON.stringify(type)} does not fit the library '${library.title}', which holds shows`,
+      );
     }
-    return params.dataType !== undefined ? params.dataType : 'show';
   }
 
   async setRules(params: RuleGroupDto) {
@@ -485,7 +498,8 @@ export class RulesService {
       }
 
       const lib = await this.resolveLibraryOrFail(params.libraryId);
-      const collectionType = this.resolveCollectionType(lib.type, params);
+      const collectionType = this.resolveCollectionType(lib, params.dataType);
+      this.assertTypeFitsLibrary(collectionType, lib);
       assertSupportedArrAction({
         ...params,
         type: collectionType,
@@ -560,7 +574,7 @@ export class RulesService {
         collection.id,
         params.useRules !== undefined ? params.useRules : true,
         params.isActive !== undefined ? params.isActive : true,
-        params.dataType !== undefined ? params.dataType : undefined,
+        collectionType,
         undefined,
         params.notifications,
         params.ruleHandlerCronSchedule,
@@ -656,19 +670,36 @@ export class RulesService {
         // library or an action we cannot accept must not cost the collection
         // its members on the way to being rejected.
         const lib = await this.resolveLibraryOrFail(params.libraryId);
-        const collectionType = this.resolveCollectionType(lib.type, params);
-        assertSupportedArrAction({
-          ...params,
-          type: collectionType,
-          arrAction: params.arrAction ?? ServarrAction.DELETE,
-        });
-
+        const storedType = this.resolveCollectionType(lib, group.dataType);
+        const collectionType = this.resolveCollectionType(
+          lib,
+          params.dataType ?? group.dataType,
+        );
+        // A group stored with such a type can still be saved as it is.
+        if (collectionType !== storedType || lib.id !== group.libraryId) {
+          this.assertTypeFitsLibrary(collectionType, lib);
+        }
         const dbCollection = group.collectionId
           ? await this.collectionService.getCollection(group.collectionId)
           : null;
+        // A failed read, not a missing collection: what it saved is unknown.
+        if (dbCollection === undefined) {
+          throw new InternalServerErrorException(
+            'The collection of the rule group could not be read',
+          );
+        }
+        // Left out, the action stays as saved, like the days below: read as
+        // Delete, it would delete members that are already due.
+        const arrAction =
+          params.arrAction ?? dbCollection?.arrAction ?? ServarrAction.DELETE;
+        assertSupportedArrAction({
+          ...params,
+          type: collectionType,
+          arrAction,
+        });
         const additionalArrSettingsIds =
           await this.resolveAdditionalArrSettingsIds(
-            params,
+            { ...params, arrAction },
             collectionType,
             dbCollection?.additionalArrSettingsIds,
           );
@@ -684,7 +715,7 @@ export class RulesService {
         // Only check if there's an existing collection
         if (
           dbCollection &&
-          (group.dataType !== params.dataType ||
+          (storedType !== collectionType ||
             (params.collection?.manualCollection ??
               dbCollection.manualCollection) !==
               dbCollection.manualCollection ||
@@ -744,7 +775,7 @@ export class RulesService {
           type: collectionType,
           title: params.name,
           description: params.description,
-          arrAction: params.arrAction ? params.arrAction : 0,
+          arrAction,
           isActive: params.isActive,
           listExclusions: params.listExclusions ? params.listExclusions : false,
           // Only persist the leftover-folder cleanup opt-in for an action that
@@ -752,8 +783,8 @@ export class RulesService {
           // this drops a value left behind by switching action after ticking
           // it - a destructive option must never end up enabled unseen.
           cleanupLeftoverFolders:
-            leftoverCleanupScope(collectionType, params.arrAction ?? 0) !==
-              undefined && params.cleanupLeftoverFolders
+            leftoverCleanupScope(collectionType, arrAction) !== undefined &&
+            params.cleanupLeftoverFolders
               ? true
               : false,
           // Force Seerr is unsupported for episode rules (Seerr has no
@@ -873,7 +904,7 @@ export class RulesService {
           collectionId,
           params.useRules !== undefined ? params.useRules : true,
           params.isActive !== undefined ? params.isActive : true,
-          params.dataType !== undefined ? params.dataType : undefined,
+          collectionType,
           group.id,
           params.notifications,
           params.ruleHandlerCronSchedule,
@@ -2349,7 +2380,7 @@ export class RulesService {
     collectionId: number,
     useRules = true,
     isActive = true,
-    dataType = undefined,
+    dataType: MediaItemType,
     id?: number,
     notifications?: Notification[],
     ruleHandlerCronSchedule?: string | null,

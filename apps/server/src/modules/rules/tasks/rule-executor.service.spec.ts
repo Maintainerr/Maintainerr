@@ -2122,6 +2122,31 @@ describe('RuleExecutorService', () => {
     ).toHaveBeenCalledWith(1, [], false);
   });
 
+  // The media server can refuse the removal, and the member is then still due.
+  it('flags the members its rule no longer wants, and only those', async () => {
+    const { service, collectionService } = createService(MediaServerType.PLEX);
+    collectionService.getCollectionMedia.mockResolvedValue([
+      { mediaServerId: 'wanted', includedByRule: true },
+      { mediaServerId: 'unwanted', includedByRule: true },
+    ] as CollectionMedia[]);
+    service.startTime = new Date();
+    service.resultData = [createMediaItem({ id: 'wanted', type: 'movie' })];
+    service.statisticsData = [];
+
+    await (
+      service as unknown as {
+        handleCollection: (group: {
+          id: number;
+          collectionId: number;
+        }) => Promise<unknown>;
+      }
+    ).handleCollection({ id: 10, collectionId: 1 });
+
+    expect(
+      collectionService.setCollectionMediaRuleEvaluationFailed,
+    ).toHaveBeenCalledWith(1, ['unwanted'], true);
+  });
+
   // #4255: read as none, the moved movie would be added like any other.
   it('fails a movie run whose exclusions cannot be read', async () => {
     const {
