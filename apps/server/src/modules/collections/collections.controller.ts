@@ -33,6 +33,7 @@ import {
   Get,
   HttpException,
   HttpStatus,
+  InternalServerErrorException,
   NotFoundException,
   Param,
   ParseIntPipe,
@@ -346,7 +347,12 @@ export class CollectionsController {
       ...(await this.collectionService.getCollectionRecord(request.id)),
       ...request,
     });
-    return this.collectionService.updateCollection(request);
+    // A failed save answered 200 with an empty body, read as a success.
+    const result = await this.collectionService.updateCollection(request);
+    if (!result) {
+      throw new InternalServerErrorException('Failed to update the collection');
+    }
+    return result;
   }
 
   @Post('/handle')

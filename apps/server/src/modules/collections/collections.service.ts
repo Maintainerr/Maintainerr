@@ -2439,6 +2439,19 @@ export class CollectionsService {
             collection.mediaServerId = null;
           }
         }
+      } else if (
+        probe?.status === 'unknown' &&
+        this.changesMediaServerCollection(dbCollection, collection)
+      ) {
+        // Kept, the unverified link would point the changed collection at the
+        // old one, a user's manual one included; dropped, it would leave this
+        // collection's items in one a sibling may share (#2766).
+        this.logger.warn(
+          `Not updating '${dbCollection.title}': its media server collection could not be verified`,
+        );
+        throw new BadGatewayException(
+          `The media server collection of '${dbCollection.title}' could not be verified. Try again once the media server answers.`,
+        );
       }
 
       const updated = {
@@ -2465,14 +2478,22 @@ export class CollectionsService {
 
       const dbResp: ICollection = await this.saveCollection(updated);
 
+      // Saved: a log write that fails now does not make the update a failure.
       await this.addLogRecord(
         { id: dbResp.id } as Collection,
         "Successfully updated the collection's settings",
         ECollectionLogType.COLLECTION,
-      );
+      ).catch((error: unknown) => {
+        this.logger.warn(`Could not log the update of collection ${dbResp.id}`);
+        this.logger.debug(error);
+      });
 
       return { dbCollection: dbResp };
     } catch (error) {
+      // The refusal above is the caller's to see and retry.
+      if (error instanceof BadGatewayException) {
+        throw error;
+      }
       this.logger.warn('An error occurred while performing collection actions');
       this.logger.debug(error);
       await this.addLogRecord(
@@ -2552,6 +2573,24 @@ export class CollectionsService {
       }
     }
     return collection;
+  }
+
+  /** Whether an update moves a collection to another media server collection. */
+  private changesMediaServerCollection(
+    dbCollection: Collection,
+    update: ICollection,
+  ): boolean {
+    const manual = update.manualCollection ?? dbCollection.manualCollection;
+    return (
+      (update.mediaServerId !== undefined &&
+        update.mediaServerId !== dbCollection.mediaServerId) ||
+      manual !== dbCollection.manualCollection ||
+      (manual &&
+        update.manualCollectionName !== undefined &&
+        update.manualCollectionName !== dbCollection.manualCollectionName) ||
+      update.type !== dbCollection.type ||
+      update.libraryId !== dbCollection.libraryId
+    );
   }
 
   /**

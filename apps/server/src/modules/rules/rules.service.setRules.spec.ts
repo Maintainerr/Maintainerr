@@ -1,3 +1,4 @@
+import { MediaItemType } from '@maintainerr/contracts';
 import axios from 'axios';
 import {
   createMockLogger,
@@ -5,6 +6,7 @@ import {
 } from '../../../test/utils/data';
 import { ServarrAction } from '../collections/interfaces/collection.interface';
 import { Application, RulePossibility } from './constants/rules.constants';
+import { RuleDto } from './dtos/rule.dto';
 import { RulesService } from './rules.service';
 
 describe('RulesService.setRules', () => {
@@ -58,7 +60,7 @@ describe('RulesService.setRules', () => {
 
   // A minimal, valid single-rule section (Plex "date added" EXISTS). EXISTS is
   // self-contained so the rule needs no second value to pass validation.
-  const validRules = [
+  const validRules: RuleDto[] = [
     {
       operator: null,
       action: RulePossibility.EXISTS,
@@ -525,6 +527,75 @@ describe('RulesService.setRules', () => {
         'UNMONITOR_DELETE_EXISTING is not supported for episode collections managed by Sonarr. Supported: DELETE, UNMONITOR, DO_NOTHING',
     });
     expect(createCollection).not.toHaveBeenCalled();
+  });
+
+  // A run lists the library by this type, and a TV library holds neither.
+  it.each(['movie', '1'])(
+    'rejects the type %s in a TV library',
+    async (dataType) => {
+      const createCollection = jest.fn();
+      const service = createRulesService({
+        collectionService: { createCollection },
+        mediaServerFactory: createMediaServerFactory([
+          { id: '2', title: 'TV Shows', type: 'show' },
+        ]),
+      });
+
+      await expect(
+        service.setRules({
+          libraryId: '2',
+          dataType: dataType as MediaItemType,
+          name: 'Movies',
+          description: '',
+          useRules: true,
+          isActive: true,
+          rules: validRules,
+        }),
+      ).rejects.toMatchObject({
+        status: 400,
+        message: `Type "${dataType}" does not fit the library 'TV Shows', which holds shows`,
+      });
+      expect(createCollection).not.toHaveBeenCalled();
+    },
+  );
+
+  // A run lists the library by the group's type, so 'show' found no movie.
+  it('stores the type a movie library holds', async () => {
+    const values = jest.fn().mockReturnValue({
+      execute: jest.fn().mockResolvedValue({ identifiers: [{ id: 7 }] }),
+    });
+    const service = createRulesService({
+      rulesRepository: { save: jest.fn() },
+      collectionService: {
+        createCollection: jest
+          .fn()
+          .mockResolvedValue({ dbCollection: { id: 9 } }),
+      },
+      mediaServerFactory: createMediaServerFactory(),
+      connection: {
+        createQueryBuilder: () => ({
+          insert: () => ({ into: () => ({ values }) }),
+          relation: () => ({
+            of: () => ({ loadMany: jest.fn(), remove: jest.fn() }),
+          }),
+        }),
+      },
+      eventEmitter: { emit: jest.fn() },
+    });
+
+    await service.setRules({
+      libraryId: '1',
+      dataType: 'show',
+      name: 'Movies',
+      description: '',
+      useRules: true,
+      isActive: true,
+      rules: validRules,
+    });
+
+    expect(values).toHaveBeenCalledWith(
+      expect.objectContaining({ dataType: 'movie' }),
+    );
   });
 
   // The handler cannot hand a movie to Sonarr, so no action can run.

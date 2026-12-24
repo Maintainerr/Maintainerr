@@ -5,7 +5,7 @@ import {
   MenuIcon,
 } from '@heroicons/react/solid'
 import { type MediaItemType, MediaType } from '@maintainerr/contracts'
-import { isEqual } from 'lodash-es'
+import { isEqual, noop } from 'lodash-es'
 import {
   type KeyboardEvent,
   useEffect,
@@ -19,6 +19,7 @@ import AddButton from '../../../Common/AddButton'
 import Alert from '../../../Common/Alert'
 import SectionHeading from '../../../Common/SectionHeading'
 import RuleInput, { RULE_USERNAMES_DATALIST_ID } from './RuleInput'
+import { withSectionOperator } from './withSectionOperator'
 
 export interface IRule {
   operator: string | null
@@ -47,7 +48,8 @@ interface iRuleCreator {
   sportarrSettingsId?: number | null
 }
 
-type RuleSlot = { uid: string; rule: IRule | null }
+// `operator` is what an incomplete rule's card shows.
+type RuleSlot = { uid: string; rule: IRule | null; operator?: string }
 type SectionSlot = { uid: string; rules: RuleSlot[] }
 
 let uidCounter = 0
@@ -83,20 +85,13 @@ const buildInitialSections = (
     }))
 }
 
-const flattenSections = (sections: SectionSlot[]): IRule[] => {
-  const out: IRule[] = []
-  sections.forEach((section, sectionIdx) => {
-    section.rules.forEach((slot, ruleIdx) => {
-      if (!slot.rule) return
-      out.push({
-        ...slot.rule,
-        section: sectionIdx,
-        operator: sectionIdx === 0 && ruleIdx === 0 ? null : slot.rule.operator,
-      })
-    })
-  })
-  return out
-}
+const flattenSections = (sections: SectionSlot[]): IRule[] =>
+  sections.flatMap(({ rules: slots }, section) =>
+    withSectionOperator(
+      slots.flatMap(({ rule }) => (rule ? { ...rule, section } : [])),
+      section === 0 ? null : (slots[0].rule ?? slots[0]).operator,
+    ),
+  )
 
 const RuleCreator = (props: iRuleCreator) => {
   const { t } = useLingui()
@@ -135,15 +130,20 @@ const RuleCreator = (props: iRuleCreator) => {
     })
   }
 
-  const handleIncomplete = (uid: string) => () => {
+  const handleIncomplete = (uid: string) => (operator?: string) => {
     setSections((prev) => {
       let changed = false
       const next = prev.map((section) => ({
         ...section,
         rules: section.rules.map((slot) => {
-          if (slot.uid !== uid || slot.rule === null) return slot
+          if (
+            slot.uid !== uid ||
+            (slot.rule === null && slot.operator === operator)
+          ) {
+            return slot
+          }
           changed = true
-          return { ...slot, rule: null }
+          return { ...slot, rule: null, operator }
         }),
       }))
       return changed ? next : prev
@@ -207,7 +207,6 @@ const RuleCreator = (props: iRuleCreator) => {
     setSections((prev) => arrayMove(prev, oldIndex, newIndex))
   }
 
-  let absoluteCounter = 0
   const totalRules = sections.reduce((n, s) => n + s.rules.length, 0)
   const completed = sections.reduce(
     (n, s) => n + s.rules.filter((r) => r.rule !== null).length,
@@ -236,8 +235,16 @@ const RuleCreator = (props: iRuleCreator) => {
             {children}
           </div>
         )}
-        renderItem={({ value: section, props: itemProps, index }) => {
+        renderItem={({
+          value: section,
+          props: itemProps,
+          index,
+          isDragged: isSectionCopy,
+        }) => {
           const sectionNumber = (index ?? 0) + 1
+          const rulesBefore = sections
+            .slice(0, sectionNumber - 1)
+            .reduce((n, s) => n + s.rules.length, 0)
           const { key: itemKey, style: itemStyle, ...itemRest } = itemProps
           return (
             <div
@@ -280,9 +287,13 @@ const RuleCreator = (props: iRuleCreator) => {
                     value: slot,
                     props: ruleProps,
                     index: ruleIndex,
+                    isDragged: isRuleCopy,
                   }) => {
                     const tagId = (ruleIndex ?? 0) + 1
-                    const absoluteId = ++absoluteCounter
+                    const absoluteId = rulesBefore + tagId
+                    // The copy drawn while dragging is a live card as well; only
+                    // the rule's own card reports.
+                    const isCopy = isSectionCopy || isRuleCopy
                     const {
                       key: ruleKey,
                       style: ruleStyle,
@@ -320,8 +331,10 @@ const RuleCreator = (props: iRuleCreator) => {
                               radarrSettingsId={props.radarrSettingsId}
                               sonarrSettingsId={props.sonarrSettingsId}
                               sportarrSettingsId={props.sportarrSettingsId}
-                              onCommit={handleCommit(slot.uid)}
-                              onIncomplete={handleIncomplete(slot.uid)}
+                              onCommit={isCopy ? noop : handleCommit(slot.uid)}
+                              onIncomplete={
+                                isCopy ? noop : handleIncomplete(slot.uid)
+                              }
                               onDelete={handleDelete(section.uid, slot.uid)}
                               allowDelete={allowDelete}
                             />

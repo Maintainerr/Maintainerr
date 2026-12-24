@@ -1752,6 +1752,7 @@
     "GET /user/{userId}/requests",
     "GET /user/{userId}/settings/main",
     "GET /user/{userId}/settings/notifications",
+    "GET /user/{userId}/settings/notifications/pushover/sounds",
     "GET /user/{userId}/settings/password",
     "GET /user/{userId}/settings/permissions",
     "GET /user/{userId}/watch_data",

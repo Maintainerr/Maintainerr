@@ -1,3 +1,4 @@
+import { MediaItemType, MediaLibrary } from '@maintainerr/contracts';
 import {
   createMockLogger,
   createMockServarrTagService,
@@ -182,6 +183,158 @@ describe('RulesService.updateRules', () => {
         'UNMONITOR_DELETE_EXISTING is not supported for episode collections managed by Sonarr. Supported: DELETE, UNMONITOR, DO_NOTHING',
     });
     expect(collectionMediaRepository.delete).not.toHaveBeenCalled();
+  });
+
+  describe('the media type', () => {
+    const setup = (
+      library: MediaLibrary['type'],
+      group: { dataType: MediaItemType; libraryId: string },
+    ) => {
+      const removed = jest.fn();
+      const updateCollection = jest
+        .fn()
+        .mockResolvedValue({ dbCollection: { id: 42 } });
+      const set = jest.fn().mockReturnValue({
+        where: () => ({ execute: jest.fn() }),
+      });
+      const service = createRulesService({
+        rulesRepository: { delete: jest.fn(), save: jest.fn() },
+        ruleGroupRepository: {
+          findOne: jest
+            .fn()
+            .mockResolvedValue({ id: 5, collectionId: 42, ...group }),
+        },
+        collectionMediaRepository: { delete: removed },
+        exclusionRepo: { delete: removed },
+        collectionService: {
+          getCollection: jest
+            .fn()
+            .mockResolvedValue({ id: 42, libraryId: group.libraryId }),
+          releaseMediaServerCollectionForReset: jest
+            .fn()
+            .mockResolvedValue(true),
+          saveCollection: jest.fn(),
+          addLogRecord: jest.fn(),
+          updateCollection,
+        },
+        mediaServerFactory: {
+          getService: jest.fn().mockReturnValue({
+            getLibraries: jest
+              .fn()
+              .mockResolvedValue([
+                { id: '2', title: 'Sample Library', type: library },
+              ]),
+          }),
+        },
+        connection: {
+          createQueryBuilder: () => ({
+            update: () => ({ set }),
+            relation: () => ({
+              of: () => ({ loadMany: jest.fn(), remove: jest.fn() }),
+            }),
+          }),
+        },
+        eventEmitter: { emit: jest.fn() },
+      });
+      const update = (dataType?: MediaItemType | null) =>
+        service.updateRules({
+          id: 5,
+          libraryId: '2',
+          dataType,
+          isActive: false,
+          name: 'Sample group',
+          description: '',
+          rules: [],
+        });
+
+      return { removed, updateCollection, set, update };
+    };
+
+    // Read as 'show', it emptied a season group, and Sonarr was then told to
+    // handle the whole show of a season.
+    it.each<{
+      group: string;
+      library: MediaLibrary['type'];
+      stored: MediaItemType;
+      sent?: MediaItemType | null;
+      saved: MediaItemType;
+    }>([
+      {
+        group: 'a season group switched off without one',
+        library: 'show',
+        stored: 'season',
+        saved: 'season',
+      },
+      {
+        group: 'a season group switched off with a null one',
+        library: 'show',
+        stored: 'season',
+        sent: null,
+        saved: 'season',
+      },
+      {
+        group: 'a movie library group stored as show',
+        library: 'movie',
+        stored: 'show',
+        sent: 'show',
+        saved: 'movie',
+      },
+      // Saved before the check, it can still be switched off as it is.
+      {
+        group: 'a TV library group stored as movie',
+        library: 'show',
+        stored: 'movie',
+        sent: 'movie',
+        saved: 'movie',
+      },
+    ])(
+      'keeps the members and exclusions of $group',
+      async ({ library, stored, sent, saved }) => {
+        const { removed, updateCollection, set, update } = setup(library, {
+          dataType: stored,
+          libraryId: '2',
+        });
+
+        await update(sent);
+
+        expect(updateCollection).toHaveBeenCalledWith(
+          expect.objectContaining({ type: saved, isActive: false }),
+        );
+        expect(set).toHaveBeenCalledWith(
+          expect.objectContaining({ dataType: saved, isActive: false }),
+        );
+        expect(removed).not.toHaveBeenCalled();
+      },
+    );
+
+    it.each<{
+      change: string;
+      stored: { dataType: MediaItemType; libraryId: string };
+      sent?: MediaItemType;
+    }>([
+      {
+        change: 'a season group turned into a movie group',
+        stored: { dataType: 'season', libraryId: '2' },
+        sent: 'movie',
+      },
+      {
+        change: 'a movie group moved there without a type',
+        stored: { dataType: 'movie', libraryId: '1' },
+      },
+    ])(
+      'rejects $change in a TV library before anything is removed',
+      async ({ stored, sent }) => {
+        const { removed, updateCollection, update } = setup('show', stored);
+
+        await expect(update(sent)).rejects.toMatchObject({
+          status: 400,
+          message:
+            'Type "movie" does not fit the library \'Sample Library\', which holds shows',
+        });
+        expect(removed).not.toHaveBeenCalled();
+        expect(updateCollection).not.toHaveBeenCalled();
+      },
+    );
   });
 
   it('continues past validation for date rules using custom_days values', async () => {

@@ -378,8 +378,14 @@ export class EmbyAdapterService implements IMediaServerService {
       const includeItemTypes = options?.type
         ? EmbyMapper.toEmbyItemKind(options.type)
         : 'Movie,Series';
+      // Emby counts plays per user and answers 500 to this sort without one.
+      // Only then: a user may not see every item, and rules read the library
+      // through here too.
+      const userId =
+        options?.sort === 'watchCount' ? await this.resolveUserId() : undefined;
       const { data } = await this.http.get<EmbyItemsQueryResponse>('/Items', {
         params: {
+          ...(userId ? { UserId: userId } : {}),
           ParentId: libraryId,
           Recursive: true,
           IncludeItemTypes: includeItemTypes,
