@@ -1,13 +1,16 @@
 import {
   isPerUserProperty,
   MediaItem,
+  MediaServerFeature,
   MediaType,
   TracearrHistoryItem,
 } from '@maintainerr/contracts';
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
+import { MediaServerFactory } from '../../api/media-server/media-server.factory';
 import {
+  findPlaysOfOtherCopies,
   keepPlaysOfShowOrSeason,
   TracearrApiService,
   TracearrHistoryIndex,
@@ -21,6 +24,7 @@ import {
 } from '../constants/rules.constants';
 import { RuleDto } from '../dtos/rule.dto';
 import { RuleGroupDto } from '../dtos/ruleGroup.dto';
+import { ArrLookupCache } from '../helpers/arr-lookup-cache';
 
 // Tracearr reports milliseconds; a play without a duration adds nothing.
 const toWatchMinutes = (history: TracearrHistoryItem[]): number =>
@@ -40,6 +44,7 @@ export class TracearrGetterService {
 
   constructor(
     private readonly tracearrApi: TracearrApiService,
+    private readonly mediaServerFactory: MediaServerFactory,
     @InjectRepository(Collection)
     private readonly collectionRepository: Repository<Collection>,
     private readonly logger: MaintainerrLogger,
@@ -56,6 +61,7 @@ export class TracearrGetterService {
     libItem: MediaItem,
     ruleGroup?: RuleGroupDto,
     currentRule?: RuleDto,
+    arrLookupCache?: ArrLookupCache,
   ) {
     try {
       const property = this.appProperties.find((item) => item.id === id);
@@ -97,6 +103,19 @@ export class TracearrGetterService {
       const watchedHistory = history.filter((item) =>
         this.isWatched(item, watchedPercentOverride),
       );
+      // Neither answer would be true: read as none, "never watched" matches a
+      // watched movie; counted, "viewed over a year ago" matches one that was
+      // only just added again (#4344).
+      if (
+        libItem.type === 'movie' &&
+        watchedHistory.length === 0 &&
+        (await this.wasRemovedCopyPlayed(historyIndex, libItem, arrLookupCache))
+      ) {
+        this.logger.debug(
+          `Tracearr-Getter - No '${property.name}' for '${libItem.title}' with id '${libItem.id}': an earlier copy was played, and this one has not been watched.`,
+        );
+        return undefined;
+      }
 
       if (isPerUserProperty(property.name)) {
         return this.getUserStat(
@@ -203,6 +222,35 @@ export class TracearrGetterService {
       historyIndex.rowsByShowRatingKey.get(showRatingKey ?? '') ?? [],
       libItem,
     );
+  }
+
+  private async wasRemovedCopyPlayed(
+    historyIndex: TracearrHistoryIndex,
+    movie: MediaItem,
+    arrLookupCache?: ArrLookupCache,
+  ): Promise<boolean> {
+    for (const play of findPlaysOfOtherCopies(historyIndex, movie)) {
+      const itemId = play.rating_key;
+      const isPresent =
+        itemId != null &&
+        (await (arrLookupCache?.memoize(`tracearr:present:${itemId}`, () =>
+          this.isPresent(itemId),
+        ) ?? this.isPresent(itemId)));
+      if (!isPresent) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /** Read past the caches: in the library, and not in its trash. */
+  private async isPresent(itemId: string): Promise<boolean> {
+    const mediaServer = await this.mediaServerFactory.getService();
+    if (!mediaServer.supportsFeature(MediaServerFeature.TRASH)) {
+      return await mediaServer.itemExists(itemId);
+    }
+    const item = await mediaServer.getMetadata(itemId, { trashState: true });
+    return item !== undefined && !item.trashed;
   }
 
   private isWatched(
