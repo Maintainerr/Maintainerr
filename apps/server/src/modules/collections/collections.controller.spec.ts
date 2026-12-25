@@ -61,6 +61,7 @@ describe('CollectionsController', () => {
   } as unknown as jest.Mocked<ExecutionLockService>;
 
   const collectionHandler = {
+    forgetFormerMatches: jest.fn(),
     handleMedia: jest.fn(),
   } as unknown as jest.Mocked<CollectionHandler>;
 
@@ -414,6 +415,27 @@ describe('CollectionsController', () => {
     expect(executionLock.tryAcquire).toHaveBeenCalledWith(
       RULES_COLLECTIONS_EXECUTION_LOCK_KEY,
     );
+  });
+
+  it('drops a former match before it handles a collection item', async () => {
+    const collection = createCollection();
+    const media = createCollectionMedia(collection);
+    collectionsService.getCollectionRecord.mockResolvedValue(collection);
+    collectionsService.getCollectionMediaRecord.mockResolvedValue(media);
+    collectionHandler.handleMedia.mockImplementation(async () => {
+      expect(collectionHandler.forgetFormerMatches).toHaveBeenCalledWith(
+        collection,
+        [media],
+      );
+      return 'handled';
+    });
+
+    await controller.handleCollectionMedia({
+      collectionId: collection.id,
+      mediaId: media.mediaServerId,
+    });
+
+    expect(collectionHandler.handleMedia).toHaveBeenCalled();
   });
 
   it('rejects item handling when the shared execution lock is already held', async () => {

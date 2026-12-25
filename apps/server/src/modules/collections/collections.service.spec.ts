@@ -143,6 +143,7 @@ describe('CollectionsService', () => {
     // TypeORM's find always resolves an array; without a default the sibling
     // lookups read undefined and fail in a way production never can.
     collectionRepo.find.mockResolvedValue([]);
+    ruleRemovalRepo.find.mockResolvedValue([]);
 
     mediaServerFactory.getService.mockResolvedValue(mediaServer);
     mediaServerFactory.getConfiguredServerType.mockResolvedValue(
@@ -940,6 +941,106 @@ describe('CollectionsService', () => {
       );
     }
     expect(collectionRepo.save).toHaveBeenCalledTimes(refused ? 0 : 1);
+  });
+
+  // A custom collection got the visibility options only when its rule group was
+  // made with it (#4381).
+  describe('visibility of a custom collection', () => {
+    const customCollection = (mediaServerId: string | null) =>
+      createCollection({
+        id: 36,
+        mediaServerId,
+        manualCollection: true,
+        manualCollectionName: 'Favourites',
+        libraryId: 'library-1',
+        type: 'movie',
+        visibleOnRecommended: true,
+        visibleOnHome: false,
+      });
+    const shown = (recommended: boolean, home: boolean) => ({
+      libraryId: 'library-1',
+      collectionId: 'user-collection',
+      recommended,
+      ownHome: home,
+      sharedHome: home,
+    });
+
+    beforeEach(() => {
+      mediaServer.supportsFeature.mockImplementation(
+        (feature) => feature === MediaServerFeature.COLLECTION_VISIBILITY,
+      );
+      mediaServer.updateCollectionVisibility = jest.fn();
+      collectionRepo.save.mockImplementation(async (c) => c as Collection);
+      jest.spyOn(service, 'addLogRecord').mockResolvedValue(undefined);
+    });
+
+    it.each([
+      {
+        title: 'Favourites',
+        type: 'movie' as const,
+        sent: [[shown(false, true)]],
+      },
+      // The next run links whatever has the name and the type by then.
+      { title: 'Renamed on the server', type: 'movie' as const, sent: [] },
+      { title: 'Favourites', type: 'show' as const, sent: [] },
+    ])('follows an edit of "$title" ($type)', async ({ sent, ...found }) => {
+      collectionRepo.findOne.mockResolvedValue(
+        customCollection('user-collection'),
+      );
+      mediaServer.getCollection.mockResolvedValue({
+        id: 'user-collection',
+        ...found,
+      } as MediaCollection);
+
+      // The rule editor's save names no media server collection.
+      const { mediaServerId, ...edited } = customCollection('user-collection');
+      const { dbCollection } = await service.updateCollection({
+        ...edited,
+        visibleOnRecommended: false,
+        visibleOnHome: true,
+      });
+
+      expect(dbCollection.mediaServerId).toBe(mediaServerId);
+      expect(mediaServer.updateCollectionVisibility.mock.calls).toEqual(sent);
+      expect(mediaServer.updateCollection).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      // A run that waited would write its row over an edit made meanwhile.
+      [null, () => new Promise<void>(() => undefined)],
+      ['former-collection', () => Promise.reject(new Error('refused'))],
+    ])(
+      'is set once with a new link after %s, without holding the run up',
+      async (former, answer) => {
+        mediaServer.getCollections.mockResolvedValue([
+          { id: 'user-collection', title: 'Favourites' } as MediaCollection,
+        ]);
+        mediaServer.updateCollectionVisibility.mockImplementation(answer);
+
+        // Not without the link stored.
+        collectionRepo.save.mockRejectedValueOnce(new Error('locked'));
+        await expect(
+          service.relinkManualCollection(customCollection(former)),
+        ).rejects.toThrow('locked');
+        expect(mediaServer.updateCollectionVisibility).not.toHaveBeenCalled();
+
+        const linked = await service.relinkManualCollection(
+          customCollection(former),
+        );
+        expect(collectionRepo.save).toHaveBeenLastCalledWith(
+          expect.objectContaining({ mediaServerId: 'user-collection' }),
+        );
+        expect(collectionRepo.save).toHaveBeenCalledTimes(2);
+
+        // Sent by the run that links it, and by no later one.
+        const { calls } = mediaServer.updateCollectionVisibility.mock;
+        await new Promise(setImmediate);
+        expect(calls).toEqual([[shown(true, false)]]);
+        await service.relinkManualCollection(linked);
+        await new Promise(setImmediate);
+        expect(calls).toHaveLength(1);
+      },
+    );
   });
 
   // Radarr server 2 and Sonarr server 2 are different servers, so a switch to
@@ -2559,11 +2660,14 @@ describe('CollectionsService', () => {
       return members.filter(({ collectionId }) => value.includes(collectionId));
     });
     ruleGroupRepo.find.mockResolvedValue([]);
+    ruleRemovalRepo.find.mockResolvedValue([
+      { mediaServerId: 'unanswered-add' } as CollectionMediaRuleRemoval,
+    ]);
     jest.spyOn(service, 'clearRuleRemovedMarker').mockResolvedValue(undefined);
     mediaServer.getCollectionChildren.mockResolvedValue(
-      members
-        .slice(0, -1)
-        .map(({ mediaServerId: id }) => createMediaItem({ id, type: 'movie' })),
+      [...members.slice(0, -1), { mediaServerId: 'unanswered-add' }].map(
+        ({ mediaServerId: id }) => createMediaItem({ id, type: 'movie' }),
+      ),
     );
 
     // The first one refused, the others follow all the same.
@@ -2589,8 +2693,10 @@ describe('CollectionsService', () => {
       [46, 'by-hand', SHARED, false, today],
       [46, 'postponed', SHARED, false, later],
       [46, 'rule-then-hand', SHARED, false, stored],
+      [46, 'unanswered-add', AUTOMATIC, false, today],
       [47, 'by-rule', AUTOMATIC, false, today],
       [47, 'automatic-group-left', AUTOMATIC, false, today],
+      [47, 'unanswered-add', AUTOMATIC, false, today],
     ]);
     expect(collectionMediaRepo.delete.mock.calls).toEqual([
       [{ id: members.length - 1 }],
@@ -4975,6 +5081,167 @@ describe('CollectionsService', () => {
         'shared-collection',
         ['item-1'],
       );
+
+      // What the server keeps the sibling would adopt, so the save is refused.
+      mediaServer.removeBatchFromCollection.mockResolvedValue({
+        refused: ['item-1'],
+        unknown: [],
+      });
+      const release = () =>
+        service.releaseMediaServerCollectionForReset(collection);
+      const isThere = mediaServer.getCollection;
+      isThere.mockResolvedValue({ id: 'shared-collection' } as MediaCollection);
+      await expect(release()).rejects.toMatchObject({ status: 502 });
+      isThere.mockRejectedValue(new Error('unreachable'));
+      await expect(release()).rejects.toMatchObject({ status: 502 });
+
+      // A collection deleted there keeps nothing.
+      isThere.mockResolvedValue(undefined);
+      await expect(release()).resolves.toBe(true);
+    });
+
+    // The other group would adopt what stays, and could delete it (#2766).
+    it.each([
+      ['an automatic group', false],
+      ['another custom group', true],
+    ])(
+      "takes a leaving custom group's rule items out when %s uses the collection",
+      async (_, siblingIsCustom) => {
+        const [leaving, sibling] = [true, siblingIsCustom].map(
+          (manualCollection) =>
+            createCollection({
+              mediaServerId: 'shared-collection',
+              manualCollection,
+            }),
+        );
+        const { AUTOMATIC, LOCAL } = CollectionMediaManualMembershipSource;
+        const row = (
+          collection: Collection,
+          mediaServerId: string,
+          includedByRule: boolean,
+          manualMembershipSource: CollectionMediaManualMembershipSource | null,
+        ) =>
+          createCollectionMedia(collection, {
+            mediaServerId,
+            includedByRule,
+            manualMembershipSource,
+            isManual: manualMembershipSource !== null,
+          });
+        const rows = [
+          row(leaving, 'ours', true, null),
+          row(leaving, 'by-hand', false, LOCAL),
+          row(leaving, 'rule-and-by-hand', true, LOCAL),
+          row(leaving, 'only-listed', false, AUTOMATIC),
+          row(leaving, 'theirs-too', true, null),
+          row(sibling, 'theirs-too', true, null),
+        ];
+        collectionRepo.findOne.mockResolvedValue(leaving);
+        const countOthers = async ({ where }: any) =>
+          [siblingIsCustom, undefined].includes(where.manualCollection) ? 1 : 0;
+        collectionRepo.find.mockResolvedValue([sibling]);
+        collectionMediaRepo.find.mockImplementation(async ({ where }: any) =>
+          rows.filter(({ collectionId }) =>
+            where.collectionId === leaving.id
+              ? collectionId === leaving.id
+              : collectionId === sibling.id,
+          ),
+        );
+        // Left from the automatic collection the group had before.
+        ruleRemovalRepo.createQueryBuilder.mockReturnValue(
+          makeRuleRemovalQb([{ mediaServerId: 'old-marker' }]) as any,
+        );
+        jest.spyOn(service, 'addLogRecord').mockResolvedValue();
+        const remove = mediaServer.removeBatchFromCollection;
+        const goes = [
+          async () => (await service.deleteCollection(leaving.id)).code === 1,
+          async () =>
+            (await service.deactivateCollection(leaving.id)).code === 1,
+        ];
+        const reset = () =>
+          service.releaseMediaServerCollectionForReset(leaving);
+        const resets = siblingIsCustom ? [] : [reset];
+        const expectRefusals = async () => {
+          for (const leave of goes) {
+            await expect(leave()).resolves.toBe(false);
+          }
+          for (const leave of resets) {
+            await expect(leave()).rejects.toMatchObject({ status: 502 });
+          }
+        };
+
+        // Not knowing who else uses it, nothing is taken out.
+        collectionRepo.count.mockRejectedValue(new Error('SQLITE_BUSY'));
+        await expectRefusals();
+        expect(remove).not.toHaveBeenCalled();
+
+        // Refused by the server, nothing is forgotten here either.
+        collectionRepo.count.mockImplementation(countOthers);
+        mediaServer.getCollection.mockResolvedValue({} as MediaCollection);
+        remove.mockResolvedValue({ refused: ['ours'], unknown: [] });
+        await expectRefusals();
+        expect(collectionRepo.delete).not.toHaveBeenCalled();
+        expect(collectionMediaRepo.delete).not.toHaveBeenCalled();
+
+        remove.mockResolvedValue({ refused: [], unknown: [] });
+        for (const leave of [...goes, ...resets]) {
+          remove.mockClear();
+          await expect(leave()).resolves.toBe(true);
+          expect(remove.mock.calls).toEqual([['shared-collection', ['ours']]]);
+        }
+
+        // Moved to another collection, it takes all its members, as before.
+        if (siblingIsCustom) {
+          await reset();
+          expect(remove).toHaveBeenLastCalledWith(
+            'shared-collection',
+            expect.arrayContaining([
+              'ours',
+              'by-hand',
+              'rule-and-by-hand',
+              'only-listed',
+            ]),
+          );
+        }
+
+        // Deleted on the server, it holds nothing another group could adopt.
+        remove.mockResolvedValue({ refused: ['ours'], unknown: [] });
+        mediaServer.getCollection.mockResolvedValue(undefined);
+        for (const leave of [...goes, ...resets]) {
+          await expect(leave()).resolves.toBe(true);
+        }
+        expect(mediaServer.deleteCollection).not.toHaveBeenCalled();
+      },
+    );
+
+    it('takes nothing out of a custom collection no other group uses, nor for an update', async () => {
+      const collection = createCollection({
+        mediaServerId: 'custom-collection',
+        manualCollection: true,
+        manualCollectionName: 'My collection',
+      });
+      collectionRepo.findOne.mockResolvedValue(collection);
+      collectionRepo.save.mockImplementation(async (saved) => saved as any);
+      collectionMediaRepo.find.mockResolvedValue([
+        createCollectionMedia(collection, { includedByRule: true }),
+      ]);
+      ruleRemovalRepo.createQueryBuilder.mockReturnValue(
+        makeRuleRemovalQb([]) as any,
+      );
+      mediaServer.getCollection.mockResolvedValue({
+        id: 'custom-collection',
+        title: 'My collection',
+      } as MediaCollection);
+      jest.spyOn(service, 'addLogRecord').mockResolvedValue();
+
+      collectionRepo.count.mockResolvedValue(0);
+      await service.deleteCollection(collection.id);
+      collectionRepo.count.mockResolvedValue(1);
+      await service.updateCollection({
+        ...collection,
+        manualCollectionName: 'Another collection',
+      });
+
+      expect(mediaServer.removeBatchFromCollection).not.toHaveBeenCalled();
     });
 
     it('stopMediaServerSync removes the media server collection and clears the link', async () => {

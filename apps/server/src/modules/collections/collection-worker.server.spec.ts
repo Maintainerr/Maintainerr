@@ -105,6 +105,54 @@ describe('CollectionWorkerService', () => {
     expect(finishedEvents).toHaveLength(1);
   });
 
+  it('drops former matches before it checks any exclusion and handles', async () => {
+    const other = createCollection({ type: 'show', sonarrSettingsId: 1 });
+    const sports = createCollection({ type: 'show', sportarrSettingsId: 1 });
+    const steps: string[] = [];
+    const step = (what: string, collectionId: number) =>
+      steps.push(`${what} ${collectionId === sports.id ? 'sports' : 'other'}`);
+
+    collectionRepository.find.mockResolvedValue([other, sports]);
+    collectionMediaRepository.find.mockImplementation(
+      async ({ where }: any) => [
+        createCollectionMedia(
+          where.collectionId === sports.id ? sports : other,
+          {
+            mediaServerId: `${where.collectionId}`,
+          },
+        ),
+      ],
+    );
+    exclusionRepository.find.mockResolvedValue([
+      { type: 'show', mediaServerId: 'another-show' } as Exclusion,
+    ]);
+    collectionHandler.forgetFormerMatches.mockImplementation(
+      async ({ id }, [media]) => {
+        expect(media.collectionId).toBe(id);
+        step('forget', id);
+      },
+    );
+    getMetadataBatch.mockImplementation(async ([id]: string[]) => {
+      step('check', Number(id));
+      return [{ id }];
+    });
+    collectionHandler.handleMedia.mockImplementation(async ({ id }) => {
+      step('handle', id);
+      return 'handled';
+    });
+
+    await collectionWorkerService.execute();
+
+    expect(steps).toEqual([
+      'forget sports',
+      'check sports',
+      'forget other',
+      'check other',
+      'handle sports',
+      'handle other',
+    ]);
+  });
+
   it('should not handle media for Do Nothing collections', async () => {
     const collection = createCollection({
       arrAction: ServarrAction.DO_NOTHING,

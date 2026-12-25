@@ -505,7 +505,7 @@ export class CollectionsService {
    * scoped the self-heal's protection to rule-owned ids, leaving a sibling's
    * manual-only members exposed to removal.
    */
-  public async getSiblingMemberMediaServerIds(
+  private async getSiblingRowIds(
     collection: Pick<Collection, 'id' | 'mediaServerId'>,
   ): Promise<Set<string>> {
     return new Set(
@@ -513,6 +513,41 @@ export class CollectionsService {
         (entry) => entry.mediaServerId,
       ),
     );
+  }
+
+  /**
+   * What a sibling put on the media server, so that nobody added it by hand:
+   * its members, and what its rule added without an answer.
+   */
+  public async getSiblingMemberMediaServerIds(
+    collection: Pick<Collection, 'id' | 'mediaServerId'>,
+  ): Promise<Set<string>> {
+    return new Set([
+      ...(await this.getSiblingUnansweredAdds(collection)),
+      ...(await this.getSiblingRowIds(collection)),
+    ]);
+  }
+
+  /**
+   * These have no row before that sibling's next run, only the marker. Read
+   * before the rows: the marker goes once the row is written.
+   */
+  private async getSiblingUnansweredAdds(
+    collection: Pick<Collection, 'id' | 'mediaServerId'>,
+  ): Promise<string[]> {
+    const markers = await this.CollectionMediaRuleRemovalRepo.find({
+      where: {
+        direction: 'add',
+        collectionId: Not(collection.id),
+        // Only an automatic collection settles its markers.
+        collection: {
+          mediaServerId: collection.mediaServerId,
+          manualCollection: false,
+        },
+      },
+    });
+
+    return markers.map((marker) => marker.mediaServerId);
   }
 
   private async getSiblingMedia(
@@ -690,8 +725,7 @@ export class CollectionsService {
       ).map((row) => row.mediaServerId),
     );
 
-    const siblingMemberIds =
-      await this.getSiblingMemberMediaServerIds(collection);
+    const siblingMemberIds = await this.getSiblingRowIds(collection);
 
     const lingering: string[] = [];
     const resolved: string[] = [];
@@ -964,9 +998,13 @@ export class CollectionsService {
         where: { collectionId: In(linkedCollectionIds) },
       }),
     ]);
+    const unansweredAdds = await this.getSiblingUnansweredAdds(collection);
     // Of every group on it, the automatic ones too.
     const rows = await this.getSiblingMedia({ ...collection, id: undefined });
-    const heldIds = new Set(rows.map((row) => row.mediaServerId));
+    const heldIds = new Set([
+      ...unansweredAdds,
+      ...rows.map((row) => row.mediaServerId),
+    ]);
     const addedByHandIds = new Set(
       rows.filter(isCollectionMediaAddedByHand).map((row) => row.mediaServerId),
     );
@@ -2238,18 +2276,7 @@ export class CollectionsService {
         // Store the media server ID from the created collection
         collection.mediaServerId = mediaCollection.id;
 
-        // Handle visibility settings (Plex-only feature)
-        if (
-          mediaServer.supportsFeature(MediaServerFeature.COLLECTION_VISIBILITY)
-        ) {
-          await mediaServer.updateCollectionVisibility({
-            libraryId: collection.libraryId,
-            collectionId: mediaCollection.id,
-            recommended: collection.visibleOnRecommended,
-            ownHome: collection.visibleOnHome,
-            sharedHome: collection.visibleOnHome,
-          });
-        }
+        await this.applyCollectionVisibility(mediaServer, collection);
       }
       // in case of manual, just fetch the collection media server ID
       if (collection.manualCollection) {
@@ -2260,22 +2287,8 @@ export class CollectionsService {
           collection.type,
         );
         if (foundCollection) {
-          // Handle visibility settings (Plex-only feature)
-          if (
-            mediaServer.supportsFeature(
-              MediaServerFeature.COLLECTION_VISIBILITY,
-            )
-          ) {
-            await mediaServer.updateCollectionVisibility({
-              libraryId: collection.libraryId,
-              collectionId: foundCollection.id,
-              recommended: collection.visibleOnRecommended,
-              ownHome: collection.visibleOnHome,
-              sharedHome: collection.visibleOnHome,
-            });
-          }
-
           collection.mediaServerId = foundCollection.id;
+          await this.applyCollectionVisibility(mediaServer, collection);
         } else {
           // The name is only one of the reasons it can miss: a collection of
           // the wrong media type is left alone too, and says so a line above.
@@ -2430,20 +2443,10 @@ export class CollectionsService {
               );
               this.logger.debug(error);
             }
-            // Handle visibility settings (Plex-only feature)
-            if (
-              mediaServer.supportsFeature(
-                MediaServerFeature.COLLECTION_VISIBILITY,
-              )
-            ) {
-              await mediaServer.updateCollectionVisibility({
-                libraryId: dbCollection.libraryId,
-                collectionId: dbCollection.mediaServerId,
-                recommended: collection.visibleOnRecommended,
-                ownHome: collection.visibleOnHome,
-                sharedHome: collection.visibleOnHome,
-              });
-            }
+            await this.applyCollectionVisibility(mediaServer, {
+              ...collection,
+              mediaServerId: dbCollection.mediaServerId,
+            });
           }
         } else {
           // if the type, manual collection, or library changed - reset the media server collection
@@ -2459,6 +2462,7 @@ export class CollectionsService {
             // taken out (#2766). The link is dropped either way, so say when
             // something was left behind.
             if (
+              !dbCollection.manualCollection &&
               !(
                 await this.deleteMediaServerCollection(
                   dbCollection,
@@ -2471,6 +2475,21 @@ export class CollectionsService {
               );
             }
             collection.mediaServerId = null;
+          } else if (
+            this.matchCollectionByName(
+              [serverColl],
+              dbCollection.manualCollectionName ?? '',
+              dbCollection.libraryId,
+              dbCollection.type,
+            )
+          ) {
+            // The user's own collection: its title and summary stay theirs. One
+            // they renamed is left to the next run, which links by the name.
+            await this.applyCollectionVisibility(mediaServer, {
+              ...dbCollection,
+              ...collection,
+              mediaServerId: dbCollection.mediaServerId,
+            });
           }
         }
       } else if (
@@ -2587,8 +2606,23 @@ export class CollectionsService {
       }
 
       if (foundColl) {
+        const isNewLink = collection.mediaServerId !== foundColl.id;
         collection.mediaServerId = foundColl.id;
         collection = await this.saveCollection(collection);
+        if (isNewLink) {
+          // Not waited for: the run saves its copy of the row again, and an
+          // edit saved during the wait would be lost.
+          void this.getMediaServer()
+            .then((mediaServer) =>
+              this.applyCollectionVisibility(mediaServer, collection),
+            )
+            .catch((error) => {
+              this.logger.warn(
+                `Could not set where '${collection.manualCollectionName}' is shown on the media server`,
+              );
+              this.logger.debug(error);
+            });
+        }
 
         await this.addLogRecord(
           { id: collection.id } as Collection,
@@ -2607,6 +2641,26 @@ export class CollectionsService {
       }
     }
     return collection;
+  }
+
+  /** Shows the linked collection where its settings say (Plex-only feature). */
+  private async applyCollectionVisibility(
+    mediaServer: IMediaServerService,
+    collection: ICollection,
+  ): Promise<void> {
+    if (
+      !mediaServer.supportsFeature(MediaServerFeature.COLLECTION_VISIBILITY)
+    ) {
+      return;
+    }
+
+    await mediaServer.updateCollectionVisibility({
+      libraryId: collection.libraryId,
+      collectionId: collection.mediaServerId,
+      recommended: collection.visibleOnRecommended,
+      ownHome: collection.visibleOnHome,
+      sharedHome: collection.visibleOnHome,
+    });
   }
 
   /** Whether an update moves a collection to another media server collection. */
@@ -3435,20 +3489,7 @@ export class CollectionsService {
               ...collection,
               mediaServerId: newColl.id,
             });
-            // Handle visibility settings (Plex-only feature)
-            if (
-              mediaServer.supportsFeature(
-                MediaServerFeature.COLLECTION_VISIBILITY,
-              )
-            ) {
-              await mediaServer.updateCollectionVisibility({
-                libraryId: collection.libraryId,
-                collectionId: collection.mediaServerId,
-                recommended: collection.visibleOnRecommended,
-                ownHome: collection.visibleOnHome,
-                sharedHome: collection.visibleOnHome,
-              });
-            }
+            await this.applyCollectionVisibility(mediaServer, collection);
 
             // Push stored custom poster: this is the first time the
             // collection has a media-server id, so any deferred upload
@@ -4323,7 +4364,8 @@ export class CollectionsService {
    * Tear down a collection's media-server collection, keeping the local rows.
    * Never blocks on an unreachable server, and reports failure so the caller can
    * keep the link rather than orphaning it (#3344). Manual collections point at
-   * a user-created collection, so they are left alone.
+   * a user-created collection, which stays: only the items of their own rule go,
+   * and only when another group would adopt them.
    *
    * Returns true when no media-server collection is left behind.
    */
@@ -4331,8 +4373,21 @@ export class CollectionsService {
     collection: Collection,
     context: string,
   ): Promise<{ ok: boolean; reason?: string; shared?: boolean }> {
-    if (collection.manualCollection || !collection.mediaServerId) {
+    if (!collection.mediaServerId) {
       return { ok: true };
+    }
+
+    if (collection.manualCollection) {
+      const linkedElsewhere =
+        await this.isMediaServerCollectionLinkedElsewhere(collection);
+      return linkedElsewhere === false
+        ? { ok: true }
+        : {
+            ok:
+              linkedElsewhere === true &&
+              (await this.leaveOrFindGone(collection, true)),
+            shared: true,
+          };
     }
 
     // A sibling rule group with the same title points at this same collection.
@@ -4370,24 +4425,36 @@ export class CollectionsService {
    * and be adopted as a manual member of the wrong rule (#2766), force-kept
    * under that rule's deleteAfterDays.
    *
+   * `onlyRuleItems` leaves what was added by hand, which is the user's. So it
+   * skips the markers too: a custom group writes none, and one it still has is
+   * from the automatic collection it had before.
+   *
    * Returns true when nothing of ours is left behind.
    */
   private async leaveSharedMediaServerCollection(
     collection: Collection,
+    onlyRuleItems = false,
   ): Promise<boolean> {
     try {
-      const siblingHeld = await this.getSiblingMemberMediaServerIds(collection);
+      const siblingHeld = await this.getSiblingRowIds(collection);
       const memberIds = (
         await this.CollectionMediaRepo.find({
           where: { collectionId: collection.id },
         })
-      ).map((member) => member.mediaServerId);
+      )
+        .filter(
+          (member) =>
+            !onlyRuleItems ||
+            (hasCollectionMediaRuleMembership(member) &&
+              !isCollectionMediaAddedByHand(member)),
+        )
+        .map((member) => member.mediaServerId);
       // A rule-removed item has no row - only its marker records that the server
       // may still be holding it, and nothing reconciles that marker once we
       // unlink. Take those out too, or the sibling adopts them (#2766/#3298).
-      const markerIds = [
-        ...(await this.getRuleRemovedMarkers(collection.id)).keys(),
-      ];
+      const markerIds = onlyRuleItems
+        ? []
+        : [...(await this.getRuleRemovedMarkers(collection.id)).keys()];
       const ownIds = [...new Set([...memberIds, ...markerIds])].filter(
         (mediaServerId) => !siblingHeld.has(mediaServerId),
       );
@@ -4432,6 +4499,24 @@ export class CollectionsService {
     }
   }
 
+  /** As above, or the collection is gone: it holds nothing to adopt then. */
+  private async leaveOrFindGone(
+    collection: Collection,
+    onlyRuleItems = false,
+  ): Promise<boolean> {
+    if (
+      await this.leaveSharedMediaServerCollection(collection, onlyRuleItems)
+    ) {
+      return true;
+    }
+    const probe = await this.probeMediaServerCollection(
+      collection,
+      await this.getMediaServer(),
+      '[leaveOrFindGone]',
+    );
+    return probe.status === 'missing';
+  }
+
   /**
    * Release this collection's media server collection before a crucial setting
    * change repurposes it. A sibling rule group may point at the same collection,
@@ -4439,6 +4524,9 @@ export class CollectionsService {
    * otherwise the old library's items are cleaned up, which drops a per-library
    * collection outright. Must run before the local rows go, since those are how
    * we know which items are ours. False means something was left behind.
+   *
+   * Throws when the shared collection keeps our items: once our rows are gone,
+   * the sibling would adopt them as manual members (#2766).
    */
   public async releaseMediaServerCollectionForReset(
     collection: Collection,
@@ -4447,8 +4535,23 @@ export class CollectionsService {
       return true;
     }
 
-    if (await this.isMediaServerCollectionShared(collection)) {
-      return this.leaveSharedMediaServerCollection(collection);
+    const isShared = await this.isMediaServerCollectionShared(collection);
+    // A custom group's items may not stay for an automatic one to adopt either.
+    const linkedElsewhere = collection.manualCollection
+      ? await this.isMediaServerCollectionLinkedElsewhere(collection)
+      : isShared;
+    if (linkedElsewhere !== false) {
+      if (
+        !linkedElsewhere ||
+        !(await this.leaveOrFindGone(collection, !isShared))
+      ) {
+        throw new BadGatewayException(
+          'Could not take this collection out of the media server collection it shares with another rule group',
+        );
+      }
+      if (isShared) {
+        return true;
+      }
     }
 
     try {
@@ -5146,9 +5249,17 @@ export class CollectionsService {
   ): Promise<MediaCollection | undefined> {
     // Live read: a stale miss here creates a duplicate.
     const collections = await mediaServer.getCollections(libraryId, false);
-    if (!collections) {
-      return undefined;
-    }
+    return collections
+      ? this.matchCollectionByName(collections, name, libraryId, expectedType)
+      : undefined;
+  }
+
+  private matchCollectionByName(
+    collections: MediaCollection[],
+    name: string,
+    libraryId: string,
+    expectedType?: MediaItemType,
+  ): MediaCollection | undefined {
     const target = name.trim();
     const named = collections.filter(
       (coll) => coll.title.trim() === target && !coll.smart,
