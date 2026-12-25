@@ -2462,6 +2462,7 @@ export class CollectionsService {
             // taken out (#2766). The link is dropped either way, so say when
             // something was left behind.
             if (
+              !dbCollection.manualCollection &&
               !(
                 await this.deleteMediaServerCollection(
                   dbCollection,
@@ -4363,7 +4364,8 @@ export class CollectionsService {
    * Tear down a collection's media-server collection, keeping the local rows.
    * Never blocks on an unreachable server, and reports failure so the caller can
    * keep the link rather than orphaning it (#3344). Manual collections point at
-   * a user-created collection, so they are left alone.
+   * a user-created collection, which stays: only the items of their own rule go,
+   * and only when another group would adopt them.
    *
    * Returns true when no media-server collection is left behind.
    */
@@ -4371,8 +4373,21 @@ export class CollectionsService {
     collection: Collection,
     context: string,
   ): Promise<{ ok: boolean; reason?: string; shared?: boolean }> {
-    if (collection.manualCollection || !collection.mediaServerId) {
+    if (!collection.mediaServerId) {
       return { ok: true };
+    }
+
+    if (collection.manualCollection) {
+      const linkedElsewhere =
+        await this.isMediaServerCollectionLinkedElsewhere(collection);
+      return linkedElsewhere === false
+        ? { ok: true }
+        : {
+            ok:
+              linkedElsewhere === true &&
+              (await this.leaveOrFindGone(collection, true)),
+            shared: true,
+          };
     }
 
     // A sibling rule group with the same title points at this same collection.
@@ -4410,10 +4425,15 @@ export class CollectionsService {
    * and be adopted as a manual member of the wrong rule (#2766), force-kept
    * under that rule's deleteAfterDays.
    *
+   * `onlyRuleItems` leaves what was added by hand, which is the user's. So it
+   * skips the markers too: a custom group writes none, and one it still has is
+   * from the automatic collection it had before.
+   *
    * Returns true when nothing of ours is left behind.
    */
   private async leaveSharedMediaServerCollection(
     collection: Collection,
+    onlyRuleItems = false,
   ): Promise<boolean> {
     try {
       const siblingHeld = await this.getSiblingRowIds(collection);
@@ -4421,13 +4441,20 @@ export class CollectionsService {
         await this.CollectionMediaRepo.find({
           where: { collectionId: collection.id },
         })
-      ).map((member) => member.mediaServerId);
+      )
+        .filter(
+          (member) =>
+            !onlyRuleItems ||
+            (hasCollectionMediaRuleMembership(member) &&
+              !isCollectionMediaAddedByHand(member)),
+        )
+        .map((member) => member.mediaServerId);
       // A rule-removed item has no row - only its marker records that the server
       // may still be holding it, and nothing reconciles that marker once we
       // unlink. Take those out too, or the sibling adopts them (#2766/#3298).
-      const markerIds = [
-        ...(await this.getRuleRemovedMarkers(collection.id)).keys(),
-      ];
+      const markerIds = onlyRuleItems
+        ? []
+        : [...(await this.getRuleRemovedMarkers(collection.id)).keys()];
       const ownIds = [...new Set([...memberIds, ...markerIds])].filter(
         (mediaServerId) => !siblingHeld.has(mediaServerId),
       );
@@ -4472,6 +4499,24 @@ export class CollectionsService {
     }
   }
 
+  /** As above, or the collection is gone: it holds nothing to adopt then. */
+  private async leaveOrFindGone(
+    collection: Collection,
+    onlyRuleItems = false,
+  ): Promise<boolean> {
+    if (
+      await this.leaveSharedMediaServerCollection(collection, onlyRuleItems)
+    ) {
+      return true;
+    }
+    const probe = await this.probeMediaServerCollection(
+      collection,
+      await this.getMediaServer(),
+      '[leaveOrFindGone]',
+    );
+    return probe.status === 'missing';
+  }
+
   /**
    * Release this collection's media server collection before a crucial setting
    * change repurposes it. A sibling rule group may point at the same collection,
@@ -4490,22 +4535,23 @@ export class CollectionsService {
       return true;
     }
 
-    if (await this.isMediaServerCollectionShared(collection)) {
-      if (await this.leaveSharedMediaServerCollection(collection)) {
+    const isShared = await this.isMediaServerCollectionShared(collection);
+    // A custom group's items may not stay for an automatic one to adopt either.
+    const linkedElsewhere = collection.manualCollection
+      ? await this.isMediaServerCollectionLinkedElsewhere(collection)
+      : isShared;
+    if (linkedElsewhere !== false) {
+      if (
+        !linkedElsewhere ||
+        !(await this.leaveOrFindGone(collection, !isShared))
+      ) {
+        throw new BadGatewayException(
+          'Could not take this collection out of the media server collection it shares with another rule group',
+        );
+      }
+      if (isShared) {
         return true;
       }
-      const probe = await this.probeMediaServerCollection(
-        collection,
-        await this.getMediaServer(),
-        '[releaseMediaServerCollectionForReset]',
-      );
-      // Deleted on the media server, it holds nothing the sibling could adopt.
-      if (probe.status === 'missing') {
-        return true;
-      }
-      throw new BadGatewayException(
-        'Could not take this collection out of the media server collection it shares with another rule group',
-      );
     }
 
     try {
