@@ -42,19 +42,19 @@ export const fr: Record<NotificationMessageKey, string> = {
   'mediaHandledMultiple.message':
     '✅ Ces médias ont été traités par « {collection_name} ».\n\n{media_items}',
 
-  'overlayApplied.subject': 'Incrustation appliquée',
+  'overlayApplied.subject': 'Superposition appliquée',
   'overlayApplied.message':
-    "🖼️ L'incrustation a été appliquée à « {media_title} » dans « {collection_name} ».",
-  'overlayAppliedMultiple.subject': 'Incrustations appliquées',
+    '🖼️ La superposition a été appliquée à « {media_title} » dans « {collection_name} ».',
+  'overlayAppliedMultiple.subject': 'Superpositions appliquées',
   'overlayAppliedMultiple.message':
-    '🖼️ Des incrustations ont été appliquées à ces médias dans « {collection_name} ».\n\n{media_items}',
+    '🖼️ Des superpositions ont été appliquées à ces médias dans « {collection_name} ».\n\n{media_items}',
 
-  'overlayReverted.subject': 'Incrustation retirée',
+  'overlayReverted.subject': 'Superposition retirée',
   'overlayReverted.message':
-    "↩️ L'incrustation a été retirée de « {media_title} » dans « {collection_name} ».",
-  'overlayRevertedMultiple.subject': 'Incrustations retirées',
+    '↩️ La superposition a été retirée de « {media_title} » dans « {collection_name} ».',
+  'overlayRevertedMultiple.subject': 'Superpositions retirées',
   'overlayRevertedMultiple.message':
-    '↩️ Les incrustations ont été retirées de ces médias dans « {collection_name} ».\n\n{media_items}',
+    '↩️ Les superpositions ont été retirées de ces médias dans « {collection_name} ».\n\n{media_items}',
 
   'updateAvailable.subject': 'Mise à jour disponible',
   'updateAvailable.message':

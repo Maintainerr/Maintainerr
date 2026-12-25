@@ -103,12 +103,8 @@ describe('NtfyAgent', () => {
       message: 'Test message',
     });
 
-    const { Title } = post.mock.calls[0][2].headers;
-    expect(Title).toBe(
-      `=?UTF-8?B?${Buffer.from('Médias ajoutés à la collection').toString('base64')}?=`,
+    expect(post.mock.calls[0][2].headers.Title).toBe(
+      '=?UTF-8?B?TcOpZGlhcyBham91dMOpcyDDoCBsYSBjb2xsZWN0aW9u?=',
     );
-    expect(
-      Buffer.from(Title.slice('=?UTF-8?B?'.length, -2), 'base64').toString(),
-    ).toBe('Médias ajoutés à la collection');
   });
 });

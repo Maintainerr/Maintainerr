@@ -91,7 +91,7 @@ describe('NotificationService', () => {
     expect(content).not.toContain('season undefined');
   });
 
-  describe('French server language', () => {
+  describe('notification language', () => {
     const render = async (
       locale: string,
       type: NotificationType,
@@ -122,29 +122,34 @@ describe('NotificationService', () => {
     });
 
     it('writes one day without a plural', async () => {
-      const one = await render(
-        'fr',
-        NotificationType.MEDIA_ABOUT_TO_BE_HANDLED,
-        'Films',
-        [{ mediaServerId: '1' }],
-        1,
-      );
-
-      expect(one).toContain('sera traité dans 1 jour.');
-      expect(one).not.toContain('1 jours');
+      await expect(
+        render(
+          'fr',
+          NotificationType.MEDIA_ABOUT_TO_BE_HANDLED,
+          'Films',
+          [{ mediaServerId: '1' }],
+          1,
+        ),
+      ).resolves.toContain('sera traité dans 1 jour.');
     });
 
-    it('leaves no placeholder when a failure has no collection', async () => {
-      const message = await render(
-        'fr',
-        NotificationType.COLLECTION_HANDLING_FAILED,
-        undefined,
-        undefined,
-      );
+    it.each([
+      ['en', 'items.'],
+      ['fr', 'éléments.'],
+    ])(
+      'leaves no placeholder in %s when a failure has no collection',
+      async (locale, end) => {
+        const message = await render(
+          locale,
+          NotificationType.COLLECTION_HANDLING_FAILED,
+          undefined,
+          undefined,
+        );
 
-      expect(message).not.toContain('{');
-      expect(message).toContain('éléments.');
-    });
+        expect(message).not.toContain('{');
+        expect(message).toContain(end);
+      },
+    );
 
     it('names a run over every collection in the chosen language only in the text', async () => {
       const items = [{ mediaServerId: '1' }];

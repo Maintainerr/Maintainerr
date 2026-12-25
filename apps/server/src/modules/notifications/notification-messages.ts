@@ -1,4 +1,7 @@
-import { toNotificationLocale } from '@maintainerr/contracts';
+import {
+  type NotificationLocale,
+  toNotificationLocale,
+} from '@maintainerr/contracts';
 import { en, type NotificationMessageKey } from './messages/en';
 import { fr } from './messages/fr';
 import { NotificationType } from './notifications-interfaces';
@@ -9,14 +12,20 @@ import { NotificationType } from './notifications-interfaces';
  * ./messages (English is the source); this file only decides which entry a
  * notification uses and fills in the fragments.
  */
-const CATALOGS: Record<string, Record<NotificationMessageKey, string>> = {
-  en,
-  fr,
-};
+const CATALOGS: Record<
+  NotificationLocale,
+  Record<NotificationMessageKey, string>
+> = { en, fr };
+
+type MessageName = {
+  [Key in NotificationMessageKey]: Key extends `${infer Name}.subject`
+    ? Name
+    : never;
+}[NotificationMessageKey];
 
 // One place decides which message a notification uses, for every language.
 const MESSAGE_KEYS: Partial<
-  Record<NotificationType, { single?: string; multiple?: string }>
+  Record<NotificationType, { single: MessageName; multiple?: MessageName }>
 > = {
   [NotificationType.TEST_NOTIFICATION]: { single: 'testNotification' },
   [NotificationType.COLLECTION_HANDLING_FAILED]: {
@@ -61,7 +70,7 @@ export class NotificationMessages {
 
   constructor(locale?: string) {
     const code = toNotificationLocale(locale);
-    this.catalog = CATALOGS[code] ?? en;
+    this.catalog = CATALOGS[code];
     this.plural = new Intl.PluralRules(code);
   }
 
@@ -77,8 +86,8 @@ export class NotificationMessages {
     }
 
     return {
-      subject: this.catalog[`${key}.subject` as NotificationMessageKey],
-      message: this.catalog[`${key}.message` as NotificationMessageKey],
+      subject: this.catalog[`${key}.subject`],
+      message: this.catalog[`${key}.message`],
     };
   }
 
