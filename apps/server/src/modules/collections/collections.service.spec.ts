@@ -942,6 +942,106 @@ describe('CollectionsService', () => {
     expect(collectionRepo.save).toHaveBeenCalledTimes(refused ? 0 : 1);
   });
 
+  // A custom collection got the visibility options only when its rule group was
+  // made with it (#4381).
+  describe('visibility of a custom collection', () => {
+    const customCollection = (mediaServerId: string | null) =>
+      createCollection({
+        id: 36,
+        mediaServerId,
+        manualCollection: true,
+        manualCollectionName: 'Favourites',
+        libraryId: 'library-1',
+        type: 'movie',
+        visibleOnRecommended: true,
+        visibleOnHome: false,
+      });
+    const shown = (recommended: boolean, home: boolean) => ({
+      libraryId: 'library-1',
+      collectionId: 'user-collection',
+      recommended,
+      ownHome: home,
+      sharedHome: home,
+    });
+
+    beforeEach(() => {
+      mediaServer.supportsFeature.mockImplementation(
+        (feature) => feature === MediaServerFeature.COLLECTION_VISIBILITY,
+      );
+      mediaServer.updateCollectionVisibility = jest.fn();
+      collectionRepo.save.mockImplementation(async (c) => c as Collection);
+      jest.spyOn(service, 'addLogRecord').mockResolvedValue(undefined);
+    });
+
+    it.each([
+      {
+        title: 'Favourites',
+        type: 'movie' as const,
+        sent: [[shown(false, true)]],
+      },
+      // The next run links whatever has the name and the type by then.
+      { title: 'Renamed on the server', type: 'movie' as const, sent: [] },
+      { title: 'Favourites', type: 'show' as const, sent: [] },
+    ])('follows an edit of "$title" ($type)', async ({ sent, ...found }) => {
+      collectionRepo.findOne.mockResolvedValue(
+        customCollection('user-collection'),
+      );
+      mediaServer.getCollection.mockResolvedValue({
+        id: 'user-collection',
+        ...found,
+      } as MediaCollection);
+
+      // The rule editor's save names no media server collection.
+      const { mediaServerId, ...edited } = customCollection('user-collection');
+      const { dbCollection } = await service.updateCollection({
+        ...edited,
+        visibleOnRecommended: false,
+        visibleOnHome: true,
+      });
+
+      expect(dbCollection.mediaServerId).toBe(mediaServerId);
+      expect(mediaServer.updateCollectionVisibility.mock.calls).toEqual(sent);
+      expect(mediaServer.updateCollection).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      // A run that waited would write its row over an edit made meanwhile.
+      [null, () => new Promise<void>(() => undefined)],
+      ['former-collection', () => Promise.reject(new Error('refused'))],
+    ])(
+      'is set once with a new link after %s, without holding the run up',
+      async (former, answer) => {
+        mediaServer.getCollections.mockResolvedValue([
+          { id: 'user-collection', title: 'Favourites' } as MediaCollection,
+        ]);
+        mediaServer.updateCollectionVisibility.mockImplementation(answer);
+
+        // Not without the link stored.
+        collectionRepo.save.mockRejectedValueOnce(new Error('locked'));
+        await expect(
+          service.relinkManualCollection(customCollection(former)),
+        ).rejects.toThrow('locked');
+        expect(mediaServer.updateCollectionVisibility).not.toHaveBeenCalled();
+
+        const linked = await service.relinkManualCollection(
+          customCollection(former),
+        );
+        expect(collectionRepo.save).toHaveBeenLastCalledWith(
+          expect.objectContaining({ mediaServerId: 'user-collection' }),
+        );
+        expect(collectionRepo.save).toHaveBeenCalledTimes(2);
+
+        // Sent by the run that links it, and by no later one.
+        const { calls } = mediaServer.updateCollectionVisibility.mock;
+        await new Promise(setImmediate);
+        expect(calls).toEqual([[shown(true, false)]]);
+        await service.relinkManualCollection(linked);
+        await new Promise(setImmediate);
+        expect(calls).toHaveLength(1);
+      },
+    );
+  });
+
   // Radarr server 2 and Sonarr server 2 are different servers, so a switch to
   // Sonarr keeps only the additional servers the update itself names.
   it.each([

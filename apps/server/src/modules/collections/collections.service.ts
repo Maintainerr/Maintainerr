@@ -2238,18 +2238,7 @@ export class CollectionsService {
         // Store the media server ID from the created collection
         collection.mediaServerId = mediaCollection.id;
 
-        // Handle visibility settings (Plex-only feature)
-        if (
-          mediaServer.supportsFeature(MediaServerFeature.COLLECTION_VISIBILITY)
-        ) {
-          await mediaServer.updateCollectionVisibility({
-            libraryId: collection.libraryId,
-            collectionId: mediaCollection.id,
-            recommended: collection.visibleOnRecommended,
-            ownHome: collection.visibleOnHome,
-            sharedHome: collection.visibleOnHome,
-          });
-        }
+        await this.applyCollectionVisibility(mediaServer, collection);
       }
       // in case of manual, just fetch the collection media server ID
       if (collection.manualCollection) {
@@ -2260,22 +2249,8 @@ export class CollectionsService {
           collection.type,
         );
         if (foundCollection) {
-          // Handle visibility settings (Plex-only feature)
-          if (
-            mediaServer.supportsFeature(
-              MediaServerFeature.COLLECTION_VISIBILITY,
-            )
-          ) {
-            await mediaServer.updateCollectionVisibility({
-              libraryId: collection.libraryId,
-              collectionId: foundCollection.id,
-              recommended: collection.visibleOnRecommended,
-              ownHome: collection.visibleOnHome,
-              sharedHome: collection.visibleOnHome,
-            });
-          }
-
           collection.mediaServerId = foundCollection.id;
+          await this.applyCollectionVisibility(mediaServer, collection);
         } else {
           // The name is only one of the reasons it can miss: a collection of
           // the wrong media type is left alone too, and says so a line above.
@@ -2430,20 +2405,10 @@ export class CollectionsService {
               );
               this.logger.debug(error);
             }
-            // Handle visibility settings (Plex-only feature)
-            if (
-              mediaServer.supportsFeature(
-                MediaServerFeature.COLLECTION_VISIBILITY,
-              )
-            ) {
-              await mediaServer.updateCollectionVisibility({
-                libraryId: dbCollection.libraryId,
-                collectionId: dbCollection.mediaServerId,
-                recommended: collection.visibleOnRecommended,
-                ownHome: collection.visibleOnHome,
-                sharedHome: collection.visibleOnHome,
-              });
-            }
+            await this.applyCollectionVisibility(mediaServer, {
+              ...collection,
+              mediaServerId: dbCollection.mediaServerId,
+            });
           }
         } else {
           // if the type, manual collection, or library changed - reset the media server collection
@@ -2471,6 +2436,21 @@ export class CollectionsService {
               );
             }
             collection.mediaServerId = null;
+          } else if (
+            this.matchCollectionByName(
+              [serverColl],
+              dbCollection.manualCollectionName ?? '',
+              dbCollection.libraryId,
+              dbCollection.type,
+            )
+          ) {
+            // The user's own collection: its title and summary stay theirs. One
+            // they renamed is left to the next run, which links by the name.
+            await this.applyCollectionVisibility(mediaServer, {
+              ...dbCollection,
+              ...collection,
+              mediaServerId: dbCollection.mediaServerId,
+            });
           }
         }
       } else if (
@@ -2587,8 +2567,23 @@ export class CollectionsService {
       }
 
       if (foundColl) {
+        const isNewLink = collection.mediaServerId !== foundColl.id;
         collection.mediaServerId = foundColl.id;
         collection = await this.saveCollection(collection);
+        if (isNewLink) {
+          // Not waited for: the run saves its copy of the row again, and an
+          // edit saved during the wait would be lost.
+          void this.getMediaServer()
+            .then((mediaServer) =>
+              this.applyCollectionVisibility(mediaServer, collection),
+            )
+            .catch((error) => {
+              this.logger.warn(
+                `Could not set where '${collection.manualCollectionName}' is shown on the media server`,
+              );
+              this.logger.debug(error);
+            });
+        }
 
         await this.addLogRecord(
           { id: collection.id } as Collection,
@@ -2607,6 +2602,26 @@ export class CollectionsService {
       }
     }
     return collection;
+  }
+
+  /** Shows the linked collection where its settings say (Plex-only feature). */
+  private async applyCollectionVisibility(
+    mediaServer: IMediaServerService,
+    collection: ICollection,
+  ): Promise<void> {
+    if (
+      !mediaServer.supportsFeature(MediaServerFeature.COLLECTION_VISIBILITY)
+    ) {
+      return;
+    }
+
+    await mediaServer.updateCollectionVisibility({
+      libraryId: collection.libraryId,
+      collectionId: collection.mediaServerId,
+      recommended: collection.visibleOnRecommended,
+      ownHome: collection.visibleOnHome,
+      sharedHome: collection.visibleOnHome,
+    });
   }
 
   /** Whether an update moves a collection to another media server collection. */
@@ -3435,20 +3450,7 @@ export class CollectionsService {
               ...collection,
               mediaServerId: newColl.id,
             });
-            // Handle visibility settings (Plex-only feature)
-            if (
-              mediaServer.supportsFeature(
-                MediaServerFeature.COLLECTION_VISIBILITY,
-              )
-            ) {
-              await mediaServer.updateCollectionVisibility({
-                libraryId: collection.libraryId,
-                collectionId: collection.mediaServerId,
-                recommended: collection.visibleOnRecommended,
-                ownHome: collection.visibleOnHome,
-                sharedHome: collection.visibleOnHome,
-              });
-            }
+            await this.applyCollectionVisibility(mediaServer, collection);
 
             // Push stored custom poster: this is the first time the
             // collection has a media-server id, so any deferred upload
@@ -5163,9 +5165,17 @@ export class CollectionsService {
   ): Promise<MediaCollection | undefined> {
     // Live read: a stale miss here creates a duplicate.
     const collections = await mediaServer.getCollections(libraryId, false);
-    if (!collections) {
-      return undefined;
-    }
+    return collections
+      ? this.matchCollectionByName(collections, name, libraryId, expectedType)
+      : undefined;
+  }
+
+  private matchCollectionByName(
+    collections: MediaCollection[],
+    name: string,
+    libraryId: string,
+    expectedType?: MediaItemType,
+  ): MediaCollection | undefined {
     const target = name.trim();
     const named = collections.filter(
       (coll) => coll.title.trim() === target && !coll.smart,
