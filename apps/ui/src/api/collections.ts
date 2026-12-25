@@ -3,7 +3,7 @@ import type {
   CollectionPosterUploadResponse,
 } from '@maintainerr/contracts'
 import { QueryClient, useQuery, UseQueryOptions } from '@tanstack/react-query'
-import type { ICollection } from '../components/Collection'
+import type { ICollection, ICollectionMedia } from '../components/Collection'
 import GetApiHandler, {
   API_BASE_PATH,
   DeleteApiHandler,
@@ -22,6 +22,10 @@ type UseCollectionOptions = Omit<
   UseQueryOptions<ICollection, Error, ICollection, UseCollectionQueryKey>,
   'queryKey' | 'queryFn'
 >
+
+/** Not what only an automatic group's rule put into a shared collection. */
+export const isHandledByCollection = (media: ICollectionMedia) =>
+  media.manualMembershipSource !== 'automatic' || media.includedByRule === true
 
 export const fetchCollections = async (libraryId?: string) => {
   return await GetApiHandler<ICollection[]>(

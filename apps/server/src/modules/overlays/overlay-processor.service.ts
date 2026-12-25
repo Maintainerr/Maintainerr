@@ -28,7 +28,10 @@ import { readItemPresence } from '../api/media-server/item-presence.util';
 import { MediaServerFactory } from '../api/media-server/media-server.factory';
 import type { IMediaServerService } from '../api/media-server/media-server.interface';
 import { Collection } from '../collections/entities/collection.entities';
-import { CollectionMedia } from '../collections/entities/collection_media.entities';
+import {
+  CollectionMedia,
+  hasCollectionMediaOwnMembership,
+} from '../collections/entities/collection_media.entities';
 import { OverlayAppliedDto, OverlayRevertedDto } from '../events/events.dto';
 import { MaintainerrLogger } from '../logging/logs.service';
 import {
@@ -141,6 +144,7 @@ export class OverlayProcessorService {
     const mode = overlayModeForType(collection.type);
     const targets: OverlayTarget[] = [];
     for (const media of collection.collectionMedia) {
+      if (!hasCollectionMediaOwnMembership(media)) continue;
       const deleteDate = getCollectionDeleteDate(
         media.addDate,
         collection.deleteAfterDays,

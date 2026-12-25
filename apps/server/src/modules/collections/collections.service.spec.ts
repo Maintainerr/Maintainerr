@@ -2316,6 +2316,14 @@ describe('CollectionsService', () => {
         manualMembershipSource: CollectionMediaManualMembershipSource.LOCAL,
       }),
     );
+
+    // One an automatic group's rule put there becomes a shared one as well.
+    Object.assign(existingManualItem, { manualMembershipSource: 'automatic' });
+    collectionMediaRepo.findOneBy.mockResolvedValue(existingManualItem);
+    await service.addToCollection(collection.id, [{ mediaServerId: 'item-1' }]);
+    expect(collectionMediaRepo.save).toHaveBeenLastCalledWith(
+      expect.objectContaining({ manualMembershipSource: 'shared' }),
+    );
   });
 
   it('removes only the rule membership when an item is also manually included', async () => {
@@ -2364,6 +2372,15 @@ describe('CollectionsService', () => {
         manualMembershipSource: CollectionMediaManualMembershipSource.LOCAL,
       }),
     );
+
+    // What an automatic group's rule put there is let go by the server first.
+    Object.assign(manualAndRuleItem, { manualMembershipSource: 'automatic' });
+    await service.removeFromCollection(
+      collection.id,
+      [{ mediaServerId: 'item-1' }],
+      'manual',
+    );
+    expect(removeChildrenFromCollectionSpy).toHaveBeenCalled();
   });
 
   it('reconciles shared manual collections by removing bleed rows and importing true shared manual items', async () => {
@@ -2484,6 +2501,100 @@ describe('CollectionsService', () => {
       },
       { type: 'media_added_manually' },
     );
+  });
+
+  // 45 is automatic, 46 and 47 are custom, on one media server collection.
+  it("takes in what only an automatic group's rule collected as that, until it is added by hand", async () => {
+    const { AUTOMATIC, LOCAL, SHARED } = CollectionMediaManualMembershipSource;
+    const linked = [45, 46, 47].map((id) =>
+      createCollection({
+        id,
+        mediaServerId: 'shared-collection',
+        manualCollection: id !== 45,
+      }),
+    );
+    const members = [
+      [46, 'now-by-hand', AUTOMATIC, false],
+      [47, 'now-by-hand', LOCAL, false],
+      [45, 'by-rule', null, true],
+      [46, 'automatic-group-left', AUTOMATIC, false],
+      [45, 'by-both-rules', null, true],
+      [46, 'by-both-rules', AUTOMATIC, true],
+      [47, 'by-both-rules', AUTOMATIC, false],
+      [45, 'by-hand', null, true],
+      [47, 'by-hand', LOCAL, false],
+      [46, 'postponed', AUTOMATIC, false],
+      [47, 'postponed', LOCAL, false],
+      [46, 'withdrawn', AUTOMATIC, false],
+      [47, 'withdrawn', LOCAL, false],
+      [46, 'rule-then-hand', AUTOMATIC, true],
+      [47, 'rule-then-hand', LOCAL, false],
+      [47, 'left-the-server', AUTOMATIC, false],
+    ].map(
+      ([collectionId, mediaServerId, source, includedByRule], id) =>
+        ({
+          id,
+          collectionId,
+          mediaServerId,
+          manualMembershipSource: source,
+          includedByRule,
+          addDate: new Date(2020, 0, 1),
+        }) as CollectionMedia,
+    );
+    // What happened to them since the reconcile read them.
+    collectionMediaRepo.findOneBy.mockImplementation(async (where) => {
+      const row = members[(where as CollectionMedia).id];
+      if (row.mediaServerId === 'withdrawn') return null;
+      return row.mediaServerId === 'postponed'
+        ? ({ ...row, addDate: new Date(2100, 0, 1) } as CollectionMedia)
+        : row;
+    });
+    collectionRepo.find.mockImplementation(async ({ where }) =>
+      'id' in where ? [] : linked,
+    );
+    collectionMediaRepo.find.mockImplementation(async ({ where }) => {
+      const { value } = (
+        where as unknown as { collectionId: FindOperator<number[]> }
+      ).collectionId;
+      return members.filter(({ collectionId }) => value.includes(collectionId));
+    });
+    ruleGroupRepo.find.mockResolvedValue([]);
+    jest.spyOn(service, 'clearRuleRemovedMarker').mockResolvedValue(undefined);
+    mediaServer.getCollectionChildren.mockResolvedValue(
+      members
+        .slice(0, -1)
+        .map(({ mediaServerId: id }) => createMediaItem({ id, type: 'movie' })),
+    );
+
+    // The first one refused, the others follow all the same.
+    collectionMediaRepo.save.mockRejectedValueOnce(new Error('refused'));
+    await service.reconcileSharedManualCollectionState(linked[1]);
+
+    const [stored, today, later] = [
+      new Date(2020, 0, 1),
+      new Date(),
+      new Date(2100, 0, 1),
+    ].map((date) => date.toDateString());
+    expect(
+      collectionMediaRepo.save.mock.calls.map(([saved]) => [
+        saved.collectionId,
+        saved.mediaServerId,
+        saved.manualMembershipSource,
+        saved.includedByRule,
+        new Date(saved.addDate as Date).toDateString(),
+      ]),
+    ).toEqual([
+      [46, 'now-by-hand', SHARED, false, today],
+      [46, 'by-rule', AUTOMATIC, false, today],
+      [46, 'by-hand', SHARED, false, today],
+      [46, 'postponed', SHARED, false, later],
+      [46, 'rule-then-hand', SHARED, false, stored],
+      [47, 'by-rule', AUTOMATIC, false, today],
+      [47, 'automatic-group-left', AUTOMATIC, false, today],
+    ]);
+    expect(collectionMediaRepo.delete.mock.calls).toEqual([
+      [{ id: members.length - 1 }],
+    ]);
   });
 
   it('clears missing manual-only rows in shared collections instead of re-adding them to the media server', async () => {
