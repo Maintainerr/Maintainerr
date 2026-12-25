@@ -505,7 +505,7 @@ export class CollectionsService {
    * scoped the self-heal's protection to rule-owned ids, leaving a sibling's
    * manual-only members exposed to removal.
    */
-  public async getSiblingMemberMediaServerIds(
+  private async getSiblingRowIds(
     collection: Pick<Collection, 'id' | 'mediaServerId'>,
   ): Promise<Set<string>> {
     return new Set(
@@ -513,6 +513,41 @@ export class CollectionsService {
         (entry) => entry.mediaServerId,
       ),
     );
+  }
+
+  /**
+   * What a sibling put on the media server, so that nobody added it by hand:
+   * its members, and what its rule added without an answer.
+   */
+  public async getSiblingMemberMediaServerIds(
+    collection: Pick<Collection, 'id' | 'mediaServerId'>,
+  ): Promise<Set<string>> {
+    return new Set([
+      ...(await this.getSiblingUnansweredAdds(collection)),
+      ...(await this.getSiblingRowIds(collection)),
+    ]);
+  }
+
+  /**
+   * These have no row before that sibling's next run, only the marker. Read
+   * before the rows: the marker goes once the row is written.
+   */
+  private async getSiblingUnansweredAdds(
+    collection: Pick<Collection, 'id' | 'mediaServerId'>,
+  ): Promise<string[]> {
+    const markers = await this.CollectionMediaRuleRemovalRepo.find({
+      where: {
+        direction: 'add',
+        collectionId: Not(collection.id),
+        // Only an automatic collection settles its markers.
+        collection: {
+          mediaServerId: collection.mediaServerId,
+          manualCollection: false,
+        },
+      },
+    });
+
+    return markers.map((marker) => marker.mediaServerId);
   }
 
   private async getSiblingMedia(
@@ -690,8 +725,7 @@ export class CollectionsService {
       ).map((row) => row.mediaServerId),
     );
 
-    const siblingMemberIds =
-      await this.getSiblingMemberMediaServerIds(collection);
+    const siblingMemberIds = await this.getSiblingRowIds(collection);
 
     const lingering: string[] = [];
     const resolved: string[] = [];
@@ -964,9 +998,13 @@ export class CollectionsService {
         where: { collectionId: In(linkedCollectionIds) },
       }),
     ]);
+    const unansweredAdds = await this.getSiblingUnansweredAdds(collection);
     // Of every group on it, the automatic ones too.
     const rows = await this.getSiblingMedia({ ...collection, id: undefined });
-    const heldIds = new Set(rows.map((row) => row.mediaServerId));
+    const heldIds = new Set([
+      ...unansweredAdds,
+      ...rows.map((row) => row.mediaServerId),
+    ]);
     const addedByHandIds = new Set(
       rows.filter(isCollectionMediaAddedByHand).map((row) => row.mediaServerId),
     );
@@ -4378,7 +4416,7 @@ export class CollectionsService {
     collection: Collection,
   ): Promise<boolean> {
     try {
-      const siblingHeld = await this.getSiblingMemberMediaServerIds(collection);
+      const siblingHeld = await this.getSiblingRowIds(collection);
       const memberIds = (
         await this.CollectionMediaRepo.find({
           where: { collectionId: collection.id },

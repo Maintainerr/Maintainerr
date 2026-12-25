@@ -3,6 +3,19 @@ import { createMockLogger } from '../../../test/utils/data';
 import { CollectionsService } from './collections.service';
 import { CollectionMediaPendingDirection } from './entities/collection_media_rule_removal.entities';
 
+const CollectionSchema = new EntitySchema<{
+  id: number;
+  mediaServerId: string;
+  manualCollection: boolean;
+}>({
+  name: 'Collection',
+  columns: {
+    id: { type: 'integer', primary: true },
+    mediaServerId: { type: 'varchar' },
+    manualCollection: { type: 'boolean' },
+  },
+});
+
 // The marker table as the migration builds it. Mirrored with an EntitySchema
 // rather than registering the real entity, whose ManyToOne would drag in the
 // whole relation graph - the same reason the exclusion-scoping integration test
@@ -12,6 +25,7 @@ const MarkerSchema = new EntitySchema<{
   collectionId: number;
   mediaServerId: string;
   direction: CollectionMediaPendingDirection;
+  collection: unknown;
 }>({
   name: 'CollectionMediaRuleRemoval',
   tableName: 'collection_media_rule_removal',
@@ -28,6 +42,13 @@ const MarkerSchema = new EntitySchema<{
       columns: ['collectionId', 'mediaServerId'],
     },
   ],
+  relations: {
+    collection: {
+      type: 'many-to-one',
+      target: 'Collection',
+      createForeignKeyConstraints: false,
+    },
+  },
 });
 
 // Real-DB test for CollectionsService.markRuleRemoved.
@@ -68,12 +89,12 @@ describe('CollectionsService.markRuleRemoved (real SQLite)', () => {
       type: 'better-sqlite3',
       database: ':memory:',
       synchronize: true,
-      entities: [MarkerSchema],
+      entities: [CollectionSchema, MarkerSchema],
     }).initialize();
 
     service = new CollectionsService(
-      {} as any, // collectionRepo
-      {} as any, // CollectionMediaRepo
+      dataSource.getRepository(CollectionSchema) as any,
+      { find: async () => [{ mediaServerId: 'member' }] } as any,
       dataSource.getRepository(MarkerSchema) as any,
       {} as any, // CollectionLogRepo
       {} as any, // ruleGroupRepo
@@ -113,5 +134,28 @@ describe('CollectionsService.markRuleRemoved (real SQLite)', () => {
       expect.objectContaining({ mediaServerId: 'item-2', direction: 'add' }),
       expect.objectContaining({ mediaServerId: 'item-3', direction: 'add' }),
     ]);
+  });
+
+  // Until that sibling's next run writes the row, a run in between would adopt
+  // the item as added by hand, and handle it whatever its own rule says.
+  it("counts what a sibling's rule added without an answer as that sibling's", async () => {
+    await dataSource.getRepository(CollectionSchema).insert([
+      { id: 1, mediaServerId: 'shared', manualCollection: false },
+      { id: 2, mediaServerId: 'shared', manualCollection: false },
+      { id: 3, mediaServerId: 'shared', manualCollection: true },
+      { id: 4, mediaServerId: 'another', manualCollection: false },
+    ]);
+    await service.markRuleRemoved(1, ['own-add'], 'add');
+    await service.markRuleRemoved(2, ['unanswered-add'], 'add');
+    await service.markRuleRemoved(2, ['removed'], 'remove');
+    await service.markRuleRemoved(3, ['from-before-it-was-custom'], 'add');
+    await service.markRuleRemoved(4, ['added-elsewhere'], 'add');
+
+    expect(
+      await service.getSiblingMemberMediaServerIds({
+        id: 1,
+        mediaServerId: 'shared',
+      }),
+    ).toEqual(new Set(['member', 'unanswered-add']));
   });
 });

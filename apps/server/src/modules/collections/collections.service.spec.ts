@@ -143,6 +143,7 @@ describe('CollectionsService', () => {
     // TypeORM's find always resolves an array; without a default the sibling
     // lookups read undefined and fail in a way production never can.
     collectionRepo.find.mockResolvedValue([]);
+    ruleRemovalRepo.find.mockResolvedValue([]);
 
     mediaServerFactory.getService.mockResolvedValue(mediaServer);
     mediaServerFactory.getConfiguredServerType.mockResolvedValue(
@@ -2659,11 +2660,14 @@ describe('CollectionsService', () => {
       return members.filter(({ collectionId }) => value.includes(collectionId));
     });
     ruleGroupRepo.find.mockResolvedValue([]);
+    ruleRemovalRepo.find.mockResolvedValue([
+      { mediaServerId: 'unanswered-add' } as CollectionMediaRuleRemoval,
+    ]);
     jest.spyOn(service, 'clearRuleRemovedMarker').mockResolvedValue(undefined);
     mediaServer.getCollectionChildren.mockResolvedValue(
-      members
-        .slice(0, -1)
-        .map(({ mediaServerId: id }) => createMediaItem({ id, type: 'movie' })),
+      [...members.slice(0, -1), { mediaServerId: 'unanswered-add' }].map(
+        ({ mediaServerId: id }) => createMediaItem({ id, type: 'movie' }),
+      ),
     );
 
     // The first one refused, the others follow all the same.
@@ -2689,8 +2693,10 @@ describe('CollectionsService', () => {
       [46, 'by-hand', SHARED, false, today],
       [46, 'postponed', SHARED, false, later],
       [46, 'rule-then-hand', SHARED, false, stored],
+      [46, 'unanswered-add', AUTOMATIC, false, today],
       [47, 'by-rule', AUTOMATIC, false, today],
       [47, 'automatic-group-left', AUTOMATIC, false, today],
+      [47, 'unanswered-add', AUTOMATIC, false, today],
     ]);
     expect(collectionMediaRepo.delete.mock.calls).toEqual([
       [{ id: members.length - 1 }],
