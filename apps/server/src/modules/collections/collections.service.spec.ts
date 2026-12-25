@@ -5100,6 +5100,150 @@ describe('CollectionsService', () => {
       await expect(release()).resolves.toBe(true);
     });
 
+    // The other group would adopt what stays, and could delete it (#2766).
+    it.each([
+      ['an automatic group', false],
+      ['another custom group', true],
+    ])(
+      "takes a leaving custom group's rule items out when %s uses the collection",
+      async (_, siblingIsCustom) => {
+        const [leaving, sibling] = [true, siblingIsCustom].map(
+          (manualCollection) =>
+            createCollection({
+              mediaServerId: 'shared-collection',
+              manualCollection,
+            }),
+        );
+        const { AUTOMATIC, LOCAL } = CollectionMediaManualMembershipSource;
+        const row = (
+          collection: Collection,
+          mediaServerId: string,
+          includedByRule: boolean,
+          manualMembershipSource: CollectionMediaManualMembershipSource | null,
+        ) =>
+          createCollectionMedia(collection, {
+            mediaServerId,
+            includedByRule,
+            manualMembershipSource,
+            isManual: manualMembershipSource !== null,
+          });
+        const rows = [
+          row(leaving, 'ours', true, null),
+          row(leaving, 'by-hand', false, LOCAL),
+          row(leaving, 'rule-and-by-hand', true, LOCAL),
+          row(leaving, 'only-listed', false, AUTOMATIC),
+          row(leaving, 'theirs-too', true, null),
+          row(sibling, 'theirs-too', true, null),
+        ];
+        collectionRepo.findOne.mockResolvedValue(leaving);
+        const countOthers = async ({ where }: any) =>
+          [siblingIsCustom, undefined].includes(where.manualCollection) ? 1 : 0;
+        collectionRepo.find.mockResolvedValue([sibling]);
+        collectionMediaRepo.find.mockImplementation(async ({ where }: any) =>
+          rows.filter(({ collectionId }) =>
+            where.collectionId === leaving.id
+              ? collectionId === leaving.id
+              : collectionId === sibling.id,
+          ),
+        );
+        // Left from the automatic collection the group had before.
+        ruleRemovalRepo.createQueryBuilder.mockReturnValue(
+          makeRuleRemovalQb([{ mediaServerId: 'old-marker' }]) as any,
+        );
+        jest.spyOn(service, 'addLogRecord').mockResolvedValue();
+        const remove = mediaServer.removeBatchFromCollection;
+        const goes = [
+          async () => (await service.deleteCollection(leaving.id)).code === 1,
+          async () =>
+            (await service.deactivateCollection(leaving.id)).code === 1,
+        ];
+        const reset = () =>
+          service.releaseMediaServerCollectionForReset(leaving);
+        const resets = siblingIsCustom ? [] : [reset];
+        const expectRefusals = async () => {
+          for (const leave of goes) {
+            await expect(leave()).resolves.toBe(false);
+          }
+          for (const leave of resets) {
+            await expect(leave()).rejects.toMatchObject({ status: 502 });
+          }
+        };
+
+        // Not knowing who else uses it, nothing is taken out.
+        collectionRepo.count.mockRejectedValue(new Error('SQLITE_BUSY'));
+        await expectRefusals();
+        expect(remove).not.toHaveBeenCalled();
+
+        // Refused by the server, nothing is forgotten here either.
+        collectionRepo.count.mockImplementation(countOthers);
+        mediaServer.getCollection.mockResolvedValue({} as MediaCollection);
+        remove.mockResolvedValue({ refused: ['ours'], unknown: [] });
+        await expectRefusals();
+        expect(collectionRepo.delete).not.toHaveBeenCalled();
+        expect(collectionMediaRepo.delete).not.toHaveBeenCalled();
+
+        remove.mockResolvedValue({ refused: [], unknown: [] });
+        for (const leave of [...goes, ...resets]) {
+          remove.mockClear();
+          await expect(leave()).resolves.toBe(true);
+          expect(remove.mock.calls).toEqual([['shared-collection', ['ours']]]);
+        }
+
+        // Moved to another collection, it takes all its members, as before.
+        if (siblingIsCustom) {
+          await reset();
+          expect(remove).toHaveBeenLastCalledWith(
+            'shared-collection',
+            expect.arrayContaining([
+              'ours',
+              'by-hand',
+              'rule-and-by-hand',
+              'only-listed',
+            ]),
+          );
+        }
+
+        // Deleted on the server, it holds nothing another group could adopt.
+        remove.mockResolvedValue({ refused: ['ours'], unknown: [] });
+        mediaServer.getCollection.mockResolvedValue(undefined);
+        for (const leave of [...goes, ...resets]) {
+          await expect(leave()).resolves.toBe(true);
+        }
+        expect(mediaServer.deleteCollection).not.toHaveBeenCalled();
+      },
+    );
+
+    it('takes nothing out of a custom collection no other group uses, nor for an update', async () => {
+      const collection = createCollection({
+        mediaServerId: 'custom-collection',
+        manualCollection: true,
+        manualCollectionName: 'My collection',
+      });
+      collectionRepo.findOne.mockResolvedValue(collection);
+      collectionRepo.save.mockImplementation(async (saved) => saved as any);
+      collectionMediaRepo.find.mockResolvedValue([
+        createCollectionMedia(collection, { includedByRule: true }),
+      ]);
+      ruleRemovalRepo.createQueryBuilder.mockReturnValue(
+        makeRuleRemovalQb([]) as any,
+      );
+      mediaServer.getCollection.mockResolvedValue({
+        id: 'custom-collection',
+        title: 'My collection',
+      } as MediaCollection);
+      jest.spyOn(service, 'addLogRecord').mockResolvedValue();
+
+      collectionRepo.count.mockResolvedValue(0);
+      await service.deleteCollection(collection.id);
+      collectionRepo.count.mockResolvedValue(1);
+      await service.updateCollection({
+        ...collection,
+        manualCollectionName: 'Another collection',
+      });
+
+      expect(mediaServer.removeBatchFromCollection).not.toHaveBeenCalled();
+    });
+
     it('stopMediaServerSync removes the media server collection and clears the link', async () => {
       const collection = createCollection({
         id: 32,
