@@ -1,10 +1,7 @@
 import { t } from '@lingui/core/macro'
 import { toast } from 'react-toastify'
 
-// navigator.clipboard exists only in a secure context (HTTPS or localhost), and
-// Maintainerr is often opened over plain HTTP on a LAN, so fall back to copying
-// from a hidden textarea.
-const copyWithTextarea = (value: string) => {
+const copyWithTextarea = (value: string): boolean => {
   const textarea = document.createElement('textarea')
   textarea.value = value
   textarea.style.position = 'fixed'
@@ -13,28 +10,30 @@ const copyWithTextarea = (value: string) => {
   try {
     textarea.focus()
     textarea.select()
-    if (!document.execCommand('copy')) {
-      throw new Error('Copy command refused')
-    }
+    return document.execCommand('copy')
+  } catch {
+    return false
   } finally {
-    document.body.removeChild(textarea)
+    textarea.remove()
+  }
+}
+
+// navigator.clipboard exists only in a secure context (HTTPS or localhost), and
+// Maintainerr is often opened over plain HTTP on a LAN, so fall back to copying
+// from a hidden textarea.
+const copy = async (value: string): Promise<boolean> => {
+  try {
+    await navigator.clipboard.writeText(value)
+    return true
+  } catch {
+    return copyWithTextarea(value)
   }
 }
 
 export const copyToClipboard = async (value: string): Promise<void> => {
-  try {
-    if (navigator.clipboard && window.isSecureContext) {
-      await navigator.clipboard.writeText(value)
-    } else {
-      copyWithTextarea(value)
-    }
-  } catch {
-    try {
-      copyWithTextarea(value)
-    } catch {
-      toast.error(t`Failed to copy to clipboard`)
-      return
-    }
+  if (await copy(value)) {
+    toast.success(t`Copied to clipboard`)
+  } else {
+    toast.error(t`Failed to copy to clipboard`)
   }
-  toast.success(t`Copied to clipboard`)
 }

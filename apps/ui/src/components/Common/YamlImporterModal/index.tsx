@@ -3,11 +3,11 @@ import { ClipboardCopyIcon } from '@heroicons/react/solid'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { useRef } from 'react'
 import { toast } from 'react-toastify'
+import { copyToClipboard } from '../../../utils/copyToClipboard'
 import Alert from '../Alert'
 import Button from '../Button'
 import LazyMonacoEditor from '../LazyMonacoEditor'
 import Modal from '../Modal'
-import { copyToClipboard } from '../../../utils/copyToClipboard'
 
 export interface IYamlImporterModal {
   onImport: (yaml: string) => void

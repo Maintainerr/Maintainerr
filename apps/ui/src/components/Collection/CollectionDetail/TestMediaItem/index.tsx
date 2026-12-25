@@ -6,6 +6,7 @@ import { toast } from 'react-toastify'
 import YAML from 'yaml'
 import { useRuleGroupForCollection } from '../../../../api/rules'
 import GetApiHandler, { PostApiHandler } from '../../../../utils/ApiHandler'
+import { copyToClipboard } from '../../../../utils/copyToClipboard'
 import Alert from '../../../Common/Alert'
 import FormItem from '../../../Common/FormItem'
 import LazyMonacoEditor from '../../../Common/LazyMonacoEditor'
@@ -13,7 +14,6 @@ import Modal from '../../../Common/Modal'
 import PendingButton from '../../../Common/PendingButton'
 import SearchMediaItem, { IMediaOptions } from '../../../Common/SearchMediaITem'
 import { Select } from '../../../Forms/Select'
-import { copyToClipboard } from '../../../../utils/copyToClipboard'
 
 interface ITestMediaItem {
   onCancel: () => void
