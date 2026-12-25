@@ -310,6 +310,42 @@ describe('TracearrApiService', () => {
     ).toEqual(['Unknown']);
   });
 
+  // A browsing sort starts the same sweep a rule run reads. A run that found
+  // the index before the users were read lost every per-user value.
+  it('publishes the history only together with the user names', async () => {
+    let releaseUsers: () => void = () => undefined;
+    const usersRead = new Promise<void>((resolve) => {
+      releaseUsers = resolve;
+    });
+    apiMock.getWithoutCache.mockImplementation(async (endpoint: string) => {
+      if (endpoint === '/users') {
+        await usersRead;
+        return usersPage;
+      }
+      if (endpoint === '/recently-added') {
+        return CONFIRMING_LIBRARY;
+      }
+      return {
+        data: [historyRow('33333333-3333-4333-8333-333333333333', 'movie-1')],
+        meta: { nextCursor: null, pageSize: 100 },
+      };
+    });
+
+    const sweep = service.prefetchHistory();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(
+      apiMock.getWithoutCache.mock.calls.some((call) => call[0] === '/users'),
+    ).toBe(true);
+    expect(service.getHistoryIndex()).toBeUndefined();
+
+    releaseUsers();
+    await sweep;
+    expect(service.getHistoryIndex()).toBeDefined();
+    expect(service.getUsernamesByTracearrUserId()?.get(USER_ID)).toEqual([
+      'alice',
+    ]);
+  });
+
   it('stops an incremental sweep after it reaches a previously indexed chain', async () => {
     const known = historyRow('33333333-3333-4333-8333-333333333333', 'movie-1');
     const newer = historyRow('44444444-4444-4444-8444-444444444444', 'movie-2');

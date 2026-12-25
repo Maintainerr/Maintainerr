@@ -10,7 +10,6 @@ import { ICollection } from '../..'
 import useInfinitePaginatedList from '../../../../hooks/useInfinitePaginatedList'
 import useMediaSelection from '../../../../hooks/useMediaSelection'
 import { useMediaServerType } from '../../../../hooks/useMediaServerType'
-import { useWatchStatsSortSources } from '../../../../hooks/useWatchStatsSortSources'
 import GetApiHandler from '../../../../utils/ApiHandler'
 import { reportBulkOutcome } from '../../../../utils/bulkOutcome'
 import { invalidateMaintainerrStatusDetails } from '../../../Common/MediaCard/maintainerrStatus'
@@ -18,10 +17,8 @@ import MediaSelectionActions from '../../../Common/MediaSelectionActions'
 import type { MediaActionOutcome } from '../../../Common/MediaActionModal'
 import {
   getCollectionSortConfig,
-  isWatchStatsSort,
   MediaLibrarySortControl,
   useMediaLibrarySort,
-  withWatchStatsSortOptions,
 } from '../../../Common/MediaLibrarySortControl'
 import PageControlRow from '../../../Common/PageControlRow'
 import OverviewContent from '../../../Overview/Content'
@@ -57,13 +54,10 @@ const CollectionExcludions = (props: ICollectionExclusions) => {
     resetSelection,
   } = useMediaSelection()
   const libraryType = props.collection.type === 'movie' ? 'movie' : 'show'
-  const sortConfig = withWatchStatsSortOptions(
-    getCollectionSortConfig(
-      libraryType,
-      undefined,
-      supportsFeature(mediaServerType, MediaServerFeature.LIBRARY_STUDIO_SORT),
-    ),
-    useWatchStatsSortSources(),
+  const sortConfig = getCollectionSortConfig(
+    libraryType,
+    undefined,
+    supportsFeature(mediaServerType, MediaServerFeature.LIBRARY_STUDIO_SORT),
   )
   const { sortValue, sortParams, onSortChange } =
     useMediaLibrarySort(sortConfig)
@@ -98,9 +92,7 @@ const CollectionExcludions = (props: ICollectionExclusions) => {
         totalSize: number
         items: IExclusionMedia[]
       }>(
-        isWatchStatsSort(requestSortParams)
-          ? `/watch-stats/collections/${props.collection.id}/exclusions/${page}?${query.toString()}`
-          : `/collections/exclusions/${props.collection.id}/content/${page}?${query.toString()}`,
+        `/collections/exclusions/${props.collection.id}/content/${page}?${query.toString()}`,
       )
     },
     [fetchAmount, props.collection.id],

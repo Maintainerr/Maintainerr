@@ -14,12 +14,12 @@ import {
   useRef,
   useState,
 } from 'react'
+import { useSettings } from '../../api/settings'
 import SearchContext from '../../contexts/search-context'
 import useLibrarySelection from '../../hooks/useLibrarySelection'
 import useMediaSelection from '../../hooks/useMediaSelection'
 import { useMediaServerType } from '../../hooks/useMediaServerType'
 import { useRequestGeneration } from '../../hooks/useRequestGeneration'
-import { useWatchStatsSortSources } from '../../hooks/useWatchStatsSortSources'
 import { reportBulkOutcome } from '../../utils/bulkOutcome'
 import GetApiHandler from '../../utils/ApiHandler'
 import { waitAfterFailedPage } from '../../utils/uiBehavior'
@@ -129,11 +129,11 @@ const Overview = () => {
     () => getMediaLibrarySortConfig(currentLibraryType, supportsStudioSort),
     [currentLibraryType, supportsStudioSort],
   )
-  const watchStatsSortSources = useWatchStatsSortSources()
+  const { data: settings } = useSettings()
   const sortConfig = withWatchStatsSortOptions(
     librarySortConfig,
     // They rank one library, so there is nothing to rank before one is chosen.
-    effectiveSelectedLibraryId ? watchStatsSortSources : [],
+    !!settings?.tracearr_url && !!effectiveSelectedLibraryId,
   )
   const { sortValue, sortParams, onSortChange } =
     useMediaLibrarySort(sortConfig)

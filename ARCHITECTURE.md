@@ -121,9 +121,8 @@ integrations, and production static serving.
   progress.
 - `src/modules/version/` resolves the running build against GitHub, for the
   version indicator and the update-available notification.
-- `src/modules/watch-stats/` ranks the library, collection and exclusion
-  listings by Tracearr or Streamystats plays and watch time, which no media
-  server can sort by, before paging them for the browsing views.
+- `src/modules/watch-stats/` ranks a library by Tracearr plays and watch
+  time, which no media server can sort by, before paging it for the Overview.
 - `src/modules/overlays/`, `src/modules/metadata/`,
   `src/modules/notifications/`, `src/modules/logging/`, and
   `src/modules/storage-metrics/` own their respective feature areas.

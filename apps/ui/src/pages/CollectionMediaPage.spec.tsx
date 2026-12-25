@@ -3,7 +3,6 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { toast } from 'react-toastify'
 import type { ICollection } from '../components/Collection'
 import type { MediaActionOutcome } from '../components/Common/MediaActionModal'
-import type { WatchStatsSource } from '../components/Common/MediaLibrarySortControl'
 import { useMediaServerType } from '../hooks/useMediaServerType'
 import GetApiHandler from '../utils/ApiHandler'
 import CollectionMediaPage, {
@@ -23,12 +22,6 @@ const outletContext = {
 
 vi.mock('../utils/ApiHandler', () => ({
   default: vi.fn(),
-}))
-
-let watchStatsSortSources: WatchStatsSource[] = []
-
-vi.mock('../hooks/useWatchStatsSortSources', () => ({
-  useWatchStatsSortSources: () => watchStatsSortSources,
 }))
 
 // The shared modal has its own spec; this only hands back an outcome.
@@ -171,7 +164,6 @@ describe('CollectionMediaPage', () => {
       }
       vi.mocked(toast.success).mockReset()
       vi.mocked(toast.error).mockReset()
-      watchStatsSortSources = []
       vi.mocked(useMediaServerType).mockReturnValue({
         mediaServerType: undefined,
       } as unknown as ReturnType<typeof useMediaServerType>)
@@ -292,22 +284,6 @@ describe('CollectionMediaPage', () => {
       // The server says why per item; a bare count leaves the user guessing.
       expect(toast.error).toHaveBeenCalledWith(
         "1 item excluded. 1 item could not be excluded (not in this collection's library); the failed items stay selected.",
-      )
-    })
-
-    it('ranks the collection through the watch-stats endpoint', async () => {
-      watchStatsSortSources = ['streamystats']
-      render(<CollectionMediaPage />)
-      await waitFor(() => expect(screen.getByText('Item movie-1')).toBeTruthy())
-
-      fireEvent.change(screen.getByLabelText('Sort collection items'), {
-        target: { value: 'streamystatsWatchTime.asc' },
-      })
-
-      await waitFor(() =>
-        expect(getApiHandlerMock).toHaveBeenCalledWith(
-          '/watch-stats/collections/42/media/1?size=30&sort=streamystatsWatchTime&sortOrder=asc',
-        ),
       )
     })
   })

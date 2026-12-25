@@ -185,8 +185,6 @@ export const getCollectionSortConfig = (
   }
 }
 
-export type WatchStatsSource = 'tracearr' | 'streamystats'
-
 export interface WatchStatsSortParams {
   sort: WatchStatsSortField
   sortOrder: MediaSortOrder
@@ -198,40 +196,39 @@ export const isWatchStatsSort = (
   (watchStatsSortFields as readonly string[]).includes(sortParams?.sort ?? '')
 
 /**
- * Appends the sorts a configured statistics service can rank the listing by.
- * Those listings come from the server's watch-stats endpoints instead.
+ * Appends the sorts by Tracearr's totals. Those listings come from the
+ * server's watch-stats endpoint instead.
  */
 export const withWatchStatsSortOptions = <TSortParams extends SortParams>(
   config: SortConfig<TSortParams>,
-  sources: ReadonlyArray<WatchStatsSource>,
-): SortConfig<TSortParams | WatchStatsSortParams> => ({
-  defaultValue: config.defaultValue,
-  options: [
-    ...config.options,
-    ...sources.flatMap((source) => {
-      // A product name is never translated, so it rides in as a placeholder.
-      const service = source === 'tracearr' ? 'Tracearr' : 'Streamystats'
-      return [
-        createSortOption<WatchStatsSortField>(
-          `${source}Plays.desc`,
-          globalT`Most Played (${service})`,
-        ),
-        createSortOption<WatchStatsSortField>(
-          `${source}Plays.asc`,
-          globalT`Least Played (${service})`,
-        ),
-        createSortOption<WatchStatsSortField>(
-          `${source}WatchTime.desc`,
-          globalT`Most Watch Time (${service})`,
-        ),
-        createSortOption<WatchStatsSortField>(
-          `${source}WatchTime.asc`,
-          globalT`Least Watch Time (${service})`,
-        ),
-      ]
-    }),
-  ],
-})
+  tracearr: boolean,
+): SortConfig<TSortParams | WatchStatsSortParams> => {
+  if (!tracearr) return config
+  // A product name is never translated, so it rides in as a placeholder.
+  const service = 'Tracearr'
+  return {
+    defaultValue: config.defaultValue,
+    options: [
+      ...config.options,
+      createSortOption<WatchStatsSortField>(
+        'tracearrPlays.desc',
+        globalT`Most Played (${service})`,
+      ),
+      createSortOption<WatchStatsSortField>(
+        'tracearrPlays.asc',
+        globalT`Least Played (${service})`,
+      ),
+      createSortOption<WatchStatsSortField>(
+        'tracearrWatchTime.desc',
+        globalT`Most Watch Time (${service})`,
+      ),
+      createSortOption<WatchStatsSortField>(
+        'tracearrWatchTime.asc',
+        globalT`Least Watch Time (${service})`,
+      ),
+    ],
+  }
+}
 
 const collectionDeleteSoonestSortOption =
   (): SortOption<CollectionMediaSortParams> =>

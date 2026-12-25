@@ -1,7 +1,5 @@
 import {
   MediaItem,
-  MediaServerType,
-  StreamystatsItemDetails,
   TracearrHistoryItem,
   WatchStatsSortField,
 } from '@maintainerr/contracts';
@@ -10,14 +8,11 @@ import { createMediaItem } from '../../../test/utils/data';
 import { MediaItemEnrichmentService } from '../api/media-server/media-item-enrichment.service';
 import { MediaServerFactory } from '../api/media-server/media-server.factory';
 import { IMediaServerService } from '../api/media-server/media-server.interface';
-import { StreamystatsApiService } from '../api/streamystats-api/streamystats-api.service';
 import {
   TracearrApiService,
   TracearrHistoryIndex,
 } from '../api/tracearr-api/tracearr-api.service';
-import { CollectionsService } from '../collections/collections.service';
 import { MaintainerrLogger } from '../logging/logs.service';
-import { SettingsDataService } from '../settings/settings-data.service';
 import { WatchStatsSortService } from './watch-stats-sort.service';
 
 const HISTORY_START = new Date('2026-01-01T00:00:00.000Z');
@@ -38,6 +33,7 @@ const historyIndex = (plays: TracearrHistoryItem[]): TracearrHistoryIndex => {
     rowsById: new Map(plays.map((row) => [row.id, row])),
     rowsByRatingKey: new Map(),
     rowsByShowRatingKey: new Map(),
+    rowsByMovie: new Map(),
     earliestStartedAt: HISTORY_START.getTime(),
     unfinishedChainIds: new Set(),
   };
@@ -71,9 +67,6 @@ const item = (
 describe('WatchStatsSortService', () => {
   let mediaServer: jest.Mocked<IMediaServerService>;
   let tracearr: jest.Mocked<TracearrApiService>;
-  let streamystats: jest.Mocked<StreamystatsApiService>;
-  let collections: jest.Mocked<CollectionsService>;
-  let settings: SettingsDataService;
   let service: WatchStatsSortService;
 
   beforeEach(() => {
@@ -85,17 +78,6 @@ describe('WatchStatsSortService', () => {
       getHistoryIndex: jest.fn(),
       prefetchHistory: jest.fn().mockResolvedValue(undefined),
     } as unknown as jest.Mocked<TracearrApiService>;
-    streamystats = {
-      api: {},
-      getResolvedServerId: jest.fn().mockResolvedValue(1),
-      getItemDetails: jest.fn(),
-    } as unknown as jest.Mocked<StreamystatsApiService>;
-    collections = {
-      getCollectionMediaWithServerDataAndPaging: jest.fn(),
-    } as unknown as jest.Mocked<CollectionsService>;
-    settings = {
-      media_server_type: MediaServerType.JELLYFIN,
-    } as SettingsDataService;
 
     service = new WatchStatsSortService(
       {
@@ -104,10 +86,7 @@ describe('WatchStatsSortService', () => {
       {
         enrichItems: jest.fn(async (items: MediaItem[]) => items),
       } as unknown as MediaItemEnrichmentService,
-      collections,
       tracearr,
-      streamystats,
-      settings,
       {
         setContext: jest.fn(),
         debug: jest.fn(),
@@ -164,6 +143,20 @@ describe('WatchStatsSortService', () => {
       },
     );
 
+    it('is refused while Tracearr is not configured', async () => {
+      tracearr.api = undefined;
+
+      await expect(
+        service.getLibraryPage('lib', 'movie', {
+          sort: 'tracearrPlays',
+          sortOrder: 'desc',
+          offset: 0,
+          limit: 10,
+        }),
+      ).rejects.toBeInstanceOf(NotFoundException);
+      expect(mediaServer.getLibraryContents).not.toHaveBeenCalled();
+    });
+
     it('fails rather than ranking without a history sweep', async () => {
       tracearr.getHistoryIndex.mockReturnValue(undefined);
 
@@ -175,53 +168,6 @@ describe('WatchStatsSortService', () => {
           limit: 10,
         }),
       ).rejects.toBeInstanceOf(BadGatewayException);
-    });
-  });
-
-  describe('Streamystats', () => {
-    const details = (totalViews: number) =>
-      ({
-        totalViews,
-        totalWatchTime: totalViews * 60,
-      }) as StreamystatsItemDetails;
-
-    it('is refused unless Jellyfin is the media server', async () => {
-      settings.media_server_type = MediaServerType.EMBY;
-
-      await expect(
-        service.getLibraryPage('lib', 'movie', {
-          sort: 'streamystatsPlays',
-          sortOrder: 'desc',
-          offset: 0,
-          limit: 10,
-        }),
-      ).rejects.toBeInstanceOf(NotFoundException);
-      expect(streamystats.getItemDetails).not.toHaveBeenCalled();
-    });
-
-    // Streamystats keeps no session for a season, so it has nothing to rank.
-    it('ranks a season last without reading it', async () => {
-      const season = item('season', 'season', '2026-02-01');
-      const episode = item('episode', 'episode', '2026-02-01');
-      collections.getCollectionMediaWithServerDataAndPaging.mockResolvedValue({
-        totalSize: 2,
-        items: [{ mediaData: season }, { mediaData: episode }] as never,
-      });
-      streamystats.getItemDetails.mockImplementation(async (id) =>
-        details(id === 'season' ? 9 : 1),
-      );
-
-      const page = await service.getCollectionMediaPage(1, {
-        sort: 'streamystatsPlays',
-        sortOrder: 'desc',
-        offset: 0,
-        limit: 10,
-      });
-
-      expect(page.items.map((row) => row.mediaData.id)).toEqual([
-        'episode',
-        'season',
-      ]);
     });
   });
 });

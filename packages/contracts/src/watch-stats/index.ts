@@ -22,14 +22,12 @@ export interface MediaWatchStatsUser {
 }
 
 /**
- * Sorts by a statistics service's per-item totals. No media server can apply
- * them, so Maintainerr ranks the whole listing itself before paging it.
+ * Sorts by Tracearr's per-item totals. No media server can apply them, so
+ * Maintainerr ranks the whole library itself before paging it.
  */
 export const watchStatsSortFields = [
   'tracearrPlays',
   'tracearrWatchTime',
-  'streamystatsPlays',
-  'streamystatsWatchTime',
 ] as const
 
 export type WatchStatsSortField = (typeof watchStatsSortFields)[number]
