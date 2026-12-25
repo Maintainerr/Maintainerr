@@ -17,6 +17,7 @@ import { getErrorMessage } from '../../utils/connection-error';
 import { MediaServerFactory } from '../api/media-server/media-server.factory';
 import { IMediaServerService } from '../api/media-server/media-server.interface';
 import {
+  ALL_COLLECTIONS,
   CollectionHandlerFailedDto,
   CollectionMediaAddedDto,
   CollectionMediaHandledDto,
@@ -839,7 +840,7 @@ export class NotificationService implements OnModuleInit {
         .replace('{new_version}', newVersion)
         .replace(
           '{release_notes}',
-          releaseUrl ? `\n\nRelease notes: ${releaseUrl}` : '',
+          releaseUrl ? this.messages().releaseNotes(releaseUrl) : '',
         ),
       extra: [
         { name: 'currentVersion', value: currentVersion },
@@ -854,9 +855,8 @@ export class NotificationService implements OnModuleInit {
   private getContent(
     type: NotificationType,
     multiple: boolean,
-    dayAmount?: number,
   ): { subject: string; message: string } {
-    const content = this.messages().content(type, multiple, dayAmount != null);
+    const content = this.messages().content(type, multiple);
 
     return {
       subject: content?.subject,
@@ -881,13 +881,21 @@ export class NotificationService implements OnModuleInit {
     // their placeholders raw. Strip the collection clause entirely when there's
     // no collection context (e.g. an infrastructure-level failure) so we never
     // deliver a raw "{collection_name}" token.
+    // The overlay jobs name a run over every collection with a fixed English
+    // label (it is also sent as-is in `extra`), so it is translated here, in
+    // the text only.
     message = collectionName
-      ? message.replace('{collection_name}', collectionName)
+      ? message.replace(
+          '{collection_name}',
+          collectionName === ALL_COLLECTIONS
+            ? this.messages().allCollections
+            : collectionName,
+        )
       : message.replace(this.messages().collectionClause, '');
 
     message =
       dayAmount && dayAmount > 0
-        ? message.replace('{days}', dayAmount.toString())
+        ? message.replace('{days}', this.messages().days(dayAmount))
         : message;
 
     if (!items) {

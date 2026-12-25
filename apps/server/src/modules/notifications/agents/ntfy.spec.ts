@@ -94,4 +94,21 @@ describe('NtfyAgent', () => {
       },
     );
   });
+
+  it('encodes a title with accents so it survives the header', async () => {
+    const agent = createAgent();
+
+    await agent.send(NotificationType.TEST_NOTIFICATION, {
+      subject: 'Médias ajoutés à la collection',
+      message: 'Test message',
+    });
+
+    const { Title } = post.mock.calls[0][2].headers;
+    expect(Title).toBe(
+      `=?UTF-8?B?${Buffer.from('Médias ajoutés à la collection').toString('base64')}?=`,
+    );
+    expect(
+      Buffer.from(Title.slice('=?UTF-8?B?'.length, -2), 'base64').toString(),
+    ).toBe('Médias ajoutés à la collection');
+  });
 });

@@ -2,6 +2,7 @@ import { MaintainerrEvent } from '@maintainerr/contracts';
 import { ServiceUnavailableException } from '@nestjs/common';
 import { createMediaItem, createMockLogger } from '../../../test/utils/data';
 import {
+  ALL_COLLECTIONS,
   CollectionMediaAddedDto,
   CollectionMediaRemovedDto,
 } from '../events/events.dto';
@@ -12,7 +13,7 @@ import {
 import { NotificationService } from './notifications.service';
 
 describe('NotificationService', () => {
-  const createService = () => {
+  const createService = (locale?: string) => {
     const notificationRepo = {
       find: jest.fn().mockResolvedValue([]),
     };
@@ -29,7 +30,7 @@ describe('NotificationService', () => {
       notificationRepo as any,
       ruleGroupRepo as any,
       {} as any,
-      {} as any,
+      { locale } as any,
       mediaServerFactory as any,
       createMockLogger() as any,
       { createLogger: jest.fn().mockReturnValue(createMockLogger()) } as any,
@@ -88,6 +89,96 @@ describe('NotificationService', () => {
 
     expect(content).toContain('* A Sample Movie');
     expect(content).not.toContain('season undefined');
+  });
+
+  describe('French server language', () => {
+    const render = async (
+      locale: string,
+      type: NotificationType,
+      collectionName: string | undefined,
+      items: { mediaServerId: string }[] | undefined,
+      dayAmount?: number,
+    ) => {
+      const { service } = createService(locale);
+      const { message } = (service as any).getContent(
+        type,
+        items && items.length > 1,
+      );
+
+      return (await (service as any).transformMessageContent(
+        message,
+        items,
+        collectionName,
+        dayAmount,
+      )) as string;
+    };
+
+    it('sends a handled item in French', async () => {
+      await expect(
+        render('fr', NotificationType.MEDIA_HANDLED, 'Films', [
+          { mediaServerId: '1' },
+        ]),
+      ).resolves.toBe('✅ « Test Media » a été traité par « Films ».');
+    });
+
+    it('writes one day without a plural', async () => {
+      const one = await render(
+        'fr',
+        NotificationType.MEDIA_ABOUT_TO_BE_HANDLED,
+        'Films',
+        [{ mediaServerId: '1' }],
+        1,
+      );
+
+      expect(one).toContain('sera traité dans 1 jour.');
+      expect(one).not.toContain('1 jours');
+    });
+
+    it('leaves no placeholder when a failure has no collection', async () => {
+      const message = await render(
+        'fr',
+        NotificationType.COLLECTION_HANDLING_FAILED,
+        undefined,
+        undefined,
+      );
+
+      expect(message).not.toContain('{');
+      expect(message).toContain('éléments.');
+    });
+
+    it('names a run over every collection in the chosen language only in the text', async () => {
+      const items = [{ mediaServerId: '1' }];
+
+      await expect(
+        render('fr', NotificationType.OVERLAY_APPLIED, ALL_COLLECTIONS, items),
+      ).resolves.toContain('« Toutes les collections »');
+      await expect(
+        render('en', NotificationType.OVERLAY_APPLIED, ALL_COLLECTIONS, items),
+      ).resolves.toContain("'All Collections'");
+    });
+
+    it('names a season in French', async () => {
+      const mediaServerFactory = {
+        getService: jest.fn().mockResolvedValue({
+          getMetadata: jest.fn().mockResolvedValue({
+            title: 'Season 2',
+            type: 'season',
+            parentTitle: 'Une série',
+            index: 2,
+          }),
+        }),
+      };
+      const { service } = createService('fr');
+      (service as any).mediaServerFactory = mediaServerFactory;
+
+      const message = await (service as any).transformMessageContent(
+        '{media_title}',
+        [{ mediaServerId: '1' }],
+        'Séries',
+      );
+
+      expect(message).toBe('Une série - saison 2');
+    });
   });
 
   describe('requester in the pre-deletion warning', () => {

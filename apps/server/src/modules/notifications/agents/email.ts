@@ -65,6 +65,7 @@ class EmailAgent implements NotificationAgent {
           to: recipientEmail,
         },
         locals: {
+          subject: payload.subject,
           body: this.buildBody(payload.message),
           recipientEmail,
         },

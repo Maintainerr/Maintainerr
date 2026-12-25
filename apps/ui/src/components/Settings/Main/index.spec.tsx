@@ -68,7 +68,23 @@ describe('MainSettings', () => {
       expect(updateSettings).toHaveBeenCalledWith({
         applicationUrl: '',
         apikey: '',
-        locale: 'en',
+      })
+    })
+  })
+
+  it('saves the notification language only when it was changed', async () => {
+    render(<MainSettings />)
+
+    fireEvent.change(screen.getByLabelText('Notification language'), {
+      target: { value: 'fr' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Save Changes' }))
+
+    await waitFor(() => {
+      expect(updateSettings).toHaveBeenCalledWith({
+        applicationUrl: 'http://maintainerr.local',
+        apikey: 'saved-api-key',
+        locale: 'fr',
       })
     })
   })

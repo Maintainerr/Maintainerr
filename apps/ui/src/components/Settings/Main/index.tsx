@@ -1,5 +1,6 @@
 import { DownloadIcon, RefreshIcon } from '@heroicons/react/solid'
 import { Trans, useLingui } from '@lingui/react/macro'
+import { toNotificationLocale } from '@maintainerr/contracts'
 import { use, useMemo, useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { useSettingsOutletContext } from '..'
@@ -17,9 +18,7 @@ import {
 } from '../useSettingsFeedback'
 import DatabaseBackupModal from './DatabaseBackupModal'
 import LanguageSelector from './LanguageSelector'
-import NotificationLanguageSelector, {
-  toNotificationLocale,
-} from './NotificationLanguageSelector'
+import NotificationLanguageSelector from './NotificationLanguageSelector'
 
 interface GeneralSettingsFormValues {
   applicationUrl: string
@@ -74,7 +73,7 @@ const MainSettings = () => {
 
         <div className="section my-2">
           <MainSettingsForm
-            key={`${initialValues.applicationUrl}:${initialValues.apikey}:${initialValues.notificationLocale}`}
+            key={`${initialValues.applicationUrl}:${initialValues.apikey}`}
             initialValues={initialValues}
             onOpenBackup={() => setShowDownloadModal(true)}
             onClearError={clearError}
@@ -104,10 +103,15 @@ const MainSettingsForm = ({
   const { mutateAsync: updateSettings, isPending } = usePatchSettings()
   const { setLocale } = use(LocaleContext)
 
-  const { register, handleSubmit, reset, getValues } =
-    useForm<GeneralSettingsFormValues>({
-      defaultValues: initialValues,
-    })
+  const {
+    register,
+    handleSubmit,
+    reset,
+    getValues,
+    formState: { dirtyFields },
+  } = useForm<GeneralSettingsFormValues>({
+    defaultValues: initialValues,
+  })
 
   const canSave = !isPending
 
@@ -120,7 +124,13 @@ const MainSettingsForm = ({
     const { locale, notificationLocale, ...settingsPayload } = data
 
     try {
-      await updateSettings({ ...settingsPayload, locale: notificationLocale })
+      // Only when it was changed here: this form may have been open for a
+      // while, and writing back an old value would undo a change made since.
+      await updateSettings(
+        dirtyFields.notificationLocale
+          ? { ...settingsPayload, locale: notificationLocale }
+          : settingsPayload,
+      )
       await setLocale(locale)
       reset(data)
       onUpdated()
