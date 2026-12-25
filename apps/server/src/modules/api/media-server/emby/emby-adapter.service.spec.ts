@@ -254,6 +254,11 @@ describe('EmbyAdapterService', () => {
         call: (adapter: EmbyAdapterService) =>
           adapter.getCollectionChildren('box-1'),
       },
+      {
+        read: 'getMetadataBatch',
+        call: (adapter: EmbyAdapterService) =>
+          adapter.getMetadataBatch(['movie-1']),
+      },
     ])(
       '$read names the fields its Maintainerr-side sorts read',
       async ({ call }) => {
@@ -270,6 +275,8 @@ describe('EmbyAdapterService', () => {
             'CommunityRating',
             'ProductionYear',
             'Studios',
+            // A list read answers PlayCount 0 for every item without it.
+            'UserDataPlayCount',
           ]),
         );
       },
@@ -312,8 +319,9 @@ describe('EmbyAdapterService', () => {
       'SeriesName',
       'ServerId',
       'Type',
-      // Answered as a stub (PlayCount 0, no LastPlayedDate), which is why the
-      // batch caches apart from getMetadata rather than asking for it.
+      // Answered as a stub (no LastPlayedDate, PlayCount only when
+      // UserDataPlayCount is named), which is why the batch caches apart from
+      // getMetadata.
       'UserData',
       // Read only to classify library folders, which no metadata batch holds.
       'CollectionType',

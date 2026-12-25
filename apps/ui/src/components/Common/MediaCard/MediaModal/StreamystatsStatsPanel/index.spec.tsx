@@ -32,10 +32,10 @@ describe('StreamystatsStatsPanel', () => {
       watchHistory: [],
       watchCountByMonth: [],
       episodeStats: {
-        totalSeasons: 2,
+        totalSeasons: 1,
         totalEpisodes: 10,
         watchedEpisodes: 4,
-        watchedSeasons: 1,
+        watchedSeasons: 0,
       },
     })
 
@@ -55,9 +55,9 @@ describe('StreamystatsStatsPanel', () => {
     expect(screen.getByText('10h')).toBeTruthy()
     // Streamystats' copy of the name is nullable, so the id stands in.
     expect(screen.getByText('u1')).toBeTruthy()
-    expect(screen.getByText('Average Completion')).toBeTruthy()
+    // The plural follows the total, with the watched count in each form.
     expect(screen.getByText(/4\/10 episodes played/)).toBeTruthy()
-    expect(screen.getByText(/1\/2 seasons with playback/)).toBeTruthy()
+    expect(screen.getByText(/0\/1 season with playback/)).toBeTruthy()
     expect(
       screen.getByRole('link', { name: /open on streamystats/i }),
     ).toHaveProperty('href', 'http://streamystats.local/servers/1/library/abc')

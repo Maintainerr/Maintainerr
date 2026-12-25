@@ -287,9 +287,17 @@ msgstr "{templateName} – Overlay-Editor – Maintainerr"
 msgid "{templateName} (default)"
 msgstr "{templateName} (Standard)"
 
+#: src/components/Common/MediaCard/MediaModal/StreamystatsStatsPanel/index.tsx
+msgid "{totalEpisodes, plural, one {{watchedEpisodes}/# episode played} other {{watchedEpisodes}/# episodes played}}"
+msgstr ""
+
 #: src/components/Calendar/index.tsx
 msgid "{totalScheduledCount, plural, one {# scheduled} other {# scheduled}}"
 msgstr "{totalScheduledCount, plural, one {# geplant} other {# geplant}}"
+
+#: src/components/Common/MediaCard/MediaModal/StreamystatsStatsPanel/index.tsx
+msgid "{totalSeasons, plural, one {{watchedSeasons}/# season with playback} other {{watchedSeasons}/# seasons with playback}}"
+msgstr ""
 
 #: src/components/Rules/RuleGroup/AddModal/ArrAction/index.tsx
 msgid "{type} server *"
@@ -304,20 +312,12 @@ msgid "{usedSize} used of {totalSize}"
 msgstr "{usedSize} von {totalSize} belegt"
 
 #: src/components/Common/MediaCard/MediaModal/WatchStatsPanel/index.tsx
-msgid "{userCount, plural, other {Show All # Users}}"
+msgid "{userCount, plural, other {Show all # users}}"
 msgstr ""
 
 #: src/components/Settings/About/Releases/index.tsx
 msgid "{version} Changelog"
 msgstr "{version} Changelog"
-
-#: src/components/Common/MediaCard/MediaModal/StreamystatsStatsPanel/index.tsx
-msgid "{watchedEpisodes}/{totalEpisodes} episodes played"
-msgstr ""
-
-#: src/components/Common/MediaCard/MediaModal/StreamystatsStatsPanel/index.tsx
-msgid "{watchedSeasons}/{totalSeasons} seasons with playback"
-msgstr ""
 
 #: src/components/OverlayEditor/PropertiesPanel.tsx
 msgid "+ Text"
@@ -3697,7 +3697,7 @@ msgid "Show + seasons + episodes"
 msgstr ""
 
 #: src/components/Common/MediaCard/MediaModal/WatchStatsPanel/index.tsx
-msgid "Show Fewer Users"
+msgid "Show fewer users"
 msgstr ""
 
 #: src/components/Settings/MediaServerSelector/index.tsx

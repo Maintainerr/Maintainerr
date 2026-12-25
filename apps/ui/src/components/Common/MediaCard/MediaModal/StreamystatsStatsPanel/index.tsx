@@ -1,4 +1,4 @@
-import { Trans } from '@lingui/react/macro'
+import { plural } from '@lingui/core/macro'
 import type { StreamystatsItemDetails } from '@maintainerr/contracts'
 import WatchStatsPanel, { type WatchStatsView } from '../WatchStatsPanel'
 
@@ -12,9 +12,9 @@ const toView = (data: StreamystatsItemDetails): WatchStatsView => {
   // Streamystats counts an episode once it has any play session, and a season
   // once any of its episodes does, so neither means finished.
   const watchedEpisodes = data.episodeStats?.watchedEpisodes
-  const totalEpisodes = data.episodeStats?.totalEpisodes
+  const totalEpisodes = data.episodeStats?.totalEpisodes ?? 0
   const watchedSeasons = data.episodeStats?.watchedSeasons
-  const totalSeasons = data.episodeStats?.totalSeasons
+  const totalSeasons = data.episodeStats?.totalSeasons ?? 0
 
   return {
     plays: data.totalViews,
@@ -23,13 +23,15 @@ const toView = (data: StreamystatsItemDetails): WatchStatsView => {
     lastWatched: data.lastWatched,
     note: data.episodeStats ? (
       <p className="text-xs text-zinc-100/60">
-        <Trans>
-          {watchedEpisodes}/{totalEpisodes} episodes played
-        </Trans>{' '}
+        {plural(totalEpisodes, {
+          one: `${watchedEpisodes}/# episode played`,
+          other: `${watchedEpisodes}/# episodes played`,
+        })}{' '}
         &middot;{' '}
-        <Trans>
-          {watchedSeasons}/{totalSeasons} seasons with playback
-        </Trans>
+        {plural(totalSeasons, {
+          one: `${watchedSeasons}/# season with playback`,
+          other: `${watchedSeasons}/# seasons with playback`,
+        })}
       </p>
     ) : undefined,
     users: data.usersWatched.map((row) => ({
@@ -50,6 +52,7 @@ const StreamystatsStatsPanel = ({
     path={`/streamystats/items/${itemId}`}
     url={itemUrl}
     toView={toView}
+    hasCompletion
   />
 )
 

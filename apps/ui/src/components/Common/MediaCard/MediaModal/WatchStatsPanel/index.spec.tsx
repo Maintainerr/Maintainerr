@@ -48,9 +48,6 @@ describe('WatchStatsPanel', () => {
     ).toHaveProperty('href', stats.url)
     // No user carries a date, so the table has no column of dashes.
     expect(screen.getAllByText('Last played')).toHaveLength(1)
-    expect(
-      screen.getByText('Includes recorded plays that were not completed.'),
-    ).toBeTruthy()
   })
 
   it('lists every user behind a toggle once there are more than five', async () => {
@@ -67,10 +64,10 @@ describe('WatchStatsPanel', () => {
     expect(await screen.findByText('u5')).toBeTruthy()
     expect(screen.queryByText('u6')).toBeNull()
 
-    fireEvent.click(screen.getByRole('button', { name: 'Show All 7 Users' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Show all 7 users' }))
     expect(screen.getByText('u7')).toBeTruthy()
 
-    fireEvent.click(screen.getByRole('button', { name: 'Show Fewer Users' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Show fewer users' }))
     expect(screen.queryByText('u6')).toBeNull()
   })
 
