@@ -92,7 +92,10 @@ vi.mock('./RuleInput', () => ({
       >
         {`Commit rule ${tagId}`}
       </button>
-      <button type="button" onClick={() => onIncomplete(0)}>
+      <button
+        type="button"
+        onClick={() => onIncomplete(editData?.rule?.operator)}
+      >
         {`Mark rule ${tagId} incomplete`}
       </button>
       <button type="button" onClick={() => onDelete(0, 0)}>
@@ -178,6 +181,36 @@ describe('RuleCreator', () => {
       expect(onUpdate.mock.lastCall?.[0]).toMatchObject([
         { firstVal: ['1', '202'], section: 0, operator: null },
         { firstVal: ['1', '201'], section: 1 },
+      ])
+    })
+  })
+
+  // OR, the next rule's own operator, would collect what this AND holds back.
+  it('keeps how a section joins the group while its first rule is incomplete', async () => {
+    const onUpdate = vi.fn()
+
+    render(
+      <RuleCreator
+        onUpdate={onUpdate}
+        onCancel={vi.fn()}
+        editData={{
+          rules: [
+            createRule('301', 0, null),
+            createRule('302', 1, '0'),
+            createRule('303', 1, '1'),
+          ],
+        }}
+      />,
+    )
+
+    fireEvent.click(
+      screen.getAllByRole('button', { name: 'Mark rule 1 incomplete' })[1],
+    )
+
+    await waitFor(() => {
+      expect(onUpdate.mock.lastCall?.[0]).toMatchObject([
+        { firstVal: ['1', '301'], section: 0, operator: null },
+        { firstVal: ['1', '303'], section: 1, operator: '0' },
       ])
     })
   })

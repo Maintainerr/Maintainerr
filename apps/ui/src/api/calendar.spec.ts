@@ -20,6 +20,15 @@ describe('buildCalendarDays', () => {
     expect(days.map((day) => day.dayKey)).toEqual(['2026-01-08'])
   })
 
+  it("lists an automatic group's item only once its own rule matches it", () => {
+    const shared = collection(7)
+    shared.media[0].manualMembershipSource = 'automatic'
+    expect(buildCalendarDays([shared])).toEqual([])
+
+    shared.media[0].includedByRule = true
+    expect(buildCalendarDays([shared])).toHaveLength(1)
+  })
+
   // A window saved before DELETE_AFTER_MAX_DAYS bounded it has no real date,
   // and the key used to come out as NaN-NaN-NaN (#3558).
   it('skips a window that lands outside Date range', () => {

@@ -141,7 +141,9 @@ const CollectionDetailPage = () => {
               />
             </div>
           </div>
-          <Outlet context={{ collection }} />
+          {/* A link can lead straight from one collection to another, whose
+              tab must not keep the items of the first. */}
+          <Outlet key={id} context={{ collection }} />
         </div>
 
         {mediaTestModalOpen && collection?.id ? (

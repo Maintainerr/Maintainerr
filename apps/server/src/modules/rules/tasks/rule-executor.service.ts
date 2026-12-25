@@ -20,6 +20,7 @@ import {
   CollectionMediaManualMembershipSource,
   hasCollectionMediaManualMembership,
   hasCollectionMediaRuleMembership,
+  isCollectionMediaAutomatic,
 } from '../../collections/entities/collection_media.entities';
 import { CollectionMediaChange } from '../../collections/interfaces/collection-media.interface';
 import { RecentlyHandledMediaService } from '../../collections/recently-handled-media.service';
@@ -1019,6 +1020,7 @@ export class RuleExecutorService {
           }
         }
 
+        const matchedMediaServerIds = new Set(desiredMediaServerIds);
         // Ensure manually added media always remains included
         for (const mediaItem of collMediaData) {
           if (hasCollectionMediaManualMembership(mediaItem)) {
@@ -1121,6 +1123,24 @@ export class RuleExecutorService {
           mediaToRemove.push(mediaServerId);
         }
 
+        // An automatic group's rule keeps these in the shared collection: this
+        // rule claims them, or gives them up, on their row alone.
+        for (const member of collMediaData.filter(isCollectionMediaAutomatic)) {
+          const id = member.mediaServerId;
+          if (this.heldMediaServerIds.has(id)) continue;
+          const includedByRule = matchedMediaServerIds.has(id);
+          if (includedByRule || !this.transientFailureMediaIds.has(id)) {
+            await this.collectionService
+              .updateCollectionMediaMembership(member, { includedByRule })
+              .catch((error) => {
+                this.logger.warn('Failed to update a shared collection member');
+                this.logger.debug(error);
+              });
+          } else if (ruleOwnedCurrentMediaServerIds.has(id)) {
+            preservedTransientRemovalMediaServerIds.push(id);
+          }
+        }
+
         const preservedTransientRemovalMediaServerIdSet = new Set([
           ...preservedTransientRemovalMediaServerIds,
           ...heldMemberMediaServerIds,
@@ -1135,9 +1155,11 @@ export class RuleExecutorService {
             !preservedTransientRemovalMediaServerIdSet.has(mediaServerId),
         );
 
+        // The removals too: one the media server refuses stays a member, which
+        // the handler would act on though no rule wants it.
         await this.collectionService.setCollectionMediaRuleEvaluationFailed(
           collection.id,
-          [...preservedTransientRemovalMediaServerIdSet],
+          [...preservedTransientRemovalMediaServerIdSet, ...mediaToRemove],
           true,
         );
         await this.collectionService.setCollectionMediaRuleEvaluationFailed(

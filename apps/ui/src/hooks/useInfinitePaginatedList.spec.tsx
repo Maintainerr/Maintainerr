@@ -1,5 +1,5 @@
 import { act, renderHook, waitFor } from '../test-utils/render'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('lodash-es', () => ({
   debounce: <T extends (...args: any[]) => void>(fn: T) => {
@@ -36,6 +36,10 @@ describe('useInfinitePaginatedList', () => {
       configurable: true,
       value: 100,
     })
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
   })
 
   it('uses the override fetcher for the first page after resetAndLoad', async () => {
@@ -141,6 +145,29 @@ describe('useInfinitePaginatedList', () => {
       expect(result.current.isLoading).toBe(false)
       expect(result.current.isLoadingExtra).toBe(false)
     })
+  })
+
+  // It used to ask again at once, about 30 times a second.
+  it('waits before it asks again for a page that failed', async () => {
+    vi.useFakeTimers()
+    const fetchPage = vi
+      .fn()
+      .mockRejectedValueOnce(new Error('Bad gateway'))
+      .mockResolvedValue(createPageResponse('one'))
+
+    const { result } = renderHook(() =>
+      useInfinitePaginatedList<string, string>({
+        fetchAmount: 25,
+        fetchPage,
+        mapPageItems: (items) => items,
+      }),
+    )
+
+    await act(() => vi.advanceTimersByTimeAsync(4_999))
+    expect(fetchPage).toHaveBeenCalledTimes(1)
+
+    await act(() => vi.advanceTimersByTimeAsync(1))
+    expect(result.current.data).toEqual(['one'])
   })
 
   it('stops auto-fetching once totalSize is reached', async () => {

@@ -9,7 +9,7 @@ export interface CollectionMediaRecord {
   addDate: Date;
   isManual?: boolean;
   includedByRule?: boolean | null;
-  manualMembershipSource?: 'legacy' | 'local' | 'shared' | null;
+  manualMembershipSource?: 'legacy' | 'local' | 'shared' | 'automatic' | null;
   ruleEvaluationFailed?: boolean;
 }
 

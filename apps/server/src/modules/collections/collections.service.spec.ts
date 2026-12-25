@@ -6,6 +6,7 @@ import {
   MediaServerType,
   ServarrAction,
 } from '@maintainerr/contracts';
+import { BadGatewayException } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { Mocked, TestBed } from '@suites/unit';
@@ -14,6 +15,7 @@ import {
   FindOperator,
   Repository,
   SelectQueryBuilder,
+  UpdateResult,
 } from 'typeorm';
 import {
   createCollection,
@@ -21,7 +23,10 @@ import {
   createMediaItem,
 } from '../../../test/utils/data';
 import { ServarrTagService } from '../actions/servarr-tag.service';
-import { MediaItemEnrichmentService } from '../api/media-server/media-item-enrichment.service';
+import {
+  ENRICHMENT_ID_CHUNK,
+  MediaItemEnrichmentService,
+} from '../api/media-server/media-item-enrichment.service';
 import { MediaServerFactory } from '../api/media-server/media-server.factory';
 import { IMediaServerService } from '../api/media-server/media-server.interface';
 import { MaintainerrLogger } from '../logging/logs.service';
@@ -402,6 +407,32 @@ describe('CollectionsService', () => {
 
       expect(removeSpy).not.toHaveBeenCalled();
     });
+  });
+
+  // One IN list for every id would pass SQLite's 32766 parameter ceiling, and
+  // the handler would act on members no rule wants (#3431).
+  it('flags a long list of members in chunks', async () => {
+    const ids = Array.from(
+      { length: ENRICHMENT_ID_CHUNK + 1 },
+      (unused, index) => `item-${index}`,
+    );
+    const flagged: string[] = [];
+    collectionMediaRepo.update.mockImplementation(async (where, changes) => {
+      const { value } = (
+        where as unknown as { mediaServerId: FindOperator<string[]> }
+      ).mediaServerId;
+      if (value.length > ENRICHMENT_ID_CHUNK) {
+        throw new Error('too many SQL variables');
+      }
+      if (changes.ruleEvaluationFailed) {
+        flagged.push(...value);
+      }
+      return {} as UpdateResult;
+    });
+
+    await service.setCollectionMediaRuleEvaluationFailed(1, ids, true);
+
+    expect(flagged).toEqual(ids);
   });
 
   it('persists overlay settings when creating a collection', async () => {
@@ -802,6 +833,27 @@ describe('CollectionsService', () => {
     expect(mediaServer.deleteCollection).not.toHaveBeenCalled();
   });
 
+  // Saved, the update was answered as failed when its log write then failed.
+  it('reports a saved update whose log write fails', async () => {
+    const dbCollection = createCollection({ id: 37, mediaServerId: null });
+    collectionRepo.findOne.mockResolvedValue(dbCollection);
+    collectionRepo.save.mockImplementation(async (c) => c as Collection);
+    jest
+      .spyOn(service, 'addLogRecord')
+      .mockRejectedValueOnce(new Error('database or disk is full'));
+
+    const result = await service.updateCollection({
+      id: 37,
+      title: 'Renamed',
+      type: dbCollection.type,
+      libraryId: dbCollection.libraryId,
+      isActive: true,
+      arrAction: dbCollection.arrAction,
+    });
+
+    expect(result?.dbCollection?.title).toBe('Renamed');
+  });
+
   // #3344 on the save path: a media server hiccup while a rule group is saved
   // must not drop the link or delete the collection either.
   it('keeps the link and skips the media server update when the save-time lookup fails', async () => {
@@ -837,6 +889,57 @@ describe('CollectionsService', () => {
     expect(mediaServer.updateCollection).not.toHaveBeenCalled();
     expect(mediaServer.deleteCollection).not.toHaveBeenCalled();
     expect(result?.dbCollection?.mediaServerId).toBe('live-collection');
+  });
+
+  // An unverified link cannot follow a change of collection: kept, it pointed a
+  // collection made automatic at the user's own and deleted it on deactivation,
+  // or sent a retargeted one's changes to the old collection.
+  it.each([
+    [
+      'refuses a manual collection made automatic',
+      { manualCollection: false },
+      true,
+    ],
+    [
+      'refuses a manual collection pointed at another one',
+      { manualCollection: true, manualCollectionName: 'Other' },
+      true,
+    ],
+    ['refuses a link given in the update', { mediaServerId: 'other' }, true],
+    ['refuses a link cleared in the update', { mediaServerId: null }, true],
+    ['keeps the link through an edit that leaves the flag out', {}, false],
+  ])('%s when the lookup fails', async (_case, change, refused) => {
+    const dbCollection = createCollection({
+      id: 35,
+      mediaServerId: 'user-collection',
+      manualCollection: true,
+      manualCollectionName: 'Favourites',
+      libraryId: 'library-1',
+      type: 'movie',
+    });
+    collectionRepo.findOne.mockResolvedValue(dbCollection);
+    collectionRepo.save.mockImplementation(async (c) => c as Collection);
+    jest.spyOn(service, 'addLogRecord').mockResolvedValue(undefined);
+    mediaServer.getCollection.mockRejectedValue(new Error('Jellyfin 404'));
+
+    const update = service.updateCollection({
+      id: 35,
+      title: 'Renamed',
+      type: 'movie',
+      libraryId: 'library-1',
+      isActive: true,
+      arrAction: dbCollection.arrAction,
+      ...change,
+    });
+
+    if (refused) {
+      await expect(update).rejects.toBeInstanceOf(BadGatewayException);
+    } else {
+      expect((await update)?.dbCollection?.mediaServerId).toBe(
+        'user-collection',
+      );
+    }
+    expect(collectionRepo.save).toHaveBeenCalledTimes(refused ? 0 : 1);
   });
 
   // Radarr server 2 and Sonarr server 2 are different servers, so a switch to
@@ -2213,6 +2316,14 @@ describe('CollectionsService', () => {
         manualMembershipSource: CollectionMediaManualMembershipSource.LOCAL,
       }),
     );
+
+    // One an automatic group's rule put there becomes a shared one as well.
+    Object.assign(existingManualItem, { manualMembershipSource: 'automatic' });
+    collectionMediaRepo.findOneBy.mockResolvedValue(existingManualItem);
+    await service.addToCollection(collection.id, [{ mediaServerId: 'item-1' }]);
+    expect(collectionMediaRepo.save).toHaveBeenLastCalledWith(
+      expect.objectContaining({ manualMembershipSource: 'shared' }),
+    );
   });
 
   it('removes only the rule membership when an item is also manually included', async () => {
@@ -2261,6 +2372,15 @@ describe('CollectionsService', () => {
         manualMembershipSource: CollectionMediaManualMembershipSource.LOCAL,
       }),
     );
+
+    // What an automatic group's rule put there is let go by the server first.
+    Object.assign(manualAndRuleItem, { manualMembershipSource: 'automatic' });
+    await service.removeFromCollection(
+      collection.id,
+      [{ mediaServerId: 'item-1' }],
+      'manual',
+    );
+    expect(removeChildrenFromCollectionSpy).toHaveBeenCalled();
   });
 
   it('reconciles shared manual collections by removing bleed rows and importing true shared manual items', async () => {
@@ -2381,6 +2501,100 @@ describe('CollectionsService', () => {
       },
       { type: 'media_added_manually' },
     );
+  });
+
+  // 45 is automatic, 46 and 47 are custom, on one media server collection.
+  it("takes in what only an automatic group's rule collected as that, until it is added by hand", async () => {
+    const { AUTOMATIC, LOCAL, SHARED } = CollectionMediaManualMembershipSource;
+    const linked = [45, 46, 47].map((id) =>
+      createCollection({
+        id,
+        mediaServerId: 'shared-collection',
+        manualCollection: id !== 45,
+      }),
+    );
+    const members = [
+      [46, 'now-by-hand', AUTOMATIC, false],
+      [47, 'now-by-hand', LOCAL, false],
+      [45, 'by-rule', null, true],
+      [46, 'automatic-group-left', AUTOMATIC, false],
+      [45, 'by-both-rules', null, true],
+      [46, 'by-both-rules', AUTOMATIC, true],
+      [47, 'by-both-rules', AUTOMATIC, false],
+      [45, 'by-hand', null, true],
+      [47, 'by-hand', LOCAL, false],
+      [46, 'postponed', AUTOMATIC, false],
+      [47, 'postponed', LOCAL, false],
+      [46, 'withdrawn', AUTOMATIC, false],
+      [47, 'withdrawn', LOCAL, false],
+      [46, 'rule-then-hand', AUTOMATIC, true],
+      [47, 'rule-then-hand', LOCAL, false],
+      [47, 'left-the-server', AUTOMATIC, false],
+    ].map(
+      ([collectionId, mediaServerId, source, includedByRule], id) =>
+        ({
+          id,
+          collectionId,
+          mediaServerId,
+          manualMembershipSource: source,
+          includedByRule,
+          addDate: new Date(2020, 0, 1),
+        }) as CollectionMedia,
+    );
+    // What happened to them since the reconcile read them.
+    collectionMediaRepo.findOneBy.mockImplementation(async (where) => {
+      const row = members[(where as CollectionMedia).id];
+      if (row.mediaServerId === 'withdrawn') return null;
+      return row.mediaServerId === 'postponed'
+        ? ({ ...row, addDate: new Date(2100, 0, 1) } as CollectionMedia)
+        : row;
+    });
+    collectionRepo.find.mockImplementation(async ({ where }) =>
+      'id' in where ? [] : linked,
+    );
+    collectionMediaRepo.find.mockImplementation(async ({ where }) => {
+      const { value } = (
+        where as unknown as { collectionId: FindOperator<number[]> }
+      ).collectionId;
+      return members.filter(({ collectionId }) => value.includes(collectionId));
+    });
+    ruleGroupRepo.find.mockResolvedValue([]);
+    jest.spyOn(service, 'clearRuleRemovedMarker').mockResolvedValue(undefined);
+    mediaServer.getCollectionChildren.mockResolvedValue(
+      members
+        .slice(0, -1)
+        .map(({ mediaServerId: id }) => createMediaItem({ id, type: 'movie' })),
+    );
+
+    // The first one refused, the others follow all the same.
+    collectionMediaRepo.save.mockRejectedValueOnce(new Error('refused'));
+    await service.reconcileSharedManualCollectionState(linked[1]);
+
+    const [stored, today, later] = [
+      new Date(2020, 0, 1),
+      new Date(),
+      new Date(2100, 0, 1),
+    ].map((date) => date.toDateString());
+    expect(
+      collectionMediaRepo.save.mock.calls.map(([saved]) => [
+        saved.collectionId,
+        saved.mediaServerId,
+        saved.manualMembershipSource,
+        saved.includedByRule,
+        new Date(saved.addDate as Date).toDateString(),
+      ]),
+    ).toEqual([
+      [46, 'now-by-hand', SHARED, false, today],
+      [46, 'by-rule', AUTOMATIC, false, today],
+      [46, 'by-hand', SHARED, false, today],
+      [46, 'postponed', SHARED, false, later],
+      [46, 'rule-then-hand', SHARED, false, stored],
+      [47, 'by-rule', AUTOMATIC, false, today],
+      [47, 'automatic-group-left', AUTOMATIC, false, today],
+    ]);
+    expect(collectionMediaRepo.delete.mock.calls).toEqual([
+      [{ id: members.length - 1 }],
+    ]);
   });
 
   it('clears missing manual-only rows in shared collections instead of re-adding them to the media server', async () => {

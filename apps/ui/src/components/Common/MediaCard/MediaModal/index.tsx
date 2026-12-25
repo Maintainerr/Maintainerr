@@ -265,9 +265,10 @@ const MediaModalContent: React.FC<ModalContentProps> = memo(
 
       return maintainerrDetailsState.details
     }, [maintainerrDetailsKey, maintainerrDetailsState])
-    const excludedFromEntries =
+    const excludedFromEntries = (
       maintainerrDetails?.excludedFrom ??
       emptyMaintainerrMediaStatusDetails.excludedFrom
+    ).filter((entry) => !entry.onOtherItem)
     const manuallyAddedToEntries =
       maintainerrDetails?.manuallyAddedTo ??
       emptyMaintainerrMediaStatusDetails.manuallyAddedTo

@@ -64,7 +64,11 @@ import { SettingsDataService } from '../../../settings/settings-data.service';
 import { createPrefetchProgressReporter } from '../../../../utils/prefetch-progress';
 import cacheManager, { type Cache } from '../../lib/cache';
 import { applyHttpRetry } from '../../lib/httpRetry';
-import { NO_TIMEOUT } from '../../lib/httpTimeouts';
+import {
+  BACKGROUND_CONNECTION_TEST_TIMEOUT_MS,
+  NO_TIMEOUT,
+} from '../../lib/httpTimeouts';
+import { rejectWebPage } from '../../lib/webPageAnswer';
 import type { ArrLookupCache } from '../../../rules/helpers/arr-lookup-cache';
 import {
   isBlankMediaServerId,
@@ -179,6 +183,9 @@ export class JellyfinAdapterService implements IMediaServerService {
   // Counts collection changes, so a children read that was out when one
   // landed does not cache the list it got from before it.
   private collectionChanges = 0;
+  // Bumped by uninitialize, so an initialize that was out when the settings
+  // changed does not install the server it read before them.
+  private initGeneration = 0;
   // Shared in-flight prefetch, so concurrent rule groups sweep once.
   private watchHistoryPrefetches = new Map<string, Promise<void>>();
   // Shared in-flight metadata reads, keyed by item id. See getMetadata.
@@ -226,7 +233,9 @@ export class JellyfinAdapterService implements IMediaServerService {
     if (!retryingSdkInstances.has(api.axiosInstance)) {
       // Typed by axios's ESM declarations (see the axios import), which no
       // longer match the CJS ones since axios 1.19 (axios/axios#11151).
-      applyHttpRetry(api.axiosInstance as AxiosInstance);
+      applyHttpRetry(api.axiosInstance as AxiosInstance, {
+        onResponse: rejectWebPage,
+      });
       retryingSdkInstances.add(api.axiosInstance);
     }
 
@@ -275,6 +284,7 @@ export class JellyfinAdapterService implements IMediaServerService {
   }
 
   async initialize(): Promise<void> {
+    const generation = this.initGeneration;
     const settings = await this.settingsDataService.getSettings();
 
     if (!settings || !('jellyfin_url' in settings)) {
@@ -291,9 +301,28 @@ export class JellyfinAdapterService implements IMediaServerService {
       settings.clientId || 'default',
     );
 
-    const result = await this.verifyConnection(api, settings.jellyfin_api_key);
+    // The SDK client sets no timeout, so a server that accepts and never
+    // answers would hold startup, which awaits this, forever.
+    const result = await this.verifyConnection(
+      api,
+      settings.jellyfin_api_key,
+      connectionTestConfig(BACKGROUND_CONNECTION_TEST_TIMEOUT_MS),
+    );
+
+    // Settings changed while this waited on the server it read before them:
+    // keep what was set up from the new ones since, or set up from them now.
+    if (generation !== this.initGeneration) {
+      if (!this.isSetup()) {
+        await this.initialize();
+      }
+      return;
+    }
 
     if (!result.success) {
+      // Another setup from the same settings may have succeeded meanwhile.
+      if (this.isSetup()) {
+        return;
+      }
       this.initialized = false;
       throw new Error(`Failed to connect to Jellyfin: ${result.error}`);
     }
@@ -308,6 +337,7 @@ export class JellyfinAdapterService implements IMediaServerService {
   }
 
   uninitialize(): void {
+    this.initGeneration += 1;
     this.initialized = false;
     this.api = undefined;
     this.jellyfinUserId = undefined;
@@ -1063,8 +1093,9 @@ export class JellyfinAdapterService implements IMediaServerService {
 
   /**
    * Confirm a Jellyfin item is still present. Distinguishes "definitely
-   * gone" (200 with empty Items, or 404) from "could not check" - the
-   * latter throws so revert callers don't drop their state on a blip.
+   * gone" (200 with empty Items) from "could not check" - the latter throws
+   * so revert callers don't drop their state on a blip. This route answers
+   * 404 only for a user Jellyfin no longer knows, never for a missing item.
    * An uninitialised adapter is treated as inconclusive (throws) for the
    * same reason: callers must never delete the only restore-from-overlay
    * backup just because the media server is temporarily unconfigured.
@@ -1075,20 +1106,13 @@ export class JellyfinAdapterService implements IMediaServerService {
     }
 
     const userId = await this.getUserId();
-    try {
-      const response = await getLibraryApi(this.api).getItems({
-        userId,
-        ids: [itemId],
-        enableUserData: false,
-        limit: 1,
-      });
-      return Boolean(response.data.Items?.some((el) => el.Id === itemId));
-    } catch (error) {
-      if (isAxiosError(error) && error.response?.status === 404) {
-        return false;
-      }
-      throw error;
-    }
+    const response = await getLibraryApi(this.api).getItems({
+      userId,
+      ids: [itemId],
+      enableUserData: false,
+      limit: 1,
+    });
+    return Boolean(response.data.Items?.some((el) => el.Id === itemId));
   }
 
   /**
@@ -2192,7 +2216,13 @@ export class JellyfinAdapterService implements IMediaServerService {
         ? JellyfinMapper.toMediaCollection(response.data)
         : undefined;
     } catch (error) {
-      if (isAxiosError(error) && error.response?.status === 404) {
+      // A 404 also answers a user Jellyfin no longer knows; only itemExists
+      // confirms the collection itself is gone.
+      if (
+        isAxiosError(error) &&
+        error.response?.status === 404 &&
+        !(await this.itemExists(collectionId).catch(() => true))
+      ) {
         this.logger.debug(
           `Jellyfin collection ${collectionId} not found; treating it as missing`,
         );

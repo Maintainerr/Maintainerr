@@ -77,10 +77,90 @@ export const keepPlaysOfShowOrSeason = <
   );
 };
 
+const MOVIE_ID_PROVIDERS = ['imdb', 'tmdb', 'tvdb'] as const;
+
+const movieTitleKey = (title: string): string => `title:${title.toLowerCase()}`;
+
+type MovieIdProvider = (typeof MOVIE_ID_PROVIDERS)[number];
+
+const getMovieIds = (
+  read: (provider: MovieIdProvider) => (string | number | null | undefined)[],
+): string[] =>
+  MOVIE_ID_PROVIDERS.flatMap((provider) =>
+    read(provider)
+      .map((id) => (provider === 'imdb' ? id : Number(id)))
+      .filter(Boolean)
+      .map((id) => `${provider}:${id}`),
+  );
+
+const getPlayedIds = (plays: TracearrHistoryItem[]): string[] =>
+  getMovieIds((provider) => plays.map((play) => play[`${provider}_id`]));
+
+const hasProviderOf = (ids: string[], otherId: string): boolean =>
+  ids.some((id) => id.split(':', 1)[0] === otherId.split(':', 1)[0]);
+
+/** Only when a provider names both, and no provider gives both the same id. */
+const isOtherMovie = (ids: string[], otherIds: string[]): boolean =>
+  otherIds.some((id) => hasProviderOf(ids, id)) &&
+  !otherIds.some((id) => ids.includes(id));
+
+/**
+ * The media server's ids, and for a provider it has none for, the ids on the
+ * movie's own plays that were not recorded as another movie's.
+ */
+const getCurrentIds = (
+  movie: MediaItem,
+  ownPlays: TracearrHistoryItem[],
+): string[] => {
+  const listedIds = getMovieIds(
+    (provider) => movie.providerIds?.[provider] ?? [],
+  );
+  const addedIds = ownPlays
+    .map((play) => getPlayedIds([play]))
+    .filter((playedIds) => !isOtherMovie(listedIds, playedIds))
+    .flat()
+    .filter((id) => !hasProviderOf(listedIds, id));
+
+  return [...new Set([...listedIds, ...addedIds])];
+};
+
+/**
+ * A play of each other copy of this movie. Matched by provider id, or by title
+ * unless their ids differ, as a play can predate Tracearr knowing them: reason
+ * to doubt a value, never to count the play.
+ */
+export const findPlaysOfOtherCopies = (
+  historyIndex: TracearrHistoryIndex,
+  movie: MediaItem,
+): TracearrHistoryItem[] => {
+  const ids = getCurrentIds(
+    movie,
+    historyIndex.rowsByRatingKey.get(movie.id) ?? [],
+  );
+  const playByCopy = new Map(
+    [...ids, movieTitleKey(movie.title)]
+      .flatMap((key) => historyIndex.rowsByMovie.get(key) ?? [])
+      .map((play) => [play.rating_key ?? play.id, play]),
+  );
+  playByCopy.delete(movie.id);
+
+  return [...playByCopy.values()].filter(
+    (play) =>
+      !isOtherMovie(
+        ids,
+        getPlayedIds(
+          historyIndex.rowsByRatingKey.get(play.rating_key ?? '') ?? [play],
+        ),
+      ),
+  );
+};
+
 export interface TracearrHistoryIndex {
   rowsById: Map<string, TracearrHistoryItem>;
   rowsByRatingKey: Map<string, TracearrHistoryItem[]>;
   rowsByShowRatingKey: Map<string, TracearrHistoryItem[]>;
+  /** By each provider id, as `tmdb:603`, and by title. */
+  rowsByMovie: Map<string, TracearrHistoryItem[]>;
   earliestStartedAt: number;
   unfinishedChainIds: Set<string>;
 }
@@ -804,6 +884,7 @@ export class TracearrApiService {
   ): TracearrHistoryIndex {
     const rowsByRatingKey = new Map<string, TracearrHistoryItem[]>();
     const rowsByShowRatingKey = new Map<string, TracearrHistoryItem[]>();
+    const rowsByMovie = new Map<string, TracearrHistoryItem[]>();
     const unfinishedChainIds = new Set<string>();
     let earliestStartedAt = Number.POSITIVE_INFINITY;
 
@@ -826,12 +907,25 @@ export class TracearrApiService {
         rows.push(row);
         rowsByShowRatingKey.set(row.grandparent_rating_key, rows);
       }
+
+      if (row.media_type === 'movie') {
+        const keys = getPlayedIds([row]);
+        if (row.media_title) {
+          keys.push(movieTitleKey(row.media_title));
+        }
+        for (const key of keys) {
+          const rows = rowsByMovie.get(key) ?? [];
+          rows.push(row);
+          rowsByMovie.set(key, rows);
+        }
+      }
     }
 
     return {
       rowsById,
       rowsByRatingKey,
       rowsByShowRatingKey,
+      rowsByMovie,
       earliestStartedAt,
       unfinishedChainIds,
     };
