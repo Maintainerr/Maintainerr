@@ -1,6 +1,6 @@
-import type { MediaItem } from '@maintainerr/contracts';
+import { summarizeMediaStorage, type MediaItem } from '@maintainerr/contracts';
 import type { IMediaServerService } from './media-server.interface';
-import { getMediaStorageDetails } from './media-storage.util';
+import { getMediaStorageSummary } from './media-storage.util';
 
 const item = (id: string, overrides: Partial<MediaItem> = {}): MediaItem => ({
   id,
@@ -23,7 +23,69 @@ const episode = (id: string, sizeBytes: number, path = `/tv/${id}.mkv`) =>
     ],
   });
 
-describe('getMediaStorageDetails', () => {
+describe('summarizeMediaStorage', () => {
+  it('counts a shared file once and keeps a zero size apart from an unknown one', () => {
+    const movie = item('movie', {
+      mediaSources: [
+        {
+          id: 'a',
+          duration: 0,
+          files: [
+            { path: '/movies/part1.mkv', sizeBytes: 0 },
+            { path: '/movies/part2.mkv', sizeBytes: 100 },
+          ],
+        },
+        {
+          id: 'b',
+          duration: 0,
+          files: [
+            { path: '/movies/part2.mkv', sizeBytes: 100 },
+            { path: '/movies/other.mkv' },
+          ],
+        },
+      ],
+    });
+
+    expect(summarizeMediaStorage([movie])).toEqual({
+      complete: false,
+      sizeBytes: 100,
+      fileCount: 3,
+    });
+  });
+
+  it('counts a file holding two episodes once', () => {
+    const shared = '/tv/Show/S01E01-E02.mkv';
+
+    expect(
+      summarizeMediaStorage([
+        episode('e1', 500, shared),
+        episode('e2', 500, shared),
+      ]),
+    ).toEqual({ complete: true, sizeBytes: 500, fileCount: 1 });
+  });
+
+  // Jellyfin and Emby list a split movie's first part only, with its size.
+  it('reads a split movie as at least its listed part', () => {
+    const movie = item('movie', {
+      mediaSources: [
+        {
+          id: 'a',
+          duration: 0,
+          partCount: 2,
+          files: [{ path: '/movies/Movie - part1.mp4', sizeBytes: 100 }],
+        },
+      ],
+    });
+
+    expect(summarizeMediaStorage([movie])).toEqual({
+      complete: false,
+      sizeBytes: 100,
+      fileCount: 2,
+    });
+  });
+});
+
+describe('getMediaStorageSummary', () => {
   const getMetadata = jest.fn();
   const getChildrenMetadata = jest.fn();
   const server = {
@@ -36,69 +98,23 @@ describe('getMediaStorageDetails', () => {
     getChildrenMetadata.mockReset();
   });
 
-  it('counts a shared file once and keeps a zero size apart from an unknown one', async () => {
-    getMetadata.mockResolvedValue(
-      item('movie', {
-        mediaSources: [
-          {
-            id: 'a',
-            duration: 0,
-            files: [
-              { path: '/movies/part1.mkv', sizeBytes: 0 },
-              { path: '/movies/part2.mkv', sizeBytes: 100 },
-            ],
-          },
-          {
-            id: 'b',
-            duration: 0,
-            files: [
-              { path: '/movies/part2.mkv', sizeBytes: 100 },
-              { path: '/movies/other.mkv' },
-            ],
-          },
-        ],
-      }),
-    );
-
-    const result = await getMediaStorageDetails(server, 'movie');
-
-    expect(result.complete).toBe(false);
-    expect(result.sizeBytes).toBe(100);
-    expect(result.files.map((file) => file.sizeBytes)).toEqual([
-      0,
-      100,
-      undefined,
-    ]);
-  });
-
-  it('reads a show season by season, strictly, and tags each file with its season', async () => {
-    getMetadata.mockResolvedValue(
-      item('show', { type: 'show', path: '/tv/Sample Series' }),
-    );
+  it('reads a show season by season, strictly', async () => {
+    getMetadata.mockResolvedValue(item('show', { type: 'show' }));
     getChildrenMetadata.mockImplementation((id: string) => {
       if (id === 'show') {
         return Promise.resolve([
-          item('specials', { type: 'season', index: 0, title: 'Specials' }),
-          item('s1', { type: 'season', index: 1, title: 'Season 1' }),
+          item('specials', { type: 'season', index: 0 }),
+          item('s1', { type: 'season', index: 1 }),
         ]);
       }
       return Promise.resolve([episode(`${id}e1`, 100)]);
     });
 
-    const result = await getMediaStorageDetails(server, 'show');
+    const result = await getMediaStorageSummary(server, 'show');
 
     expect(getChildrenMetadata).toHaveBeenCalledWith('show', 'season', true);
     expect(getChildrenMetadata).toHaveBeenCalledWith('s1', 'episode', true);
-    expect(result).toMatchObject({
-      itemType: 'show',
-      complete: true,
-      sizeBytes: 200,
-      folder: '/tv/Sample Series',
-    });
-    expect(result.files).toMatchObject([
-      { seasonId: 'specials', seasonNumber: 0, episodeNumber: 1 },
-      { seasonId: 's1', seasonNumber: 1, episodeNumber: 1 },
-    ]);
+    expect(result).toEqual({ complete: true, sizeBytes: 200, fileCount: 2 });
   });
 
   it('marks a show incomplete when a season cannot be read, keeping what was read', async () => {
@@ -114,9 +130,10 @@ describe('getMediaStorageDetails', () => {
       return Promise.reject(new Error('unavailable'));
     });
 
-    expect(await getMediaStorageDetails(server, 'show')).toMatchObject({
+    expect(await getMediaStorageSummary(server, 'show')).toEqual({
       complete: false,
       sizeBytes: 250,
+      fileCount: 1,
     });
   });
 
@@ -126,7 +143,7 @@ describe('getMediaStorageDetails', () => {
   ])('reports no size, not 0, for %s', async (_case, metadata) => {
     getMetadata.mockResolvedValue(metadata);
 
-    expect(await getMediaStorageDetails(server, 'movie')).toMatchObject({
+    expect(await getMediaStorageSummary(server, 'movie')).toMatchObject({
       complete: false,
       sizeBytes: null,
     });
@@ -136,10 +153,10 @@ describe('getMediaStorageDetails', () => {
     getMetadata.mockResolvedValue(item('show', { type: 'show' }));
     getChildrenMetadata.mockResolvedValue([]);
 
-    expect(await getMediaStorageDetails(server, 'show')).toMatchObject({
+    expect(await getMediaStorageSummary(server, 'show')).toEqual({
       complete: true,
       sizeBytes: 0,
-      files: [],
+      fileCount: 0,
     });
   });
 });

@@ -948,7 +948,7 @@ const MediaModalContent: React.FC<ModalContentProps> = memo(
               />
             ) : null}
 
-            <MediaStoragePanel itemId={String(id)} />
+            <MediaStoragePanel item={metadata} />
 
             {showMaintainerrDetails ? (
               <div

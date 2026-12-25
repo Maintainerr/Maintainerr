@@ -317,6 +317,9 @@ describe('EmbyAdapterService', () => {
       'UserData',
       // Read only to classify library folders, which no metadata batch holds.
       'CollectionType',
+      // Set unasked on a split video by Jellyfin's DtoService, which shares
+      // its origin with Emby's; not verified on an Emby server.
+      'PartCount',
     ];
 
     it('asks for every field the mapper actually reads', () => {

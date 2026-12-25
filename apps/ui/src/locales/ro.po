@@ -164,10 +164,6 @@ msgstr ""
 msgid "{enabledAgentCount, plural, one {# agent enabled} other {# agents enabled}}"
 msgstr ""
 
-#: src/components/Common/MediaCard/MediaModal/MediaStoragePanel.tsx
-msgid "{fileCount, plural, one {# file} other {# files}}"
-msgstr ""
-
 #: src/components/OverlayEditor/PropertiesPanel.tsx
 msgid "{formatList} - up to {imageUploadMaxLabel}."
 msgstr ""
@@ -673,6 +669,10 @@ msgstr ""
 msgid "bottom"
 msgstr ""
 
+#: src/components/Common/MediaCard/MediaModal/MediaStoragePanel.tsx
+msgid "Calculate"
+msgstr ""
+
 #: src/components/Layout/NavBar/index.tsx
 msgid "Calendar"
 msgstr ""
@@ -955,6 +955,8 @@ msgstr ""
 msgid "Contains (Partial list match)"
 msgstr ""
 
+#: src/components/Collection/CollectionDetail/TestMediaItem/index.tsx
+#: src/components/Common/YamlImporterModal/index.tsx
 #: src/utils/copyToClipboard.ts
 msgid "Copied to clipboard"
 msgstr ""
@@ -1637,6 +1639,8 @@ msgstr ""
 msgid "Failed to connect to TVDB. Verify the API key."
 msgstr ""
 
+#: src/components/Collection/CollectionDetail/TestMediaItem/index.tsx
+#: src/components/Common/YamlImporterModal/index.tsx
 #: src/utils/copyToClipboard.ts
 msgid "Failed to copy to clipboard"
 msgstr ""
@@ -1697,10 +1701,6 @@ msgstr ""
 msgid "Failed to load collection. Check logs for details."
 msgstr ""
 
-#: src/components/Common/MediaCard/MediaModal/MediaStoragePanel.tsx
-msgid "Failed to load file information"
-msgstr ""
-
 #: src/components/Settings/ExternalServiceSettingsPage.tsx
 msgid "Failed to load options."
 msgstr ""
@@ -1723,6 +1723,10 @@ msgstr ""
 
 #: src/components/Settings/Overlays/index.tsx
 msgid "Failed to process overlays"
+msgstr ""
+
+#: src/components/Common/MediaCard/MediaModal/MediaStoragePanel.tsx
+msgid "Failed to read"
 msgstr ""
 
 #: src/components/Settings/Metadata/index.tsx
@@ -2900,10 +2904,6 @@ msgstr ""
 msgid "Options"
 msgstr ""
 
-#: src/components/Common/MediaCard/MediaModal/MediaStoragePanel.tsx
-msgid "Other episodes"
-msgstr ""
-
 #: src/components/VersionStatus/index.tsx
 msgid "Out of Date"
 msgstr ""
@@ -3482,10 +3482,6 @@ msgstr ""
 msgid "season {itemNumber}"
 msgstr ""
 
-#: src/components/Common/MediaCard/MediaModal/MediaStoragePanel.tsx
-msgid "Season {seasonNumber}"
-msgstr ""
-
 #: src/components/Collection/CollectionItem/index.tsx
 #: src/components/Common/MediaActionModal.tsx
 #: src/components/Rules/RuleGroup/AddModal/index.tsx
@@ -3784,10 +3780,6 @@ msgstr ""
 
 #: src/components/Rules/Rule/RuleCreator/RuleInput/index.tsx
 msgid "Smaller"
-msgstr ""
-
-#: src/components/Common/MediaCard/MediaModal/MediaStoragePanel.tsx
-msgid "Some file information could not be read, so the total may be incomplete."
 msgstr ""
 
 #: src/components/Rules/Rule/RuleCreator/index.tsx

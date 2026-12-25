@@ -170,10 +170,6 @@ msgstr "{elementCount, plural, one {# elemento} other {# elementi}}"
 msgid "{enabledAgentCount, plural, one {# agent enabled} other {# agents enabled}}"
 msgstr "{enabledAgentCount, plural, one {# agente abilitato} other {# agenti abilitati}}"
 
-#: src/components/Common/MediaCard/MediaModal/MediaStoragePanel.tsx
-msgid "{fileCount, plural, one {# file} other {# files}}"
-msgstr ""
-
 #: src/components/OverlayEditor/PropertiesPanel.tsx
 msgid "{formatList} - up to {imageUploadMaxLabel}."
 msgstr "{formatList} - fino a {imageUploadMaxLabel}."
@@ -679,6 +675,10 @@ msgstr "Booleano"
 msgid "bottom"
 msgstr "in basso"
 
+#: src/components/Common/MediaCard/MediaModal/MediaStoragePanel.tsx
+msgid "Calculate"
+msgstr ""
+
 #: src/components/Layout/NavBar/index.tsx
 msgid "Calendar"
 msgstr "Calendario"
@@ -961,6 +961,8 @@ msgstr "Contiene (corrispondenza esatta dell'elenco)"
 msgid "Contains (Partial list match)"
 msgstr "Contiene (corrispondenza parziale dell'elenco)"
 
+#: src/components/Collection/CollectionDetail/TestMediaItem/index.tsx
+#: src/components/Common/YamlImporterModal/index.tsx
 #: src/utils/copyToClipboard.ts
 msgid "Copied to clipboard"
 msgstr "Copiato negli appunti"
@@ -1643,6 +1645,8 @@ msgstr "Connessione a Tracearr non riuscita. Verifica URL e chiave API."
 msgid "Failed to connect to TVDB. Verify the API key."
 msgstr "Connessione a TVDB non riuscita. Verifica la chiave API."
 
+#: src/components/Collection/CollectionDetail/TestMediaItem/index.tsx
+#: src/components/Common/YamlImporterModal/index.tsx
 #: src/utils/copyToClipboard.ts
 msgid "Failed to copy to clipboard"
 msgstr "Impossibile copiare negli appunti"
@@ -1703,10 +1707,6 @@ msgstr "Impossibile caricare le impostazioni di {providerTitle}"
 msgid "Failed to load collection. Check logs for details."
 msgstr "Impossibile caricare la raccolta. Controlla i registri per i dettagli."
 
-#: src/components/Common/MediaCard/MediaModal/MediaStoragePanel.tsx
-msgid "Failed to load file information"
-msgstr ""
-
 #: src/components/Settings/ExternalServiceSettingsPage.tsx
 msgid "Failed to load options."
 msgstr "Impossibile caricare le opzioni."
@@ -1730,6 +1730,10 @@ msgstr "Impossibile visualizzare l'anteprima del cambio"
 #: src/components/Settings/Overlays/index.tsx
 msgid "Failed to process overlays"
 msgstr "Impossibile elaborare le sovrapposizioni"
+
+#: src/components/Common/MediaCard/MediaModal/MediaStoragePanel.tsx
+msgid "Failed to read"
+msgstr ""
 
 #: src/components/Settings/Metadata/index.tsx
 msgid "Failed to refresh {providerTitle} metadata"
@@ -2906,10 +2910,6 @@ msgstr "Operatore"
 msgid "Options"
 msgstr "Opzioni"
 
-#: src/components/Common/MediaCard/MediaModal/MediaStoragePanel.tsx
-msgid "Other episodes"
-msgstr ""
-
 #: src/components/VersionStatus/index.tsx
 msgid "Out of Date"
 msgstr "Non aggiornato"
@@ -3488,10 +3488,6 @@ msgstr "Stagione"
 msgid "season {itemNumber}"
 msgstr "stagione {itemNumber}"
 
-#: src/components/Common/MediaCard/MediaModal/MediaStoragePanel.tsx
-msgid "Season {seasonNumber}"
-msgstr ""
-
 #: src/components/Collection/CollectionItem/index.tsx
 #: src/components/Common/MediaActionModal.tsx
 #: src/components/Rules/RuleGroup/AddModal/index.tsx
@@ -3791,10 +3787,6 @@ msgstr "Le dimensioni sono stime dei byte su disco e potrebbero non riflettere c
 #: src/components/Rules/Rule/RuleCreator/RuleInput/index.tsx
 msgid "Smaller"
 msgstr "Minore"
-
-#: src/components/Common/MediaCard/MediaModal/MediaStoragePanel.tsx
-msgid "Some file information could not be read, so the total may be incomplete."
-msgstr ""
 
 #: src/components/Rules/Rule/RuleCreator/index.tsx
 msgid "Some incomplete rules won't be saved"

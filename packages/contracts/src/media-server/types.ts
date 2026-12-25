@@ -28,6 +28,9 @@ export interface MediaFile {
  */
 export interface MediaSource {
   files?: MediaFile[]
+  /** Files the source spans, set where the server lists fewer: Jellyfin and
+   * Emby list only the first file of a movie split into parts. */
+  partCount?: number
   id: string
   duration: number
   bitrate?: number
@@ -150,35 +153,6 @@ export interface MaintainerrMediaStatusEntry {
 export interface MaintainerrMediaStatusDetails {
   excludedFrom: MaintainerrMediaStatusEntry[]
   manuallyAddedTo: MaintainerrMediaStatusEntry[]
-}
-
-/**
- * A file of the item, or of an episode below it, as the media details show it.
- * The season fields are set only on files read through a show or season.
- */
-export interface MediaStorageFile extends MediaFile {
-  itemId: string
-  title: string
-  sourceId: string
-  episodeNumber?: number
-  seasonId?: string
-  seasonNumber?: number
-  seasonTitle?: string
-  videoResolution?: string
-  videoCodec?: string
-  audioCodec?: string
-  container?: string
-}
-
-export interface MediaStorageDetails {
-  itemType?: MediaItemType
-  /** Every read succeeded and every file reported a size. */
-  complete: boolean
-  /** Sum of the known sizes; null when nothing is known. */
-  sizeBytes: number | null
-  /** A show's or season's own folder. */
-  folder?: string
-  files: MediaStorageFile[]
 }
 
 /**

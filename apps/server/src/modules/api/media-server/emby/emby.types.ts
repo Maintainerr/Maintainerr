@@ -86,6 +86,8 @@ export interface EmbyBaseItemDto {
   BackdropImageTags?: string[];
   UserData?: EmbyUserItemData;
   MediaSources?: EmbyMediaSource[];
+  /** Set on a video split into parts; its media source lists only the first. */
+  PartCount?: number;
   Genres?: string[];
   GenreItems?: EmbyGenre[];
   Tags?: string[];

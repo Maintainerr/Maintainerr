@@ -15,7 +15,7 @@ import {
   MediaServerStatus,
   MediaSortOrder,
   mediaSortOrders,
-  MediaStorageDetails,
+  MediaStorageSummary,
   MediaUser,
   PagedResult,
   UpdateCollectionParams,
@@ -43,7 +43,7 @@ import { MediaServerSetupGuard } from './guards';
 import { MediaItemEnrichmentService } from './media-item-enrichment.service';
 import { MediaServerFactory } from './media-server.factory';
 import { IMediaServerService } from './media-server.interface';
-import { getMediaStorageDetails } from './media-storage.util';
+import { getMediaStorageSummary } from './media-storage.util';
 
 const mediaLibrarySortQuerySchema = z.enum(mediaLibrarySortFields).optional();
 const mediaSortOrderQuerySchema = z.enum(mediaSortOrders).optional();
@@ -384,11 +384,11 @@ export class MediaServerController {
   }
 
   @Get('meta/:id/storage')
-  async getStorageDetails(
+  async getStorageSummary(
     @Param('id') id: string,
-  ): Promise<MediaStorageDetails> {
+  ): Promise<MediaStorageSummary> {
     const mediaServer = await this.mediaServerFactory.getService();
-    return getMediaStorageDetails(mediaServer, id);
+    return getMediaStorageSummary(mediaServer, id);
   }
 
   @Get('meta/:id/maintainerr-status')

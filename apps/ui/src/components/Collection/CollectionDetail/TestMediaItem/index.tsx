@@ -13,7 +13,6 @@ import Modal from '../../../Common/Modal'
 import PendingButton from '../../../Common/PendingButton'
 import SearchMediaItem, { IMediaOptions } from '../../../Common/SearchMediaITem'
 import { Select } from '../../../Forms/Select'
-import { copyToClipboard } from '../../../../utils/copyToClipboard'
 
 interface ITestMediaItem {
   onCancel: () => void
@@ -174,11 +173,33 @@ const TestMediaItem = (props: ITestMediaItem) => {
     return null
   }
 
-  const copyOutput = async () => {
+  const copyToClipboard = async () => {
     const value = (editorRef.current as any)?.getValue?.()
     if (!value?.trim()) return
 
-    await copyToClipboard(value)
+    try {
+      if (navigator.clipboard && window.isSecureContext) {
+        await navigator.clipboard.writeText(value)
+      } else {
+        throw new Error('Clipboard not available')
+      }
+      toast.success(t`Copied to clipboard`)
+    } catch {
+      try {
+        const textarea = document.createElement('textarea')
+        textarea.value = value
+        textarea.style.position = 'fixed'
+        textarea.style.opacity = '0'
+        document.body.appendChild(textarea)
+        textarea.focus()
+        textarea.select()
+        document.execCommand('copy')
+        document.body.removeChild(textarea)
+        toast.success(t`Copied to clipboard`)
+      } catch {
+        toast.error(t`Failed to copy to clipboard`)
+      }
+    }
   }
 
   return (
@@ -291,7 +312,7 @@ const TestMediaItem = (props: ITestMediaItem) => {
             </span>
             {comparisonResult && (
               <button
-                onClick={copyOutput}
+                onClick={copyToClipboard}
                 title={t`Copy to clipboard`}
                 aria-label={t`Copy to clipboard`}
               >

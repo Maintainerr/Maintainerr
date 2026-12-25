@@ -166,6 +166,19 @@ describe('EmbyMapper', () => {
       ).toBe('/media/movies/Movie A (2021)/Movie A (2021).mkv');
     });
 
+    // A movie split into parts lists only its first part as a source.
+    it('keeps how many parts a split source spans', () => {
+      const result = EmbyMapper.toMediaItem({
+        ...baseItem,
+        PartCount: 2,
+        MediaSources: [
+          { Id: 'a', Path: '/media/Movie - part1.mp4', Size: 100 },
+        ],
+      });
+
+      expect(result.mediaSources[0].partCount).toBe(2);
+    });
+
     // A remote or .strm source reports its stream URL as the path, and that
     // URL can carry credentials.
     it('lists each source file with its size, but never a stream URL', () => {

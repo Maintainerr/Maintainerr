@@ -168,10 +168,6 @@ msgstr "{elementCount, plural, other {# 個元素}}"
 msgid "{enabledAgentCount, plural, one {# agent enabled} other {# agents enabled}}"
 msgstr "{enabledAgentCount, plural, other {已啟用 # 個通知代理程式}}"
 
-#: src/components/Common/MediaCard/MediaModal/MediaStoragePanel.tsx
-msgid "{fileCount, plural, one {# file} other {# files}}"
-msgstr ""
-
 #: src/components/OverlayEditor/PropertiesPanel.tsx
 msgid "{formatList} - up to {imageUploadMaxLabel}."
 msgstr "{formatList}，上限為 {imageUploadMaxLabel}。"
@@ -677,6 +673,10 @@ msgstr "布林值"
 msgid "bottom"
 msgstr "底部"
 
+#: src/components/Common/MediaCard/MediaModal/MediaStoragePanel.tsx
+msgid "Calculate"
+msgstr ""
+
 #: src/components/Layout/NavBar/index.tsx
 msgid "Calendar"
 msgstr "行事曆"
@@ -959,6 +959,8 @@ msgstr "包含（清單完全相符）"
 msgid "Contains (Partial list match)"
 msgstr "包含（清單部分相符）"
 
+#: src/components/Collection/CollectionDetail/TestMediaItem/index.tsx
+#: src/components/Common/YamlImporterModal/index.tsx
 #: src/utils/copyToClipboard.ts
 msgid "Copied to clipboard"
 msgstr "已複製到剪貼簿"
@@ -1641,6 +1643,8 @@ msgstr "無法連接 Tracearr，請確認 URL 與 API 金鑰。"
 msgid "Failed to connect to TVDB. Verify the API key."
 msgstr "無法連接 TVDB，請確認 API 金鑰。"
 
+#: src/components/Collection/CollectionDetail/TestMediaItem/index.tsx
+#: src/components/Common/YamlImporterModal/index.tsx
 #: src/utils/copyToClipboard.ts
 msgid "Failed to copy to clipboard"
 msgstr "複製到剪貼簿失敗"
@@ -1701,10 +1705,6 @@ msgstr "載入 {providerTitle} 設定失敗"
 msgid "Failed to load collection. Check logs for details."
 msgstr "載入收藏集失敗，請查看日誌了解詳細資訊。"
 
-#: src/components/Common/MediaCard/MediaModal/MediaStoragePanel.tsx
-msgid "Failed to load file information"
-msgstr ""
-
 #: src/components/Settings/ExternalServiceSettingsPage.tsx
 msgid "Failed to load options."
 msgstr "載入選項失敗。"
@@ -1728,6 +1728,10 @@ msgstr "預覽切換結果失敗"
 #: src/components/Settings/Overlays/index.tsx
 msgid "Failed to process overlays"
 msgstr "處理覆蓋圖層失敗"
+
+#: src/components/Common/MediaCard/MediaModal/MediaStoragePanel.tsx
+msgid "Failed to read"
+msgstr ""
 
 #: src/components/Settings/Metadata/index.tsx
 msgid "Failed to refresh {providerTitle} metadata"
@@ -2904,10 +2908,6 @@ msgstr "運算子"
 msgid "Options"
 msgstr "選項"
 
-#: src/components/Common/MediaCard/MediaModal/MediaStoragePanel.tsx
-msgid "Other episodes"
-msgstr ""
-
 #: src/components/VersionStatus/index.tsx
 msgid "Out of Date"
 msgstr "版本過舊"
@@ -3486,10 +3486,6 @@ msgstr "季"
 msgid "season {itemNumber}"
 msgstr "第 {itemNumber} 季"
 
-#: src/components/Common/MediaCard/MediaModal/MediaStoragePanel.tsx
-msgid "Season {seasonNumber}"
-msgstr ""
-
 #: src/components/Collection/CollectionItem/index.tsx
 #: src/components/Common/MediaActionModal.tsx
 #: src/components/Rules/RuleGroup/AddModal/index.tsx
@@ -3789,10 +3785,6 @@ msgstr "容量是磁碟上位元組數的估計值，可能無法完整反映硬
 #: src/components/Rules/Rule/RuleCreator/RuleInput/index.tsx
 msgid "Smaller"
 msgstr "小於"
-
-#: src/components/Common/MediaCard/MediaModal/MediaStoragePanel.tsx
-msgid "Some file information could not be read, so the total may be incomplete."
-msgstr ""
 
 #: src/components/Rules/Rule/RuleCreator/index.tsx
 msgid "Some incomplete rules won't be saved"

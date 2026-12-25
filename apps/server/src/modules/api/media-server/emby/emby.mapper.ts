@@ -12,9 +12,9 @@ import {
   type MediaSource,
   type MediaUser,
   type WatchRecord,
+  toLocalMediaPath,
 } from '@maintainerr/contracts';
 import { addProviderId, emptyProviderIds } from '../media-provider-ids.utils';
-import { toLocalMediaPath } from '../media-storage.util';
 import { EMBY_TICKS_PER_MS } from './emby.constants';
 import type {
   EmbyBaseItemDto,
@@ -133,7 +133,10 @@ export class EmbyMapper {
         ? new Date(extras.DateLastSaved)
         : undefined,
       providerIds: EmbyMapper.extractProviderIds(item.ProviderIds),
-      mediaSources: EmbyMapper.toMediaSources(item.MediaSources),
+      mediaSources: EmbyMapper.toMediaSources(
+        item.MediaSources,
+        item.PartCount,
+      ),
       path: item.Path || undefined,
       library: {
         id: item.ParentId || '',
@@ -272,6 +275,7 @@ export class EmbyMapper {
 
   private static toMediaSources(
     sources?: EmbyMediaSource[] | null,
+    partCount?: number | null,
   ): MediaSource[] {
     if (!sources || !Array.isArray(sources)) {
       return [];
@@ -310,6 +314,8 @@ export class EmbyMapper {
             sizeBytes: source.Size ?? undefined,
           },
         ],
+        // The source lists only the first part, and its size alone.
+        partCount: partCount && partCount > 1 ? partCount : undefined,
       };
     });
   }
