@@ -642,61 +642,25 @@ describe('CollectionsController', () => {
     });
   });
 
-  // /handle keeps the countdown and only /trigger may ignore it: swapping the
-  // two would run a delete on members that are not due yet.
-  describe.each([
-    ['handleOneCollection', false],
-    ['triggerOneCollection', true],
-  ] as const)('%s', (method, ignoreCountdown) => {
-    it('starts a run for that collection only', async () => {
-      const collection = createCollection({ id: 7 });
-      collectionsService.getCollectionRecord.mockResolvedValue(collection);
-      collectionWorkerService.executeForCollection.mockResolvedValue();
-
-      await controller[method](7);
-
-      expect(collectionWorkerService.executeForCollection).toHaveBeenCalledWith(
-        collection,
-        ignoreCountdown,
-      );
-      expect(collectionWorkerService.execute).not.toHaveBeenCalled();
-    });
-
-    it('answers 404 for a missing collection', async () => {
-      collectionsService.getCollectionRecord.mockResolvedValue(null);
-
-      await expect(controller[method](7)).rejects.toBeInstanceOf(
-        NotFoundException,
-      );
-      expect(
-        collectionWorkerService.executeForCollection,
-      ).not.toHaveBeenCalled();
-    });
-
-    it('answers 409 while the collection handler is running', async () => {
-      collectionsService.getCollectionRecord.mockResolvedValue(
-        createCollection({ id: 7 }),
-      );
-      collectionWorkerService.isRunning.mockReturnValue(true);
-
-      await expect(controller[method](7)).rejects.toBeInstanceOf(
-        ConflictException,
-      );
-      expect(
-        collectionWorkerService.executeForCollection,
-      ).not.toHaveBeenCalled();
-    });
-  });
-
-  it('refuses to ignore the countdown while rules are running', async () => {
-    collectionsService.getCollectionRecord.mockResolvedValue(
-      createCollection({ id: 7 }),
+  it('hands only that collection to the handler, and not while it runs', async () => {
+    const collection = createCollection({ id: 7 });
+    collectionsService.getCollectionRecord.mockImplementation(async (id) =>
+      id === 7 ? collection : null,
     );
-    executionLock.isRuleQueueProcessing.mockReturnValue(true);
+    collectionWorkerService.executeForCollection.mockResolvedValue();
 
-    await expect(controller.triggerOneCollection(7)).rejects.toBeInstanceOf(
-      ConflictException,
+    await controller.handleOneCollection(7);
+    await expect(controller.handleOneCollection(8)).rejects.toBeInstanceOf(
+      NotFoundException,
     );
-    expect(collectionWorkerService.executeForCollection).not.toHaveBeenCalled();
+    collectionWorkerService.isRunning.mockReturnValue(true);
+    await expect(controller.handleOneCollection(7)).rejects.toMatchObject({
+      status: 409,
+    });
+
+    expect(collectionWorkerService.executeForCollection.mock.calls).toEqual([
+      [collection],
+    ]);
+    expect(collectionWorkerService.execute).not.toHaveBeenCalled();
   });
 });

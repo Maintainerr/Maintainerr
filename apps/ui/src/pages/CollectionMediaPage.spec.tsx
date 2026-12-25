@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor } from '../test-utils/render'
+import { fireEvent, render, screen, waitFor } from '../test-utils/render'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { toast } from 'react-toastify'
 import type { ICollection } from '../components/Collection'
@@ -22,14 +22,6 @@ const outletContext = {
 
 vi.mock('../utils/ApiHandler', () => ({
   default: vi.fn(),
-}))
-
-// The hook has its own spec; this only lets a test end a run.
-let finishCollectionRun = () => {}
-vi.mock('../hooks/useCollectionHandlerFinished', () => ({
-  default: (onFinished: () => void) => {
-    finishCollectionRun = onFinished
-  },
 }))
 
 // The shared modal has its own spec; this only hands back an outcome.
@@ -294,28 +286,5 @@ describe('CollectionMediaPage', () => {
         "1 item excluded. 1 item could not be excluded (not in this collection's library); the failed items stay selected.",
       )
     })
-  })
-
-  it('reloads the cards when a collection run ends', async () => {
-    let handled = false
-    vi.mocked(GetApiHandler).mockImplementation(async (path: string) => ({
-      totalSize: handled ? 1 : 2,
-      items: path.includes('/content/1?')
-        ? handled
-          ? [buildMediaItem('movie-2')]
-          : [buildMediaItem('movie-1'), buildMediaItem('movie-2')]
-        : [],
-    }))
-    vi.mocked(useMediaServerType).mockReturnValue({
-      mediaServerType: undefined,
-    } as unknown as ReturnType<typeof useMediaServerType>)
-    render(<CollectionMediaPage />)
-    await waitFor(() => expect(screen.getByText('Item movie-1')).toBeTruthy())
-
-    handled = true
-    act(() => finishCollectionRun())
-
-    await waitFor(() => expect(screen.queryByText('Item movie-1')).toBeNull())
-    expect(screen.getByText('Item movie-2')).toBeTruthy()
   })
 })

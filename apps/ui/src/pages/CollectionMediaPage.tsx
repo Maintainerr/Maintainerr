@@ -1,5 +1,6 @@
 import { useLingui } from '@lingui/react/macro'
 import {
+  MaintainerrEvent,
   MediaServerFeature,
   supportsFeature,
   type MediaItem,
@@ -17,7 +18,7 @@ import {
 } from '../components/Common/MediaLibrarySortControl'
 import PageControlRow from '../components/Common/PageControlRow'
 import OverviewContent from '../components/Overview/Content'
-import useCollectionHandlerFinished from '../hooks/useCollectionHandlerFinished'
+import { useEvent } from '../contexts/events-context'
 import useInfinitePaginatedList from '../hooks/useInfinitePaginatedList'
 import useMediaSelection from '../hooks/useMediaSelection'
 import { useMediaServerType } from '../hooks/useMediaServerType'
@@ -128,10 +129,23 @@ const CollectionMediaPage = () => {
     onReset: resetMedia,
   })
 
-  // The run removes the members it handled from the collection.
-  useCollectionHandlerFinished(() => {
-    resetSelection()
-    resetAndLoad()
+  // A run can take items off this list, also along with those of another
+  // collection. When all of them are still members, the picks, the scroll
+  // position and open dialogs have to stay.
+  const [listResets, setListResets] = useState(0)
+  useEvent(MaintainerrEvent.CollectionHandler_Finished, async () => {
+    const members = await GetApiHandler<ICollectionMedia[]>(
+      `/collections/media?collectionId=${id}`,
+    ).catch(() => null)
+    const memberIds = new Set(members?.map((item) => item.mediaServerId))
+    if (
+      members &&
+      mediaRef.current.some((item) => !memberIds.has(item.mediaServerId))
+    ) {
+      resetSelection()
+      resetAndLoad()
+      setListResets((resets) => resets + 1)
+    }
   })
 
   const handleSortChange = (nextSortValue: string) => {
@@ -191,6 +205,8 @@ const CollectionMediaPage = () => {
         actionsClassName="justify-center sm:justify-start"
         actions={
           <MediaSelectionActions
+            // Closes its dialog, whose picks are gone.
+            key={listResets}
             selectionMode={selectionMode}
             onToggleSelectionMode={toggleSelectionMode}
             selectedIds={selectedIds}

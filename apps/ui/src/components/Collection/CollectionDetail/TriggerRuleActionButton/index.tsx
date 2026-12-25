@@ -1,4 +1,4 @@
-import { LightningBoltIcon } from '@heroicons/react/solid'
+import { PlayIcon } from '@heroicons/react/solid'
 import { t as globalT } from '@lingui/core/macro'
 import { Trans, useLingui } from '@lingui/react/macro'
 import { effectiveArrAction, ServarrAction } from '@maintainerr/contracts'
@@ -17,7 +17,7 @@ interface TriggerRuleActionButtonProps {
   buttonLabel?: string
 }
 
-export const getActionSummary = (collection: ICollection) => {
+const getActionSummary = (collection: ICollection) => {
   // Sportarr-managed collections hold leagues/events rather than shows.
   const isSportarr = collection.sportarrSettingsId != null
   // What the handler runs: Radarr's "unmonitor and delete existing" deletes.
@@ -87,8 +87,8 @@ const TriggerRuleActionButton = ({
   return (
     <ConfirmActionButton
       buttonLabel={buttonLabel ?? t`Trigger Rule Action`}
-      buttonIcon={<LightningBoltIcon className="mr-2 h-4 w-4" />}
-      buttonType="danger"
+      buttonIcon={<PlayIcon className="mr-2 h-4 w-4" />}
+      buttonType="primary"
       modalTitle={t`Trigger Rule Action`}
       confirmLabel={t`Trigger now`}
       pendingLabel={t`Triggering...`}

@@ -70,18 +70,10 @@ export abstract class TaskBase
   // implement this on subclasses to do things in onApplicationBootstrap
   protected onBootstrapHook() {}
 
-  public async execute(abortController?: AbortController) {
-    return this.executeWith(
-      (signal) => this.executeTask(signal),
-      abortController,
-    );
-  }
-
-  /** Runs another body of this task with the same running state and abort. */
-  protected async executeWith(
-    task: (abortSignal: AbortSignal) => Promise<void>,
+  public async execute(
     abortController?: AbortController,
-  ): Promise<void> {
+    task = (abortSignal: AbortSignal) => this.executeTask(abortSignal),
+  ) {
     if (this.isRunning()) {
       this.logger.log(
         `Another instance of the ${this.name} task is currently running. Skipping this execution`,

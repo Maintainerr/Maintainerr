@@ -820,8 +820,7 @@ msgstr "Коллекция {collectionId}"
 msgid "Collection Handler"
 msgstr "Обработчик коллекций"
 
-#: src/components/Collection/CollectionDetail/HandleCollectionButton.tsx
-#: src/pages/CollectionsListPage.tsx
+#: src/utils/handleCollections.ts
 msgid "Collection handling is already running."
 msgstr "Обработка коллекций уже выполняется."
 
@@ -1544,10 +1543,6 @@ msgstr "Сначала исключённые"
 msgid "Excluded From"
 msgstr "Исключено из"
 
-#: src/components/Collection/CollectionDetail/TriggerCollectionActionsButton.tsx
-msgid "Excluded items, items that are playing and items added today are skipped."
-msgstr ""
-
 #: src/components/Collection/CollectionDetail/RemoveFromCollectionButton/index.tsx
 msgid "Excluding..."
 msgstr "Исключение..."
@@ -1678,8 +1673,7 @@ msgstr "Не удалось отправить уведомление."
 msgid "Failed to import template"
 msgstr "Не удалось импортировать шаблон"
 
-#: src/components/Collection/CollectionDetail/HandleCollectionButton.tsx
-#: src/pages/CollectionsListPage.tsx
+#: src/utils/handleCollections.ts
 msgid "Failed to initiate collection handling."
 msgstr "Не удалось запустить обработку коллекций."
 
@@ -1778,10 +1772,6 @@ msgstr "Не удалось проверить медиа"
 #: src/components/Collection/CollectionDetail/TriggerRuleActionButton/index.tsx
 msgid "Failed to trigger the collection action for this item."
 msgstr "Не удалось запустить действие коллекции для этого элемента."
-
-#: src/components/Collection/CollectionDetail/TriggerCollectionActionsButton.tsx
-msgid "Failed to trigger the rule actions for this collection."
-msgstr ""
 
 #: src/components/Settings/Servarr/ServarrServerCard.tsx
 msgid "Failed to update {serviceName} settings."
@@ -2050,13 +2040,9 @@ msgstr "Неактивно"
 msgid "Info"
 msgstr "Инфо"
 
-#: src/pages/CollectionsListPage.tsx
+#: src/utils/handleCollections.ts
 msgid "Initiated collection handling in the background."
 msgstr "Обработка коллекций запущена в фоне."
-
-#: src/components/Collection/CollectionDetail/HandleCollectionButton.tsx
-msgid "Initiated handling of {collectionTitle} in the background."
-msgstr ""
 
 #: src/components/Rules/RuleGroup/AddModal/index.tsx
 msgid "Invalid action"
@@ -2082,10 +2068,6 @@ msgstr "Элементы"
 #: src/components/StorageMetrics/index.tsx
 msgid "Items handled"
 msgstr "Обработано элементов"
-
-#: src/components/Collection/CollectionDetail/TriggerCollectionActionsButton.tsx
-msgid "Items whose action succeeds <0>will be removed from the collection right away</0> instead of waiting for the normal schedule."
-msgstr ""
 
 #: src/components/Services/mediaServerOptions.ts
 msgid "Jellyfin Media Server"
@@ -3843,10 +3825,6 @@ msgstr "Начать выполнение"
 msgid "Start typing..."
 msgstr "Начните вводить..."
 
-#: src/components/Collection/CollectionDetail/TriggerCollectionActionsButton.tsx
-msgid "Started the rule actions for {collectionTitle} in the background."
-msgstr ""
-
 #: src/components/Collection/CollectionItem/index.tsx
 #: src/components/Rules/RuleGroup/index.tsx
 #: src/components/StorageMetrics/index.tsx
@@ -4232,10 +4210,6 @@ msgstr "Этот элемент исключён <0>глобально</0>. Сн
 msgid "This server is currently being used by the following rules:"
 msgstr "Этот сервер сейчас используется следующими правилами:"
 
-#: src/components/Collection/CollectionDetail/TriggerCollectionActionsButton.tsx
-msgid "This will immediately run the collection action for each item in <0>{collectionTitle}</0>:<1> {actionSummary}</1>."
-msgstr ""
-
 #: src/components/Collection/CollectionDetail/TriggerRuleActionButton/index.tsx
 msgid "This will immediately run the collection action for this item:<0> {actionSummary}</0>."
 msgstr "Это немедленно выполнит действие коллекции для этого элемента:<0> {actionSummary}</0>."
@@ -4332,7 +4306,6 @@ msgstr "Не удалось обновить настройки Tracearr"
 msgid "Transform"
 msgstr "Трансформация"
 
-#: src/components/Collection/CollectionDetail/TriggerCollectionActionsButton.tsx
 #: src/components/Collection/CollectionDetail/TriggerRuleActionButton/index.tsx
 msgid "Trigger now"
 msgstr "Запустить сейчас"
@@ -4341,11 +4314,6 @@ msgstr "Запустить сейчас"
 msgid "Trigger Rule Action"
 msgstr "Запустить действие правила"
 
-#: src/components/Collection/CollectionDetail/TriggerCollectionActionsButton.tsx
-msgid "Trigger Rule Actions"
-msgstr ""
-
-#: src/components/Collection/CollectionDetail/TriggerCollectionActionsButton.tsx
 #: src/components/Collection/CollectionDetail/TriggerRuleActionButton/index.tsx
 msgid "Triggering..."
 msgstr "Запуск..."

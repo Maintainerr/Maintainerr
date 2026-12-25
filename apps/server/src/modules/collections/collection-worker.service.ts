@@ -9,7 +9,7 @@ import {
 import { Injectable } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { InjectRepository } from '@nestjs/typeorm';
-import { LessThan, LessThanOrEqual, Repository } from 'typeorm';
+import { LessThanOrEqual, Repository } from 'typeorm';
 import { delay } from '../../utils/delay';
 import type { IMediaServerService } from '../api/media-server/media-server.interface';
 import { MediaServerFactory } from '../api/media-server/media-server.factory';
@@ -61,12 +61,6 @@ const effectiveDeletionWindow = (collection: Collection): number | null =>
   collection.arrAction === ServarrAction.CHANGE_QUALITY_PROFILE
     ? 0
     : (collection.deleteAfterDays ?? null);
-
-const startOfToday = (): Date => {
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
-  return today;
-};
 
 @Injectable()
 export class CollectionWorkerService extends TaskBase {
@@ -220,34 +214,17 @@ export class CollectionWorkerService extends TaskBase {
     }
   }
 
-  /**
-   * Handles one collection in the same run as a scheduled one, so its active
-   * status, Do Nothing, exclusions, failed rule evaluations, active playback
-   * and the trash hold all still apply. `ignoreCountdown` makes every member
-   * added before today due, as Trigger Rule Action does for a single item.
-   */
-  public executeForCollection(
-    collection: Pick<Collection, 'id' | 'title'>,
-    ignoreCountdown: boolean,
-  ): Promise<void> {
-    return this.executeWith(() =>
-      this.handleCollections({ ...collection, ignoreCountdown }),
-    );
-  }
-
   protected executeTask(): Promise<void> {
     return this.handleCollections();
   }
 
-  private async handleCollections(scope?: {
-    id: number;
-    title: string;
-    ignoreCountdown: boolean;
-  }): Promise<void> {
-    const target = scope ? `collection '${scope.title}'` : 'all collections';
-    const handled = scope
-      ? `Collection '${scope.title}' handled`
-      : 'All collections handled';
+  /** The scheduled run, for one collection. */
+  public executeForCollection(only: Collection): Promise<void> {
+    return this.execute(undefined, () => this.handleCollections(only));
+  }
+
+  private async handleCollections(only?: Collection): Promise<void> {
+    const target = only ? `collection '${only.title}'` : 'all collections';
     this.eventEmitter.emit(
       MaintainerrEvent.CollectionHandler_Started,
       new CollectionHandlerStartedEventDto(`Started handling of ${target}`),
@@ -295,7 +272,7 @@ export class CollectionWorkerService extends TaskBase {
 
       // loop over all active collections
       const collections = await this.collectionRepo.find({
-        where: { isActive: true, ...(scope ? { id: scope.id } : {}) },
+        where: { isActive: true, ...(only && { id: only.id }) },
       });
 
       const collectionsToHandle = collections.filter((collection) => {
@@ -312,10 +289,7 @@ export class CollectionWorkerService extends TaskBase {
         // delete date, the collection card shows "Never", and the overlay
         // processor draws no countdown. Only the due query read it as 0, which
         // made the danger date now and every member due at once.
-        if (
-          !scope?.ignoreCountdown &&
-          effectiveDeletionWindow(collection) == null
-        ) {
+        if (effectiveDeletionWindow(collection) == null) {
           noWindowCollectionCount++;
           this.logger.log(
             `Skipping collection '${collection.title}' as it has no 'take action after days' set`,
@@ -351,12 +325,7 @@ export class CollectionWorkerService extends TaskBase {
           await this.collectionMediaRepo.find({
             where: {
               collectionId: collection.id,
-              // A member is dated by day only, so one added or postponed
-              // today cannot be told from one added a second ago: those stay
-              // for a run that keeps the countdown.
-              addDate: scope?.ignoreCountdown
-                ? LessThan(startOfToday())
-                : LessThanOrEqual(dangerDate),
+              addDate: LessThanOrEqual(dangerDate),
             },
           })
         ).filter(
@@ -366,7 +335,13 @@ export class CollectionWorkerService extends TaskBase {
               !media.ruleEvaluationFailed),
         );
 
-        await this.collectionHandler.forgetFormerMatches(collection, dueMedia);
+        // Always for one collection: no sports collection that shares a member
+        // is read before it.
+        await this.collectionHandler.forgetFormerMatches(
+          collection,
+          dueMedia,
+          !!only,
+        );
 
         const eligibleMedia = await this.dropExcludedMedia(
           mediaServer,
@@ -612,7 +587,7 @@ export class CollectionWorkerService extends TaskBase {
               );
 
               this.logger.log(
-                `${handled}. Triggered Seerr's availability-sync because media was altered`,
+                `Finished handling of ${target}. Triggered Seerr's availability-sync because media was altered`,
               );
             } catch (error) {
               this.logger.error(`Failed to trigger Seerr's availability-sync`);
@@ -621,12 +596,12 @@ export class CollectionWorkerService extends TaskBase {
           });
         }
       } else {
-        this.logger.log(`${handled}. No data was altered`);
+        this.logger.log(`Finished handling of ${target}. No data was altered`);
       }
 
-      // Update cached total size for the collections this run covered
+      // Update cached total size for the collections of this run
       this.logger.log('Updating collection size cache...');
-      const allCollections = scope ? [scope] : await this.collectionRepo.find();
+      const allCollections = only ? [only] : await this.collectionRepo.find();
       for (const collection of allCollections) {
         try {
           await this.collectionsService.updateCollectionTotalSize(

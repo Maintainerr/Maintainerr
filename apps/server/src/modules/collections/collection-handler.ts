@@ -72,13 +72,14 @@ export class CollectionHandler {
   /**
    * A league is found by the show's current match. So before members of a
    * sports collection are handled, their cached metadata and that of their
-   * shows goes. That of all other items stays.
+   * shows goes. That of all other items stays, unless `always` is set.
    */
   public async forgetFormerMatches(
     collection: Collection,
     media: CollectionMedia[],
+    always = false,
   ): Promise<void> {
-    if (!actsThroughSportarr(collection)) {
+    if (!always && !actsThroughSportarr(collection)) {
       return;
     }
 

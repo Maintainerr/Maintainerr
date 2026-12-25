@@ -1,6 +1,6 @@
-import { BeakerIcon } from '@heroicons/react/solid'
 import { t as globalT } from '@lingui/core/macro'
 import { useLingui } from '@lingui/react/macro'
+import { MaintainerrEvent } from '@maintainerr/contracts'
 import { lazy, useEffect, useState } from 'react'
 import { Outlet, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { toast } from 'react-toastify'
@@ -8,12 +8,11 @@ import { useCollection } from '../api/collections'
 import { useRuleGroupForCollection } from '../api/rules'
 import { ICollection } from '../components/Collection'
 import HandleCollectionButton from '../components/Collection/CollectionDetail/HandleCollectionButton'
-import TriggerCollectionActionsButton from '../components/Collection/CollectionDetail/TriggerCollectionActionsButton'
-import Button from '../components/Common/Button'
+import ExecuteButton from '../components/Common/ExecuteButton'
 import LazyModalBoundary from '../components/Common/LazyModalBoundary'
 import LoadingSpinner from '../components/Common/LoadingSpinner'
 import TabbedLinks, { TabbedRoute } from '../components/Common/TabbedLinks'
-import useCollectionHandlerFinished from '../hooks/useCollectionHandlerFinished'
+import { useEvent } from '../contexts/events-context'
 import { prefetchRoute } from '../utils/routePrefetch'
 import { logClientError } from '../utils/ClientLogger'
 
@@ -49,11 +48,10 @@ const CollectionDetailPage = () => {
     data: collection,
     error: collectionError,
     isLoading,
-    refetch: refetchCollection,
+    refetch,
   } = useCollection(id)
 
-  // The Info tab's counts and the cards' sizes come from here.
-  useCollectionHandlerFinished(() => void refetchCollection())
+  useEvent(MaintainerrEvent.CollectionHandler_Finished, () => refetch())
 
   useEffect(() => {
     if (!collectionError) {
@@ -104,7 +102,7 @@ const CollectionDetailPage = () => {
     void prefetchRoute(`/collections/${id}/${tab}`)
   }
 
-  if (collectionError) {
+  if (collectionError && !collection) {
     return null
   }
 
@@ -124,26 +122,18 @@ const CollectionDetailPage = () => {
         {/* Test Media belongs to this collection's rules, so it sits with its
             title: the same place on every tab, and out of the pinned row that
             carries the media actions. */}
-        <div className="m-auto mb-3 flex w-full flex-wrap items-center justify-center gap-3 sm:justify-start">
-          <h1 className="min-w-48 flex-1 basis-48 truncate text-center text-lg font-bold text-zinc-200 sm:text-left">
+        <div className="m-auto mb-3 flex w-full flex-wrap items-center justify-center gap-3">
+          <h1 className="flex min-w-28 flex-1 justify-center overflow-hidden text-lg font-bold text-ellipsis whitespace-nowrap text-zinc-200 sm:m-0 sm:justify-start xl:m-0">
             {collection.title}
           </h1>
-          {/* When the row gets too narrow, the buttons move below the title
-              together instead of squeezing it. Ordered by how much they do,
-              from changing nothing to acting on every member. */}
-          <div className="flex flex-wrap justify-center gap-3">
-            {ruleGroup?.useRules ? (
-              <Button
-                className="h-9 shrink-0 text-base! font-semibold"
-                onClick={() => setMediaTestModalOpen(true)}
-              >
-                <BeakerIcon className="mr-1 h-5 w-5" />
-                {t`Test Media`}
-              </Button>
-            ) : null}
-            <HandleCollectionButton collection={collection} />
-            <TriggerCollectionActionsButton collection={collection} />
-          </div>
+          {ruleGroup?.useRules ? (
+            <ExecuteButton
+              className="mx-0 shrink-0"
+              onClick={() => setMediaTestModalOpen(true)}
+              text={t`Test Media`}
+            />
+          ) : null}
+          <HandleCollectionButton collection={collection} />
         </div>
 
         <div>

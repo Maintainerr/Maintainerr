@@ -69,6 +69,7 @@ import {
   CollectionsService,
   PostponeCollectionMediaResult,
 } from './collections.service';
+import { Collection } from './entities/collection.entities';
 
 // How long a postpone waits for an in-flight collection or rule run before
 // giving up. Long enough to ride out a run that is finishing, short enough to
@@ -357,6 +358,10 @@ export class CollectionsController {
 
   @Post('/handle')
   async handleCollection() {
+    this.startHandler();
+  }
+
+  private startHandler(only?: Collection) {
     if (this.collectionWorkerService.isRunning()) {
       throw new HttpException(
         'The collection handler is already running',
@@ -364,14 +369,12 @@ export class CollectionsController {
       );
     }
 
-    this.collectionWorkerService
-      .execute()
-      .catch((error) =>
-        this.logger.error(
-          'Failed to start collection handler execution',
-          error,
-        ),
-      );
+    const run = only
+      ? this.collectionWorkerService.executeForCollection(only)
+      : this.collectionWorkerService.execute();
+    run.catch((error) =>
+      this.logger.error('Failed to start collection handler execution', error),
+    );
   }
 
   @Put('/schedule/update')
@@ -716,52 +719,14 @@ export class CollectionsController {
     );
   }
 
-  // Declared after /media/handle: Express matches routes in order, and
-  // /:id/handle would otherwise take that request with id 'media'.
+  // Below /media/handle, which this path matches too.
   @Post('/:id/handle')
-  @ApiOperation({
-    summary: "Run the action on one collection's due media in the background",
-  })
-  handleOneCollection(@Param('id', ParseIntPipe) id: number) {
-    return this.startCollectionRun(id, false);
-  }
-
-  @Post('/:id/trigger')
-  @ApiOperation({
-    summary:
-      "Run the action on one collection's media in the background, ignoring the countdown",
-  })
-  triggerOneCollection(@Param('id', ParseIntPipe) id: number) {
-    return this.startCollectionRun(id, true);
-  }
-
-  private async startCollectionRun(id: number, ignoreCountdown: boolean) {
+  async handleOneCollection(@Param('id', ParseIntPipe) id: number) {
     const collection = await this.collectionService.getCollectionRecord(id);
-
     if (!collection) {
       throw new NotFoundException('Collection not found');
     }
-
-    // Checked after the lookup, so a run that started meanwhile is refused.
-    // Like /media/handle, ignoring the countdown is refused while rules run:
-    // the run would act on whatever they are adding.
-    if (
-      this.collectionWorkerService.isRunning() ||
-      (ignoreCountdown && this.executionLock.isRuleQueueProcessing())
-    ) {
-      throw new ConflictException(
-        'Collection handling is already running. Try again when the current collection or rule execution finishes.',
-      );
-    }
-
-    this.collectionWorkerService
-      .executeForCollection(collection, ignoreCountdown)
-      .catch((error) =>
-        this.logger.error(
-          'Failed to start collection handler execution',
-          error,
-        ),
-      );
+    this.startHandler(collection);
   }
 
   // ── Custom collection poster ─────────────────────────────────────────────
