@@ -97,7 +97,7 @@ const CollectionMediaPage = () => {
   )
 
   const fetchCollectionMediaPage = useCallback(
-    async (page: number, requestSortParams = sortParams) => {
+    async (page: number, requestSortParams: typeof sortParams) => {
       const query = new URLSearchParams({
         size: `${fetchAmount}`,
         ...(requestSortParams ?? {}),
@@ -112,14 +112,14 @@ const CollectionMediaPage = () => {
           : `/collections/media/${id}/content/${page}?${query.toString()}`,
       )
     },
-    [fetchAmount, id, sortParams],
+    [fetchAmount, id],
   )
 
   const fetchPage = useCallback(
     async (page: number) => {
-      return await fetchCollectionMediaPage(page)
+      return await fetchCollectionMediaPage(page, sortParams)
     },
-    [fetchCollectionMediaPage],
+    [fetchCollectionMediaPage, sortParams],
   )
 
   const {

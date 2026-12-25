@@ -88,7 +88,7 @@ const CollectionExcludions = (props: ICollectionExclusions) => {
   }, [])
 
   const fetchExclusionsPage = useCallback(
-    async (page: number, requestSortParams = sortParams) => {
+    async (page: number, requestSortParams: typeof sortParams) => {
       const query = new URLSearchParams({
         size: `${fetchAmount}`,
         ...(requestSortParams ?? {}),
@@ -103,14 +103,14 @@ const CollectionExcludions = (props: ICollectionExclusions) => {
           : `/collections/exclusions/${props.collection.id}/content/${page}?${query.toString()}`,
       )
     },
-    [fetchAmount, props.collection.id, sortParams],
+    [fetchAmount, props.collection.id],
   )
 
   const fetchPage = useCallback(
     async (page: number) => {
-      return await fetchExclusionsPage(page)
+      return await fetchExclusionsPage(page, sortParams)
     },
-    [fetchExclusionsPage],
+    [fetchExclusionsPage, sortParams],
   )
 
   const {

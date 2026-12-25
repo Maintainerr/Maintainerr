@@ -22,6 +22,7 @@ import { useRequestGeneration } from '../../hooks/useRequestGeneration'
 import { useWatchStatsSortSources } from '../../hooks/useWatchStatsSortSources'
 import { reportBulkOutcome } from '../../utils/bulkOutcome'
 import GetApiHandler from '../../utils/ApiHandler'
+import { waitAfterFailedPage } from '../../utils/uiBehavior'
 import LibrarySwitcher from '../Common/LibrarySwitcher'
 import LoadingSpinner from '../Common/LoadingSpinner'
 import MediaSelectionActions from '../Common/MediaSelectionActions'
@@ -198,15 +199,19 @@ const Overview = () => {
           dataRef.current = nextContent.items
           setData(nextContent.items)
           resetSelection()
+        } else {
+          // The flags below belong to the request that replaced this one.
+          return
         }
       } catch {
         setLibrariesError(true)
       } finally {
         setLibrariesLoading(false)
-        setLoadingExtra(false)
-        setLoading(false)
-        setFetching(false)
       }
+
+      setLoadingExtra(false)
+      setLoading(false)
+      setFetching(false)
     },
     [
       applySelectedLibrary,
@@ -219,14 +224,14 @@ const Overview = () => {
   )
 
   const fetchData = useCallback(
-    async (
+    async function fetchPage(
       libraryId = selectedLibraryRef.current ?? effectiveSelectedLibraryId,
       requestSortParams = sortParams,
       options?: {
         replaceExisting?: boolean
         preservedPageCount?: number
       },
-    ) => {
+    ) {
       if (
         fetchingRef.current ||
         !libraryId ||
@@ -291,9 +296,19 @@ const Overview = () => {
           setFetching(false)
         }
       } catch {
+        const wait = await guardedFetch(waitAfterFailedPage)
+        if (wait.status === 'stale') {
+          return
+        }
+
+        setFetching(false)
+        if (options?.replaceExisting) {
+          // The grid would add its next page to the outgoing cards instead.
+          void fetchPage(libraryId, requestSortParams, options)
+          return
+        }
         setLoadingExtra(false)
         setLoading(false)
-        setFetching(false)
       }
     },
     [

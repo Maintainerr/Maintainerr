@@ -60,6 +60,7 @@ describe('CollectionsController', () => {
   } as unknown as jest.Mocked<ExecutionLockService>;
 
   const collectionHandler = {
+    forgetFormerMatches: jest.fn(),
     handleMedia: jest.fn(),
   } as unknown as jest.Mocked<CollectionHandler>;
 
@@ -167,6 +168,22 @@ describe('CollectionsController', () => {
       expect(collectionsService[write]).not.toHaveBeenCalled();
     },
   );
+
+  it('answers 500 when the update fails', async () => {
+    collectionsService.getCollectionRecord.mockResolvedValue(
+      createCollection({ id: 42 }),
+    );
+    collectionsService.updateCollection.mockResolvedValueOnce(undefined);
+
+    await expect(
+      controller.updateCollection({
+        ...episodeCollection,
+        type: 'movie',
+        arrAction: ServarrAction.DO_NOTHING,
+        id: 42,
+      }),
+    ).rejects.toMatchObject({ status: 500 });
+  });
 
   // No editor offers it, but API clients sent it before #4146 refused it, and
   // Radarr's handler runs it as Delete. The check is shared by every save path.
@@ -397,6 +414,27 @@ describe('CollectionsController', () => {
     expect(executionLock.tryAcquire).toHaveBeenCalledWith(
       RULES_COLLECTIONS_EXECUTION_LOCK_KEY,
     );
+  });
+
+  it('drops a former match before it handles a collection item', async () => {
+    const collection = createCollection();
+    const media = createCollectionMedia(collection);
+    collectionsService.getCollectionRecord.mockResolvedValue(collection);
+    collectionsService.getCollectionMediaRecord.mockResolvedValue(media);
+    collectionHandler.handleMedia.mockImplementation(async () => {
+      expect(collectionHandler.forgetFormerMatches).toHaveBeenCalledWith(
+        collection,
+        [media],
+      );
+      return 'handled';
+    });
+
+    await controller.handleCollectionMedia({
+      collectionId: collection.id,
+      mediaId: media.mediaServerId,
+    });
+
+    expect(collectionHandler.handleMedia).toHaveBeenCalled();
   });
 
   it('rejects item handling when the shared execution lock is already held', async () => {

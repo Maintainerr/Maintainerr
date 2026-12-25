@@ -8,8 +8,8 @@ msgstr ""
 "Language: sv\n"
 "Project-Id-Version: \n"
 "Report-Msgid-Bugs-To: \n"
-"PO-Revision-Date: 2026-09-11 18:21+0000\n"
-"Last-Translator: bittin1ddc447d824349b2 <bittin@reimu.nl>\n"
+"PO-Revision-Date: 2026-12-20 20:19+0000\n"
+"Last-Translator: Daniel Nylander <yeagersthlm2@users.noreply.hosted.weblate.org>\n"
 "Language-Team: Swedish <https://hosted.weblate.org/projects/maintainerr/app/sv/>\n"
 "Plural-Forms: nplurals=2; plural=n != 1;\n"
 
@@ -168,7 +168,7 @@ msgstr "{elementCount, plural, one {# element} other {# element}}"
 
 #: src/components/Services/useServices.tsx
 msgid "{enabledAgentCount, plural, one {# agent enabled} other {# agents enabled}}"
-msgstr ""
+msgstr "{enabledAgentCount, plural, one {# agent aktiverad} other {# agenter aktiverade}}"
 
 #: src/components/OverlayEditor/PropertiesPanel.tsx
 msgid "{formatList} - up to {imageUploadMaxLabel}."
@@ -233,7 +233,7 @@ msgstr "{path} (sparat val)"
 
 #: src/components/Services/useServices.tsx
 msgid "{provider} primary"
-msgstr ""
+msgstr "{provider} primär"
 
 #: src/components/Settings/Metadata/index.tsx
 msgid "{providerTitle} primary"
@@ -249,7 +249,7 @@ msgstr "{secondsAgo, plural, one {för # sekund sedan} other {för # sekunder se
 
 #: src/components/Services/useServices.tsx
 msgid "{serverCount, plural, one {# server} other {# servers}}"
-msgstr ""
+msgstr "{serverCount, plural, one {# server} other {# servrar}}"
 
 #: src/components/Rules/RuleGroup/AddModal/QualityProfileSelector.tsx
 msgid "{serviceName} quality profile *"
@@ -329,7 +329,7 @@ msgstr "+{hiddenCount} till..."
 
 #: src/components/Forms/ServiceBasePathInput.tsx
 msgid "<0>Optional</0> path configured on the service."
-msgstr ""
+msgstr "<0>Valfri</0> sökväg konfigurerad för tjänsten."
 
 #: src/components/OverlayEditor/PropertiesPanel.tsx
 msgid "1 day text"
@@ -365,7 +365,7 @@ msgstr "Aktiv"
 
 #: src/components/Rules/ruleGroupSort.ts
 msgid "Active First"
-msgstr ""
+msgstr "Aktiva först"
 
 #: src/components/Common/MediaActionModal.tsx
 msgid "Add / Remove Media"
@@ -381,7 +381,7 @@ msgstr "Lägg till en ny sektion"
 
 #: src/components/Settings/Metadata/index.tsx
 msgid "Add a TVDB key first"
-msgstr ""
+msgstr "Lägg till en TVDB-nyckel först"
 
 #: src/components/Settings/Notifications/index.tsx
 #: src/components/Settings/Notifications/NotificationAgentCard.tsx
@@ -398,7 +398,7 @@ msgstr "Lägg till exkluderingar i importlistor"
 
 #: src/components/Settings/Servarr/ServarrSettings.tsx
 msgid "Add Radarr server"
-msgstr ""
+msgstr "Lägg till Radarr-server"
 
 #: src/components/Rules/Rule/RuleCreator/index.tsx
 msgid "Add Rule"
@@ -406,11 +406,11 @@ msgstr "Lägg till regel"
 
 #: src/components/Settings/Servarr/ServarrSettings.tsx
 msgid "Add Sonarr server"
-msgstr ""
+msgstr "Lägg till Sonarr-server"
 
 #: src/components/Settings/Servarr/ServarrSettings.tsx
 msgid "Add Sportarr server"
-msgstr ""
+msgstr "Lägg till Sportarr-server"
 
 #: src/components/Common/MediaActionModal.tsx
 msgid "Add to collection"
@@ -483,31 +483,31 @@ msgstr "Alla säsonger"
 
 #: src/components/Settings/Notifications/NotificationAgentCard.tsx
 msgid "Allow self-signed certificates"
-msgstr ""
+msgstr "Tillåt självsignerade certifikat"
 
 #: src/components/Settings/Notifications/NotificationAgentCard.tsx
 msgid "Allow users to also start a chat with your bot and configure their own notifications"
-msgstr ""
+msgstr "Tillåt även användare att starta en chatt med din bot och konfigurera sina egna aviseringar"
 
 #: src/components/Settings/Servarr/ServarrServerCard.tsx
 msgid "Allowed: {chars}"
-msgstr ""
+msgstr "Tillåtet: {chars}"
 
 #: src/components/Rules/RuleGroup/AddModal/AdditionalArrServers.tsx
 msgid "Also delete from other {serviceName} servers"
-msgstr ""
+msgstr "Ta även bort från andra {serviceName}-servrar"
 
 #: src/components/Rules/RuleGroup/AddModal/AdditionalArrServers.tsx
 msgid "Also deletes the movie from these servers, for example one that holds a 4K copy"
-msgstr ""
+msgstr "Tar även bort filmen från dessa servrar, till exempel en som har en 4K-kopia"
 
 #: src/components/Rules/RuleGroup/AddModal/AdditionalArrServers.tsx
 msgid "Also deletes the show from these servers, for example one that holds a 4K copy"
-msgstr ""
+msgstr "Tar även bort serien från dessa servrar, till exempel en som har en 4K-kopia"
 
 #: src/components/Settings/Notifications/NotificationAgentCard.tsx
 msgid "Always use STARTTLS"
-msgstr ""
+msgstr "Använd alltid STARTTLS"
 
 #: src/components/Rules/Rule/RuleCreator/RuleInput/index.tsx
 msgid "Amount of days"
@@ -559,7 +559,7 @@ msgstr "Är du säker?"
 
 #: src/components/Rules/RuleGroup/AddModal/index.tsx
 msgid "Artwork left out is restored on the next overlay run"
-msgstr ""
+msgstr "Bilder som utelämnats återställs nästa gång överlagringen körs"
 
 #: src/components/Collection/CollectionDetail/CollectionInfo/index.tsx
 msgid "Ascending"
@@ -604,7 +604,7 @@ msgstr "Autentiserings-PIN har gått ut. Försök igen."
 
 #: src/components/Services/useServices.tsx
 msgid "Authentication reuses the configured Jellyfin API key."
-msgstr ""
+msgstr "Autentiseringen återanvänder den konfigurerade Jellyfin API-nyckeln."
 
 #: src/utils/PlexAuth.ts
 msgid "Authentication timed out. Please try again."
@@ -637,7 +637,7 @@ msgstr "Säkerhetskopiera databasen"
 
 #: src/components/Forms/ServiceBasePathInput.tsx
 msgid "Base Path"
-msgstr ""
+msgstr "Bassökväg"
 
 #: src/components/StorageMetrics/index.tsx
 msgid "Based on cached collection sizes, deduplicated across collections. Run collection processing jobs to refresh size data."
@@ -739,7 +739,7 @@ msgstr "Välj en färg för {fieldLabel}"
 
 #: src/components/Rules/RuleGroup/AddModal/index.tsx
 msgid "Choose a supported action"
-msgstr ""
+msgstr "Välj en åtgärd som stöds"
 
 #: src/components/Settings/Main/DatabaseBackupModal.tsx
 msgid "Choose the filename for your database backup."
@@ -747,7 +747,7 @@ msgstr "Välj filnamn för din databassäkerhetskopia."
 
 #: src/components/Services/useServices.tsx
 msgid "Choose the primary source for posters, backdrops and metadata. A TVDB API key is highly recommended: when the primary provider cannot match a movie or show, Maintainerr falls back to TVDB for its IDs and details."
-msgstr ""
+msgstr "Välj primär källa för affischer, bakgrundsbilder och metadata. En TVDB API-nyckel rekommenderas starkt. Om den primära källan inte kan matcha en film eller serie använder Maintainerr TVDB för dess ID och uppgifter."
 
 #: src/components/Settings/index.tsx
 msgid "Choose your media server, confirm the connection, and then you can continue configuring the rest of Maintainerr."
@@ -771,7 +771,7 @@ msgstr "Rensa inloggningsuppgifter?"
 
 #: src/components/Settings/DownloadClient/index.tsx
 msgid "Client"
-msgstr ""
+msgstr "Klient"
 
 #: src/components/Rules/RuleGroup/AddModal/index.tsx
 msgid "Clone"
@@ -899,7 +899,7 @@ msgstr "Konfigurera anslutningen till din Emby-server. Ange serverns URL och en 
 
 #: src/components/Services/useServices.tsx
 msgid "Configured"
-msgstr ""
+msgstr "Konfigurerad"
 
 #: src/components/Common/MediaActionModal.tsx
 msgid "Confirm Global Exclusion"
@@ -915,11 +915,11 @@ msgstr "Bekräfta borttagning av alla exkluderingar"
 
 #: src/components/StorageMetrics/index.tsx
 msgid "Connect a Plex or Jellyfin server in Services to see library item counts here."
-msgstr ""
+msgstr "Anslut en Plex- eller Jellyfin-server under Tjänster för att se antalet biblioteksposter här."
 
 #: src/components/Services/ServicesHub.tsx
 msgid "Connect Maintainerr to your media server and the apps it works with."
-msgstr ""
+msgstr "Anslut Maintainerr till din medieserver och de appar som den samverkar med."
 
 #: src/components/Settings/index.tsx
 msgid "Connect your media server to finish setup."
@@ -988,7 +988,7 @@ msgstr "Biblioteken kunde inte hämtas"
 
 #: src/components/Services/useServices.tsx
 msgid "Could not load"
-msgstr ""
+msgstr "Kunde inte läsa in"
 
 #: src/pages/OverlayTemplateEditorPage.tsx
 msgid "Could not load font list. Text elements will fall back to the default font."
@@ -1109,11 +1109,11 @@ msgstr "Tillagd den"
 
 #: src/components/Common/MediaLibrarySortControl.tsx
 msgid "Date Added Ascending"
-msgstr ""
+msgstr "Tillagt datum, stigande"
 
 #: src/components/Common/MediaLibrarySortControl.tsx
 msgid "Date Added Descending"
-msgstr ""
+msgstr "Tillagt datum, fallande"
 
 #: src/components/OverlayEditor/PropertiesPanel.tsx
 msgid "Date Format"
@@ -1322,7 +1322,7 @@ msgstr "Ladda ner loggfiler"
 
 #: src/components/Services/ServicesHub.tsx
 msgid "Downloads"
-msgstr ""
+msgstr "Hämtningar"
 
 #: src/components/Rules/Rule/RuleCreator/index.tsx
 msgid "Drag handle for rule {tagId} in section {sectionNumber}"
@@ -1436,7 +1436,7 @@ msgstr "Aktiverad"
 
 #: src/components/Settings/Notifications/NotificationAgentCard.tsx
 msgid "Encrypts from the first byte. Usually needed on port 465; leave off for 587 and 25."
-msgstr ""
+msgstr "Krypterar från första byten. Behövs vanligtvis på port 465. Låt det vara avstängt för 587 och 25."
 
 #: src/components/Settings/Plex/index.tsx
 msgid "Ensure DNS is properly configured since Plex depends on working DNS resolution"
@@ -1493,7 +1493,7 @@ msgstr "Error"
 
 #: src/components/Settings/ServiceCard.tsx
 msgid "Error (check logs)"
-msgstr ""
+msgstr "Fel (kontrollera loggarna)"
 
 #: src/pages/RuleFormPage.tsx
 msgid "Error loading rule data"
@@ -1594,7 +1594,7 @@ msgstr "Anslutningen till Jellyfin misslyckades. Kontrollera URL och API-nyckel.
 
 #: src/components/Settings/Ombi/index.tsx
 msgid "Failed to connect to Ombi. Verify URL and API key."
-msgstr ""
+msgstr "Det gick inte att ansluta till Ombi. Kontrollera webbadressen och API-nyckeln."
 
 #: src/components/Settings/Plex/index.tsx
 msgid "Failed to connect to Plex. Verify your Plex configuration."
@@ -1647,7 +1647,7 @@ msgstr "Mallen kunde inte skapas"
 
 #: src/components/Settings/Notifications/NotificationAgentCard.tsx
 msgid "Failed to delete notification agent."
-msgstr ""
+msgstr "Det gick inte att ta bort aviseringsagenten."
 
 #: src/components/Rules/RuleGroup/index.tsx
 msgid "Failed to delete rule group."
@@ -1683,7 +1683,7 @@ msgstr "Misslyckades med att initiera körning av regler."
 
 #: src/components/Common/MediaCard/MediaModal/WatchStatsPanel/index.tsx
 msgid "Failed to load {name} data"
-msgstr ""
+msgstr "Det gick inte att läsa in data för {name}"
 
 #: src/components/Settings/Metadata/index.tsx
 msgid "Failed to load {providerTitle} settings"
@@ -1823,37 +1823,37 @@ msgstr "Fyllnad och kontur"
 
 #: src/components/Settings/Metadata/index.tsx
 msgid "Find it here: Dashboard → Account → API Keys"
-msgstr ""
+msgstr "Finns här: Kontrollpanel → Konto → API-nycklar"
 
 #: src/components/Settings/Emby/index.tsx
 #: src/components/Settings/Jellyfin/index.tsx
 msgid "Find it here: Dashboard → API Keys"
-msgstr ""
+msgstr "Finns här: Kontrollpanel → API-nycklar"
 
 #: src/components/Settings/DownloadClient/index.tsx
 msgid "Find it here: Options → WebUI → API Key"
-msgstr ""
+msgstr "Finns här: Alternativ → Webbgränssnitt → API-nyckel"
 
 #: src/components/Settings/Metadata/index.tsx
 msgid "Find it here: Settings → API"
-msgstr ""
+msgstr "Finns här: Inställningar → API"
 
 #: src/components/Settings/Tracearr/index.tsx
 msgid "Find it here: Settings → API → API Key"
-msgstr ""
+msgstr "Finns här: Inställningar → API → API-nyckel"
 
 #: src/components/Settings/Seerr/index.tsx
 #: src/components/Settings/Servarr/ServarrServerCard.tsx
 msgid "Find it here: Settings → General → API Key"
-msgstr ""
+msgstr "Finns här: Inställningar → Allmänt → API-nyckel"
 
 #: src/components/Settings/Ombi/index.tsx
 msgid "Find it here: Settings → Ombi → API Key"
-msgstr ""
+msgstr "Finns här: Inställningar → Ombi → API-nyckel"
 
 #: src/components/Settings/Tautulli/index.tsx
 msgid "Find it here: Settings → Web Interface"
-msgstr ""
+msgstr "Finns här: Inställningar → Webbgränssnitt"
 
 #: src/components/Common/MediaLibrarySortControl.tsx
 msgid "First Air Date Ascending"
@@ -1877,11 +1877,11 @@ msgstr "Typsnittet \"{fontName}\" uppladdat"
 
 #: src/components/Settings/DownloadClient/index.tsx
 msgid "For an API key (5.2+), leave Username blank."
-msgstr ""
+msgstr "För en API-nyckel (5.2+) lämnar du Användarnamn tomt."
 
 #: src/components/Rules/RuleGroup/AddModal/index.tsx
 msgid "Force delete Ombi request"
-msgstr ""
+msgstr "Tvinga borttagning av Ombi-begäran"
 
 #: src/components/Rules/RuleGroup/AddModal/index.tsx
 msgid "Force delete Seerr request"
@@ -2181,7 +2181,7 @@ msgstr "Minst sedda"
 
 #: src/components/Settings/DownloadClient/index.tsx
 msgid "Leave blank if the client allows unauthenticated access."
-msgstr ""
+msgstr "Lämna tomt om klienten tillåter åtkomst utan autentisering."
 
 #: src/components/Settings/Jobs/index.tsx
 msgid "Leave empty to disable scheduled overlay runs."
@@ -2222,11 +2222,11 @@ msgstr "Bibliotek"
 
 #: src/components/Rules/ruleGroupSort.ts
 msgid "Library (A-Z) Ascending"
-msgstr ""
+msgstr "Bibliotek (A–Ö), stigande"
 
 #: src/components/Rules/ruleGroupSort.ts
 msgid "Library (Z-A) Descending"
-msgstr ""
+msgstr "Bibliotek (Ö–A), fallande"
 
 #: src/components/Rules/RuleGroup/AddModal/index.tsx
 msgid "Library *"
@@ -2238,7 +2238,7 @@ msgstr "Bibliotek krävs"
 
 #: src/components/Services/ServicesHub.tsx
 msgid "Library managers"
-msgstr ""
+msgstr "Bibliotekshanterare"
 
 #: src/pages/OverlayTemplateEditorPage.tsx
 msgid "Load different poster"
@@ -2429,7 +2429,7 @@ msgstr "Mediaserver"
 
 #: src/components/StorageMetrics/index.tsx
 msgid "Media server is not reachable. Check it in Services."
-msgstr ""
+msgstr "Medieservern kan inte nås. Kontrollera den under Tjänster."
 
 #: src/components/Collection/CollectionItem/index.tsx
 #: src/components/Rules/RuleGroup/index.tsx
@@ -2438,7 +2438,7 @@ msgstr "Mediaservern kan inte nås. Det sparade biblioteksvalet behålls."
 
 #: src/components/Settings/MediaServer/MediaServerSettings.tsx
 msgid "Media server settings - Maintainerr"
-msgstr ""
+msgstr "Medieserverinställningar – Maintainerr"
 
 #: src/components/Settings/MediaServerSelector/index.tsx
 msgid "Media server switch could not be completed: {switchError}"
@@ -2541,11 +2541,11 @@ msgstr "Namn"
 
 #: src/components/Rules/ruleGroupSort.ts
 msgid "Name (A-Z) Ascending"
-msgstr ""
+msgstr "Namn (A–Ö), stigande"
 
 #: src/components/Rules/ruleGroupSort.ts
 msgid "Name (Z-A) Descending"
-msgstr ""
+msgstr "Namn (Ö–A), fallande"
 
 #: src/components/Rules/RuleGroup/AddModal/index.tsx
 #: src/components/Settings/Notifications/NotificationAgentCard.tsx
@@ -2562,39 +2562,39 @@ msgstr "Systemets färgväljare"
 
 #: src/components/Services/useServices.tsx
 msgid "Needed to use Ombi in rules and remove Ombi requests."
-msgstr ""
+msgstr "Krävs för att använda Ombi i regler och ta bort Ombi-begäranden."
 
 #: src/components/Services/useServices.tsx
 msgid "Needed to use Radarr in rules and to remove or unmonitor movies."
-msgstr ""
+msgstr "Krävs för att använda Radarr i regler och ta bort eller sluta bevaka filmer."
 
 #: src/components/Services/useServices.tsx
 msgid "Needed to use Seerr in rules, remove Seerr requests, and show requesters in pre-deletion notifications."
-msgstr ""
+msgstr "Krävs för att använda Seerr i regler, ta bort Seerr-begäranden och visa vem som begärt något i aviseringar före borttagning."
 
 #: src/components/Services/useServices.tsx
 msgid "Needed to use Sonarr in rules and to remove or unmonitor shows."
-msgstr ""
+msgstr "Krävs för att använda Sonarr i regler och ta bort eller sluta bevaka serier."
 
 #: src/components/Services/useServices.tsx
 msgid "Needed to use Sportarr in rules and to manage sports leagues, seasons and events."
-msgstr ""
+msgstr "Krävs för att använda Sportarr i regler och hantera sportligor, säsonger och evenemang."
 
 #: src/components/Services/useServices.tsx
 msgid "Needed to use Streamystats watchlists in rules."
-msgstr ""
+msgstr "Krävs för att använda Streamystats bevakningslistor i regler."
 
 #: src/components/Services/useServices.tsx
 msgid "Needed to use Tautulli watch history in rules."
-msgstr ""
+msgstr "Krävs för att använda Tautullis visningshistorik i regler."
 
 #: src/components/Services/useServices.tsx
 msgid "Needed to use Tracearr watch history in rules."
-msgstr ""
+msgstr "Krävs för att använda Tracearrs visningshistorik i regler."
 
 #: src/components/Settings/Notifications/NotificationAgentCard.tsx
 msgid "Needed when your SMTP server uses a certificate it signed itself, as many home servers do."
-msgstr ""
+msgstr "Behövs när SMTP-servern använder ett certifikat som den själv har signerat, vilket många hemservrar gör."
 
 #: src/components/Collection/CollectionItem/index.tsx
 msgid "Never"
@@ -2602,7 +2602,7 @@ msgstr "Aldrig"
 
 #: src/components/Settings/Notifications/NotificationAgentCard.tsx
 msgid "Never use TLS"
-msgstr ""
+msgstr "Använd aldrig TLS"
 
 #: src/pages/RulesListPage.tsx
 msgid "New Rule"
@@ -2627,7 +2627,7 @@ msgstr "Ny mall - Overlay-redigeraren - Maintainerr"
 
 #: src/components/Rules/ruleGroupSort.ts
 msgid "Newest First"
-msgstr ""
+msgstr "Nyaste först"
 
 #: src/components/Calendar/index.tsx
 #: src/components/Common/Pagination/index.tsx
@@ -2726,7 +2726,7 @@ msgstr "Inga aviseringsagenter konfigurerade."
 
 #: src/components/StorageMetrics/index.tsx
 msgid "No Radarr or Sonarr instances are configured yet. Add one in Services to see disk usage here."
-msgstr ""
+msgstr "Inga Radarr- eller Sonarr-instanser har konfigurerats ännu. Lägg till en under Tjänster för att se diskutrymmet här."
 
 #: src/components/Common/SearchMediaITem/index.tsx
 msgid "No results"
@@ -2770,7 +2770,7 @@ msgstr "Alla obligatoriska fält (*) innehåller inte värden och minst 1 giltig
 
 #: src/api/bulkMediaAction.ts
 msgid "not attempted"
-msgstr ""
+msgstr "inte försökt"
 
 #: src/components/Rules/Rule/RuleCreator/RuleInput/index.tsx
 msgid "Not Contains (All items)"
@@ -2802,7 +2802,7 @@ msgstr "Inte inställd"
 
 #: src/components/Services/useServices.tsx
 msgid "Not set up"
-msgstr ""
+msgstr "Inte konfigurerad"
 
 #: src/components/Settings/Telemetry/index.tsx
 msgid "Nothing extra is configured to send."
@@ -2810,7 +2810,7 @@ msgstr "Inget extra är konfigurerat att skickas."
 
 #: src/components/Settings/Notifications/NotificationAgentCard.tsx
 msgid "Nothing is sent while this is off."
-msgstr ""
+msgstr "Inget skickas när detta är avstängt."
 
 #: src/components/Rules/RuleGroup/AddModal/ConfigureNotificationModal/index.tsx
 msgid "Notification Agents"
@@ -2849,15 +2849,15 @@ msgstr "OK"
 
 #: src/components/Rules/ruleGroupSort.ts
 msgid "Oldest First"
-msgstr ""
+msgstr "Äldsta först"
 
 #: src/components/Settings/Ombi/index.tsx
 msgid "Ombi settings - Maintainerr"
-msgstr ""
+msgstr "Ombi-inställningar – Maintainerr"
 
 #: src/components/Settings/Ombi/index.tsx
 msgid "Ombi settings could not be updated"
-msgstr ""
+msgstr "Det gick inte att uppdatera Ombi-inställningarna"
 
 #: src/components/Layout/TelemetryConsentModal.tsx
 msgid "Once a week we log which version and platform people actually run. The payload below is the whole of it. It carries no server identifier, no {TERM_IP}, no hostname, no {TERM_MAC} address and no account id: nothing that can be traced back to you, your network or your machine."
@@ -2865,7 +2865,7 @@ msgstr "En gång i veckan loggar vi vilken version och plattform folk faktiskt k
 
 #: src/components/Settings/index.tsx
 msgid "Once connected, adding a TVDB API key under Services, Metadata is highly recommended. When the primary provider cannot match a movie or show, Maintainerr falls back to TVDB for its IDs and details."
-msgstr ""
+msgstr "När du har anslutit rekommenderas starkt att lägga till en TVDB API-nyckel under Tjänster, Metadata. Om den primära källan inte kan matcha en film eller serie använder Maintainerr TVDB för dess ID och uppgifter."
 
 #: src/components/Common/YamlImporterModal/index.tsx
 msgid "Only {yamlExtension} or {ymlExtension} files are allowed."
@@ -2873,7 +2873,7 @@ msgstr "Endast {yamlExtension} eller {ymlExtension}-filer är tillåtna."
 
 #: src/components/Settings/Notifications/NotificationAgentCard.tsx
 msgid "Only required if not using the default profile"
-msgstr ""
+msgstr "Krävs endast om standardprofilen inte används"
 
 #: src/components/OverlayEditor/PropertiesPanel.tsx
 msgid "Opacity"
@@ -2915,7 +2915,7 @@ msgstr "Overlay-hanteraren"
 
 #: src/components/Rules/RuleGroup/AddModal/index.tsx
 msgid "Overlay scope"
-msgstr ""
+msgstr "Överlagringens omfattning"
 
 #: src/components/Settings/Overlays/index.tsx
 msgid "Overlay Settings"
@@ -2992,11 +2992,11 @@ msgstr "Redigera den här regeln och välj ett bibliotek"
 
 #: src/components/Settings/Plex/index.tsx
 msgid "Please enter a valid server URL with no path."
-msgstr ""
+msgstr "Ange en giltig serveradress utan sökväg."
 
 #: src/components/Settings/Servarr/ServarrServerCard.tsx
 msgid "Please enter a valid URL."
-msgstr ""
+msgstr "Ange en giltig webbadress."
 
 #: src/components/Settings/Jobs/index.tsx
 msgid "Please make sure all values are valid"
@@ -3171,7 +3171,7 @@ msgstr "Nyligen exkluderade"
 
 #: src/components/Settings/Notifications/NotificationAgentCard.tsx
 msgid "Recipients get the message without a notification sound."
-msgstr ""
+msgstr "Mottagarna får meddelandet utan aviseringsljud."
 
 #: src/components/StorageMetrics/index.tsx
 msgid "Reclaimable from collections"
@@ -3190,12 +3190,12 @@ msgstr "Uppdatera metadata"
 
 #: src/components/Settings/Plex/index.tsx
 msgid "Refresh servers"
-msgstr ""
+msgstr "Uppdatera servrar"
 
 #: src/components/Settings/Metadata/index.tsx
 #: src/components/Settings/Servarr/ServarrServerCard.tsx
 msgid "Refreshing"
-msgstr ""
+msgstr "Uppdaterar"
 
 #: src/components/Settings/Metadata/index.tsx
 msgid "Refreshing..."
@@ -3257,11 +3257,11 @@ msgstr "Ta bort?"
 
 #: src/components/Settings/Servarr/ServarrServerCard.tsx
 msgid "Removes only this tag when the item is un-excluded."
-msgstr ""
+msgstr "Tar endast bort den här taggen när posten inte längre är utesluten."
 
 #: src/components/Rules/RuleGroup/AddModal/index.tsx
 msgid "Removes the related Ombi request immediately. Otherwise, Ombi keeps listing the request as available."
-msgstr ""
+msgstr "Tar omedelbart bort den tillhörande Ombi-begäran. Annars fortsätter Ombi att visa begäran som tillgänglig."
 
 #: src/components/Rules/RuleGroup/AddModal/index.tsx
 msgid "Removes the related Seerr request immediately. Otherwise, Maintainerr waits for Seerr availability sync."
@@ -3297,7 +3297,7 @@ msgstr "Stopp av regelkörningen begärt."
 
 #: src/components/Services/ServicesHub.tsx
 msgid "Requests"
-msgstr ""
+msgstr "Begäranden"
 
 #: src/components/StorageMetrics/index.tsx
 msgid "Requires total-space reporting"
@@ -3429,7 +3429,7 @@ msgstr "Spara dina inställningar innan du testar."
 #: src/components/Settings/Plex/index.tsx
 #: src/components/Settings/Servarr/ServarrServerCard.tsx
 msgid "Saved"
-msgstr ""
+msgstr "Sparat"
 
 #: src/components/Settings/Emby/index.tsx
 #: src/components/Settings/Jellyfin/index.tsx
@@ -3531,7 +3531,7 @@ msgstr "Markera <0>objekt</0>"
 
 #: src/components/Settings/DownloadClient/index.tsx
 msgid "Select a client first"
-msgstr ""
+msgstr "Välj en klient först"
 
 #: src/components/Settings/Plex/index.tsx
 msgid "Select a Plex server before testing."
@@ -3615,7 +3615,7 @@ msgstr "Vald: {maskedUserId}"
 
 #: src/components/Services/useServices.tsx
 msgid "Send alerts about collections, rules, overlays and updates to email, chat and push services."
-msgstr ""
+msgstr "Skicka aviseringar om samlingar, regler, överlagringar och uppdateringar via e-post, chatt och push-tjänster."
 
 #: src/components/Settings/Telemetry/index.tsx
 msgid "Send anonymous usage data"
@@ -3623,11 +3623,11 @@ msgstr "Skicka anonym användningsdata"
 
 #: src/components/Settings/Notifications/NotificationAgentCard.tsx
 msgid "Send silently"
-msgstr ""
+msgstr "Skicka ljudlöst"
 
 #: src/components/Settings/Notifications/NotificationAgentCard.tsx
 msgid "Sends unencrypted even when the server offers STARTTLS. Only for a server whose STARTTLS fails."
-msgstr ""
+msgstr "Skickar okrypterat även när servern erbjuder STARTTLS. Använd endast för en server där STARTTLS inte fungerar."
 
 #: src/components/Settings/Plex/index.tsx
 msgid "Server"
@@ -3643,16 +3643,16 @@ msgstr "Servernamn"
 
 #: src/api/bulkMediaAction.ts
 msgid "server responded {status}"
-msgstr ""
+msgstr "servern svarade {status}"
 
 #: src/components/Layout/NavBar/index.tsx
 #: src/components/Services/ServicesHub.tsx
 msgid "Services"
-msgstr ""
+msgstr "Tjänster"
 
 #: src/components/Services/ServicesHub.tsx
 msgid "Services - Maintainerr"
-msgstr ""
+msgstr "Tjänster – Maintainerr"
 
 #: src/components/Settings/About/index.tsx
 msgid "Services Status"
@@ -3698,11 +3698,11 @@ msgstr "Visa"
 
 #: src/components/Rules/RuleGroup/AddModal/index.tsx
 msgid "Show + seasons"
-msgstr ""
+msgstr "Serie + säsonger"
 
 #: src/components/Rules/RuleGroup/AddModal/index.tsx
 msgid "Show + seasons + episodes"
-msgstr ""
+msgstr "Serie + säsonger + avsnitt"
 
 #: src/components/Settings/MediaServerSelector/index.tsx
 msgid "Show incompatible rules ({skippedRules})"
@@ -3722,7 +3722,7 @@ msgstr "Visa bland bibliotekets rekommendationer i {mediaServerName}"
 
 #: src/components/Rules/RuleGroup/AddModal/index.tsx
 msgid "Show only"
-msgstr ""
+msgstr "Endast serie"
 
 #: src/components/Rules/RuleGroup/AddModal/index.tsx
 msgid "Show the collection on the {mediaServerName} home screen"
@@ -3799,7 +3799,7 @@ msgstr "Sortera översiktens objekt"
 
 #: src/pages/RulesListPage.tsx
 msgid "Sort rules"
-msgstr ""
+msgstr "Sorteringsregler"
 
 #: src/components/Rules/RuleGroup/AddModal/index.tsx
 msgid "Sort title"
@@ -3823,7 +3823,7 @@ msgstr "SSL/TLS-handskakningen misslyckades. Kontrollera URL-protokollet (http e
 
 #: src/components/Settings/Notifications/NotificationAgentCard.tsx
 msgid "Start a chat with your bot, add {bot}, and issue the {command} command"
-msgstr ""
+msgstr "Starta en chatt med din bot, lägg till {bot} och kör kommandot {command}"
 
 #: src/components/Rules/RuleGroup/index.tsx
 msgid "Start execution"
@@ -3861,7 +3861,7 @@ msgstr "Lagringsstatistiken är inte tillgänglig."
 
 #: src/components/Rules/RuleGroup/AddModal/ArrAction/index.tsx
 msgid "Stored action (unsupported)"
-msgstr ""
+msgstr "Sparad åtgärd (stöds inte)"
 
 #: src/components/Rules/RuleGroup/AddModal/index.tsx
 msgid "Stored library (unavailable)"
@@ -3914,7 +3914,7 @@ msgstr "Klart"
 #: src/components/Settings/Metadata/index.tsx
 #: src/components/Settings/Notifications/NotificationAgentCard.tsx
 msgid "Success!"
-msgstr ""
+msgstr "Klart!"
 
 #: src/components/Settings/DownloadClient/index.tsx
 #: src/components/Settings/Emby/index.tsx
@@ -3923,7 +3923,7 @@ msgstr ""
 #: src/components/Settings/Plex/index.tsx
 #: src/components/Settings/Servarr/ServarrServerCard.tsx
 msgid "Success! ({version})"
-msgstr ""
+msgstr "Klart! ({version})"
 
 #: src/components/Rules/RuleGroup/AddModal/index.tsx
 msgid "Successfully imported rules from Yaml."
@@ -3971,7 +3971,7 @@ msgstr "Tagga det här innehållet i {tagArrName}"
 
 #: src/components/Settings/Servarr/ServarrServerCard.tsx
 msgid "Tags the item in {name} when it is excluded."
-msgstr ""
+msgstr "Taggar posten i {name} när den utesluts."
 
 #: src/components/Rules/RuleGroup/AddModal/index.tsx
 msgid "Take action after days is required for this action"
@@ -4119,7 +4119,7 @@ msgstr "Följande data raderas permanent:"
 
 #: src/components/Settings/Notifications/NotificationAgentCard.tsx
 msgid "The JSON payload is not valid."
-msgstr ""
+msgstr "JSON-innehållet är ogiltigt."
 
 #: src/components/Settings/index.tsx
 msgid "The Logs page stays available during setup if you need to troubleshoot your connection."
@@ -4132,7 +4132,7 @@ msgstr "Mediaservern har ingen användare med namnet ''{username}''"
 #: src/components/Rules/RuleGroup/AddModal/ConfigureNotificationModal/index.tsx
 #: src/components/Settings/Notifications/index.tsx
 msgid "The notification agents could not be loaded."
-msgstr ""
+msgstr "Det gick inte att läsa in aviseringsagenterna."
 
 #: src/components/Settings/Telemetry/index.tsx
 msgid "The preview could not be loaded."
@@ -4176,7 +4176,7 @@ msgstr "Urvalet spänner över mer än ett bibliotek, så endast exkluderingar k
 
 #: src/components/Settings/Servarr/ServarrSettings.tsx
 msgid "The server list could not be loaded."
-msgstr ""
+msgstr "Det gick inte att läsa in serverlistan."
 
 #: src/components/Layout/index.tsx
 msgid "The server returned an unexpected response."
@@ -4336,7 +4336,7 @@ msgstr "Stäng av under inställningar"
 
 #: src/components/Settings/DownloadClient/index.tsx
 msgid "Turn off if you cross-seed."
-msgstr ""
+msgstr "Stäng av om du delar samma data via flera tjänster."
 
 #: src/components/Calendar/index.tsx
 #: src/components/StorageMetrics/index.tsx
@@ -4570,7 +4570,7 @@ msgstr "Versaler"
 
 #: src/components/Settings/Notifications/NotificationAgentCard.tsx
 msgid "Use implicit TLS"
-msgstr ""
+msgstr "Använd implicit TLS"
 
 #: src/components/Rules/RuleGroup/AddModal/index.tsx
 msgid "Use rules"
@@ -4582,7 +4582,7 @@ msgstr "Använt"
 
 #: src/components/Settings/DownloadClient/index.tsx
 msgid "Used only when the client sets no ratio or idle limit. Minimum 0.5."
-msgstr ""
+msgstr "Används endast när klienten inte anger någon kvot eller inaktivitetsgräns. Minst 0,5."
 
 #: src/components/Settings/About/index.tsx
 msgid "Useful Links"
@@ -4653,7 +4653,7 @@ msgstr "Varning"
 
 #: src/components/Services/ServicesHub.tsx
 msgid "Watch statistics"
-msgstr ""
+msgstr "Visningsstatistik"
 
 #: src/components/Common/MediaCard/MediaModal/WatchStatsPanel/index.tsx
 msgid "Watch time"
@@ -4689,7 +4689,7 @@ msgstr "Vad vi skickar"
 
 #: src/components/Services/useServices.tsx
 msgid "When media is removed through Radarr, Sonarr or Sportarr, Maintainerr can remove the completed download (and optionally its data) from your download client. The download is matched via that service's download history, so media removed without one of them is left untouched."
-msgstr ""
+msgstr "När medier tas bort via Radarr, Sonarr eller Sportarr kan Maintainerr ta bort den färdiga hämtningen och valfritt även dess data från hämtningsklienten. Hämtningen matchas via tjänstens hämtningshistorik, så medier som tas bort utan någon av tjänsterna lämnas orörda."
 
 #: src/components/Rules/RuleGroup/AddModal/index.tsx
 msgid "Will also be the name of the collection in {mediaServerName}."
@@ -4701,7 +4701,7 @@ msgstr "Kommer denna regel att ingå i regelkörningar"
 
 #: src/components/Settings/Notifications/NotificationAgentCard.tsx
 msgid "Without it, mail goes out unencrypted when the server does not offer STARTTLS. With it, the email is not sent instead."
-msgstr ""
+msgstr "Utan detta skickas e-post okrypterad om servern inte erbjuder STARTTLS. Med detta aktiverat skickas e-postmeddelandet då inte."
 
 #: src/components/Common/YamlImporterModal/index.tsx
 msgid "Yaml Rule Editor"
@@ -4737,7 +4737,7 @@ msgstr "Din <0>{TERM_IP}-adress varken läses eller lagras</0>, så en veckas ra
 
 #: src/components/Settings/Notifications/NotificationAgentCard.tsx
 msgid "Your 30-character user or group identifier"
-msgstr ""
+msgstr "Din användar- eller gruppidentifierare på 30 tecken"
 
 #: src/components/Rules/RuleGroup/AddModal/index.tsx
 msgid "your media server"

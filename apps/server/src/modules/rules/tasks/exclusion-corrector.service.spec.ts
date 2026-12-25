@@ -1,4 +1,6 @@
+import { DataSource, EntitySchema } from 'typeorm';
 import { createMockLogger } from '../../../../test/utils/data';
+import type { RuleGroup } from '../entities/rule-group.entities';
 import { ExclusionTypeCorrectorService } from './exclusion-corrector.service';
 
 describe('ExclusionTypeCorrectorService', () => {
@@ -13,14 +15,11 @@ describe('ExclusionTypeCorrectorService', () => {
     exclusions?: any[];
     collections?: any[];
     ruleGroups?: any[];
-    isSetup?: boolean;
-    mediaServer?: { getMetadataBatch?: jest.Mock; itemExists?: jest.Mock };
   }) => {
     const {
       exclusions = [],
       collections = [],
       ruleGroups = [],
-      isSetup = false,
     } = options ?? {};
 
     const exclusionRepo = {
@@ -41,31 +40,11 @@ describe('ExclusionTypeCorrectorService', () => {
       createQueryBuilder: jest
         .fn()
         .mockReturnValue(createQueryBuilder(ruleGroups)),
+      find: jest.fn().mockResolvedValue([]),
       save: jest.fn().mockResolvedValue(undefined),
     };
 
-    const mediaServer = {
-      getMetadataBatch: jest.fn().mockResolvedValue([]),
-      itemExists: jest.fn().mockResolvedValue(true),
-      ...options?.mediaServer,
-    };
-
-    const mediaServerFactory = {
-      getService: jest.fn().mockResolvedValue(mediaServer),
-    };
-
-    const settings = {
-      testSetup: jest.fn().mockResolvedValue(isSetup),
-    };
-
-    const rulesService = {
-      removeExclusion: jest.fn(),
-    };
-
     const service = new ExclusionTypeCorrectorService(
-      mediaServerFactory as any,
-      settings as any,
-      rulesService as any,
       exclusionRepo as any,
       collectionRepo as any,
       ruleGroupRepo as any,
@@ -77,10 +56,6 @@ describe('ExclusionTypeCorrectorService', () => {
       exclusionRepo,
       collectionRepo,
       ruleGroupRepo,
-      settings,
-      mediaServerFactory,
-      mediaServer,
-      rulesService,
     };
   };
 
@@ -137,77 +112,71 @@ describe('ExclusionTypeCorrectorService', () => {
       expect(ruleGroups[1].dataType).toBe('season');
       expect(ruleGroupRepo.save).toHaveBeenCalledWith(ruleGroups);
     });
-  });
 
-  describe('onModuleInit - correctExclusionTypes', () => {
-    it('logs warning when correctExclusionTypes fails', async () => {
-      const { service, settings } = createService({ isSetup: true });
-      settings.testSetup.mockRejectedValue(new Error('connection refused'));
+    // Real SQLite: which groups it picks is up to the query. The two tables are
+    // mirrored, the entities drag in the whole relation graph.
+    it('gives a movie rule group without a dataType its type, and no other', async () => {
+      const dataSource = await new DataSource({
+        type: 'better-sqlite3',
+        database: ':memory:',
+        synchronize: true,
+        entities: [
+          new EntitySchema({
+            name: 'Collection',
+            columns: {
+              id: { type: 'integer', primary: true },
+              type: { type: 'varchar' },
+            },
+          }),
+          new EntitySchema<RuleGroup>({
+            name: 'RuleGroup',
+            columns: {
+              id: { type: 'integer', primary: true },
+              dataType: { type: 'varchar', nullable: true },
+            },
+            relations: {
+              collection: {
+                type: 'one-to-one',
+                target: 'Collection',
+                joinColumn: true,
+                nullable: true,
+              },
+            },
+          }),
+        ],
+      }).initialize();
+      const collections = dataSource.getRepository('Collection');
+      const ruleGroups = dataSource.getRepository('RuleGroup');
+      await collections.save([
+        { id: 1, type: 'movie' },
+        { id: 2, type: 'show' },
+        { id: 3, type: 'movie' },
+        // From a version that stored the type as a number.
+        { id: 4, type: '1' },
+      ]);
+      await ruleGroups.save([
+        { id: 1, dataType: null, collection: { id: 1 } },
+        { id: 2, dataType: null, collection: { id: 2 } },
+        { id: 3, dataType: 'episode', collection: { id: 3 } },
+        { id: 4, dataType: null, collection: null },
+        { id: 5, dataType: null, collection: { id: 4 } },
+      ]);
 
-      await service.onModuleInit();
+      await new ExclusionTypeCorrectorService(
+        createService().exclusionRepo as any,
+        collections as any,
+        ruleGroups as any,
+        logger as any,
+      ).onModuleInit();
 
-      expect(logger.warn).toHaveBeenCalledWith(
-        'Exclusion type corrections failed',
-      );
-      expect(logger.debug).toHaveBeenCalledWith(
-        expect.objectContaining({ message: 'connection refused' }),
-      );
-    });
-  });
-
-  describe('correctExclusionTypes - stale vs unreachable media (#3307 follow-up)', () => {
-    it('backfills the type and saves only corrected rows', async () => {
-      const exclusions = [{ id: 1, type: null, mediaServerId: '11' }];
-      const { service, exclusionRepo, rulesService, mediaServer } =
-        createService({
-          exclusions,
-          isSetup: true,
-          mediaServer: {
-            getMetadataBatch: jest
-              .fn()
-              .mockResolvedValue([{ id: '11', type: 'movie' }]),
-          },
-        });
-
-      await service.onModuleInit();
-
-      expect(exclusions[0].type).toBe('movie');
-      expect(rulesService.removeExclusion).not.toHaveBeenCalled();
-      expect(exclusionRepo.save).toHaveBeenLastCalledWith([exclusions[0]]);
-      // An item the batch answered for needs no confirmation of its own.
-      expect(mediaServer.itemExists).not.toHaveBeenCalled();
-    });
-
-    it('removes an exclusion only on a confirmed 404 and does not re-save the removed row', async () => {
-      const exclusions = [{ id: 1, type: null, mediaServerId: '11' }];
-      const { service, exclusionRepo, rulesService } = createService({
-        exclusions,
-        isSetup: true,
-        mediaServer: {
-          itemExists: jest.fn().mockResolvedValue(false),
-        },
-      });
-
-      await service.onModuleInit();
-
-      expect(rulesService.removeExclusion).toHaveBeenCalledWith(1);
-      // Saving the full list would re-insert the row removed above.
-      expect(exclusionRepo.save).toHaveBeenLastCalledWith([]);
-    });
-
-    it('keeps the exclusion when the existence check is inconclusive', async () => {
-      const exclusions = [{ id: 1, type: null, mediaServerId: '11' }];
-      const { service, rulesService } = createService({
-        exclusions,
-        isSetup: true,
-        mediaServer: {
-          itemExists: jest.fn().mockRejectedValue(new Error('unreachable')),
-        },
-      });
-
-      await service.onModuleInit();
-
-      expect(rulesService.removeExclusion).not.toHaveBeenCalled();
+      await expect(ruleGroups.find({ order: { id: 'ASC' } })).resolves.toEqual([
+        { id: 1, dataType: 'movie' },
+        { id: 2, dataType: null },
+        { id: 3, dataType: 'episode' },
+        { id: 4, dataType: null },
+        { id: 5, dataType: 'movie' },
+      ]);
+      await dataSource.destroy();
     });
   });
 });
