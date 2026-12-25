@@ -49,34 +49,24 @@ export class SportarrActionHandler {
       collection.sportarrSettingsId,
     );
 
-    let mediaData: MediaItem | undefined = undefined;
-    if (['season', 'episode'].includes(collection.type)) {
-      mediaData = await mediaServer.getMetadata(media.mediaServerId);
-    }
+    const mediaData = await mediaServer.getMetadata(media.mediaServerId);
 
     // Resolve the league from the ids Sportarr stamps on the show (its own
-    // sportarr namespace, or the older tvdb alias). Prefer the alias Maintainerr
-    // already stored on the collection member; fall back to the item's live
-    // metadata when it wasn't captured. No fuzzy matching - it is an exact id
-    // lookup.
-    let externalId = sportarrLeagueExternalIdFromTvdbAlias(media.tvdbId);
-    if (!externalId) {
-      // The alias lives on the show's guid, so follow a season/episode member
-      // up to its show before reading it. Only season/episode items walk up:
-      // on Jellyfin/Emby a show's own parent is the id-less library folder
-      // (the #3065 trap), so a show reads its providerIds directly.
-      let showItem =
-        mediaData ?? (await mediaServer.getMetadata(media.mediaServerId));
-      if (showItem?.type === 'season' || showItem?.type === 'episode') {
-        const showId = showItem.grandparentId ?? showItem.parentId;
-        if (showId) {
-          showItem = await mediaServer.getMetadata(showId);
-        }
-      }
-      externalId = sportarrLeagueExternalIdFromProviderIds(
-        showItem?.providerIds,
-      );
+    // sportarr namespace, or the older tvdb alias), so follow a season/episode
+    // member up to its show. Only season/episode items walk up: on Jellyfin/Emby
+    // a show's own parent is the id-less library folder (the #3065 trap). No
+    // fuzzy matching - it is an exact id lookup.
+    let show = mediaData;
+    if (mediaData?.type === 'season' || mediaData?.type === 'episode') {
+      const showId = mediaData.grandparentId ?? mediaData.parentId;
+      show = showId ? await mediaServer.getMetadata(showId) : undefined;
     }
+    // The alias stored when the member joined names the former league once the
+    // match is corrected, so it stands in only for a show that cannot be read.
+    const externalId =
+      show?.type === 'show'
+        ? sportarrLeagueExternalIdFromProviderIds(show.providerIds)
+        : sportarrLeagueExternalIdFromTvdbAlias(media.tvdbId);
     if (!externalId) {
       this.logger.log(
         `Couldn't resolve a Sportarr league id for media server item ${media.mediaServerId}. No action was taken.`,

@@ -33,6 +33,7 @@ import {
 } from '../tasks/execution-lock.service';
 import { TaskBase } from '../tasks/task.base';
 import { TasksService } from '../tasks/tasks.service';
+import { actsThroughSportarr } from './arr-action-support';
 import { CollectionHandler, HandleMediaResult } from './collection-handler';
 import {
   CollectionsService,
@@ -291,6 +292,13 @@ export class CollectionWorkerService extends TaskBase {
         return true;
       });
 
+      // Sports collections first: their members are read anew, and a member can
+      // be in another collection too. All exclusions go by the same answer then.
+      collectionsToHandle.sort(
+        (a, b) =>
+          Number(actsThroughSportarr(b)) - Number(actsThroughSportarr(a)),
+      );
+
       const collectionHandleMediaGroup: {
         collection: Collection;
         mediaToHandle: CollectionMedia[];
@@ -318,6 +326,8 @@ export class CollectionWorkerService extends TaskBase {
             (hasCollectionMediaRuleMembership(media) &&
               !media.ruleEvaluationFailed),
         );
+
+        await this.collectionHandler.forgetFormerMatches(collection, dueMedia);
 
         const eligibleMedia = await this.dropExcludedMedia(
           mediaServer,
