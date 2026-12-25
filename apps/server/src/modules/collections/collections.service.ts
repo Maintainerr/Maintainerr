@@ -4439,6 +4439,9 @@ export class CollectionsService {
    * otherwise the old library's items are cleaned up, which drops a per-library
    * collection outright. Must run before the local rows go, since those are how
    * we know which items are ours. False means something was left behind.
+   *
+   * Throws when the shared collection keeps our items: once our rows are gone,
+   * the sibling would adopt them as manual members (#2766).
    */
   public async releaseMediaServerCollectionForReset(
     collection: Collection,
@@ -4448,7 +4451,21 @@ export class CollectionsService {
     }
 
     if (await this.isMediaServerCollectionShared(collection)) {
-      return this.leaveSharedMediaServerCollection(collection);
+      if (await this.leaveSharedMediaServerCollection(collection)) {
+        return true;
+      }
+      const probe = await this.probeMediaServerCollection(
+        collection,
+        await this.getMediaServer(),
+        '[releaseMediaServerCollectionForReset]',
+      );
+      // Deleted on the media server, it holds nothing the sibling could adopt.
+      if (probe.status === 'missing') {
+        return true;
+      }
+      throw new BadGatewayException(
+        'Could not take this collection out of the media server collection it shares with another rule group',
+      );
     }
 
     try {

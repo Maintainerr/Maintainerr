@@ -1,4 +1,5 @@
 import { MediaItemType, MediaLibrary } from '@maintainerr/contracts';
+import { BadGatewayException } from '@nestjs/common';
 import {
   createMockLogger,
   createMockServarrTagService,
@@ -547,7 +548,7 @@ describe('RulesService.updateRules', () => {
       .spyOn(service as any, 'createOrUpdateGroup')
       .mockResolvedValue(group.id);
 
-    const result = await service.updateRules({
+    const params = {
       id: group.id,
       libraryId: 'new-library',
       dataType: 'show',
@@ -562,7 +563,18 @@ describe('RulesService.updateRules', () => {
         keepLogsForMonths: 1,
       },
       notifications: [],
-    } as any);
+    } as any;
+
+    // Refused, nothing is wiped: the rows still say which items are ours.
+    collectionService.releaseMediaServerCollectionForReset.mockRejectedValueOnce(
+      new BadGatewayException('refused'),
+    );
+    await expect(service.updateRules(params)).rejects.toThrow('refused');
+    expect(collectionMediaRepository.delete).not.toHaveBeenCalled();
+    expect(collectionService.saveCollection).not.toHaveBeenCalled();
+    expect(exclusionRepo.delete).not.toHaveBeenCalled();
+
+    const result = await service.updateRules(params);
 
     // the old library and the manual flag travel on dbCollection
     expect(

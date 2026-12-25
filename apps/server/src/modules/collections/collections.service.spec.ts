@@ -4975,6 +4975,23 @@ describe('CollectionsService', () => {
         'shared-collection',
         ['item-1'],
       );
+
+      // What the server keeps the sibling would adopt, so the save is refused.
+      mediaServer.removeBatchFromCollection.mockResolvedValue({
+        refused: ['item-1'],
+        unknown: [],
+      });
+      const release = () =>
+        service.releaseMediaServerCollectionForReset(collection);
+      const isThere = mediaServer.getCollection;
+      isThere.mockResolvedValue({ id: 'shared-collection' } as MediaCollection);
+      await expect(release()).rejects.toMatchObject({ status: 502 });
+      isThere.mockRejectedValue(new Error('unreachable'));
+      await expect(release()).rejects.toMatchObject({ status: 502 });
+
+      // A collection deleted there keeps nothing.
+      isThere.mockResolvedValue(undefined);
+      await expect(release()).resolves.toBe(true);
     });
 
     it('stopMediaServerSync removes the media server collection and clears the link', async () => {
