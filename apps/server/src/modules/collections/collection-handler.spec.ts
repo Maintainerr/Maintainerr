@@ -1,4 +1,4 @@
-import { MediaItem } from '@maintainerr/contracts';
+import { MediaItem, MediaItemType } from '@maintainerr/contracts';
 import { Mocked, TestBed } from '@suites/unit';
 import {
   createCollection,
@@ -9,6 +9,7 @@ import {
 } from '../../../test/utils/data';
 import { RadarrActionHandler } from '../actions/radarr-action-handler';
 import { SonarrActionHandler } from '../actions/sonarr-action-handler';
+import { SportarrActionHandler } from '../actions/sportarr-action-handler';
 import { MediaServerFactory } from '../api/media-server/media-server.factory';
 import { IMediaServerService } from '../api/media-server/media-server.interface';
 import { OmbiApiService } from '../api/ombi-api/ombi-api.service';
@@ -28,6 +29,7 @@ describe('CollectionHandler', () => {
   let collectionsService: Mocked<CollectionsService>;
   let radarrActionHandler: Mocked<RadarrActionHandler>;
   let sonarrActionHandler: Mocked<SonarrActionHandler>;
+  let sportarrActionHandler: Mocked<SportarrActionHandler>;
   let seerrApi: Mocked<SeerrApiService>;
   let ombiApi: Mocked<OmbiApiService>;
   let settings: Mocked<SettingsDataService>;
@@ -44,6 +46,7 @@ describe('CollectionHandler', () => {
     collectionsService = unitRef.get(CollectionsService);
     radarrActionHandler = unitRef.get(RadarrActionHandler);
     sonarrActionHandler = unitRef.get(SonarrActionHandler);
+    sportarrActionHandler = unitRef.get(SportarrActionHandler);
     seerrApi = unitRef.get(SeerrApiService);
     ombiApi = unitRef.get(OmbiApiService);
     settings = unitRef.get(SettingsDataService);
@@ -501,6 +504,69 @@ describe('CollectionHandler', () => {
     expect(
       collectionsService.removeMediaFromOtherCollections,
     ).not.toHaveBeenCalled();
+  });
+
+  it.each<[string, MediaItemType, Partial<MediaItem>, string[]]>([
+    ['a show', 'show', { parentId: 'library' }, []],
+    ['a season and its show', 'season', { parentId: 'show' }, ['forget show']],
+    [
+      'an episode and its show',
+      'episode',
+      { parentId: 'season', grandparentId: 'show' },
+      ['forget show'],
+    ],
+  ])(
+    'reads %s anew in a sports collection, and in no other',
+    async (_, type, parents, forgottenAfterwards) => {
+      const sports = createCollection({ type, sportarrSettingsId: 1 });
+      const member = createCollectionMedia(sports, { mediaServerId: 'member' });
+      const steps: string[] = [];
+      mediaServer.resetMetadataCache = jest.fn((id) => {
+        steps.push(`forget ${id}`);
+      });
+      mediaServer.getMetadataBatch = jest.fn().mockImplementation(async () => {
+        steps.push('read');
+        return [createMediaItem({ id: 'member', type, ...parents })];
+      });
+
+      await collectionHandler.forgetFormerMatches(
+        { ...sports, sonarrSettingsId: 1 },
+        [member],
+      );
+      expect(steps).toEqual([]);
+
+      await collectionHandler.forgetFormerMatches(sports, [member]);
+      expect(steps).toEqual(['forget member', 'read', ...forgottenAfterwards]);
+    },
+  );
+
+  it('leaves the requests of a former match alone after a Sportarr action', async () => {
+    const collection = createCollection({
+      arrAction: ServarrAction.DELETE,
+      forceSeerr: true,
+      type: 'show',
+      sportarrSettingsId: 1,
+    });
+    const collectionMedia = createCollectionMedia(collection, { tmdbId: 111 });
+
+    settings.seerrConfigured.mockReturnValue(true);
+    sportarrActionHandler.handleAction.mockResolvedValue(true);
+    mediaServer.getLibraries.mockResolvedValue(
+      createMediaLibraries({
+        id: collection.libraryId.toString(),
+        type: 'show',
+      }),
+    );
+
+    await collectionHandler.handleMedia(collection, collectionMedia);
+    expect(seerrApi.removeMediaByTmdbId).not.toHaveBeenCalled();
+
+    metadataService.resolveIdsForService.mockResolvedValue({
+      type: 'tv',
+      tmdb: 222,
+    });
+    await collectionHandler.handleMedia(collection, collectionMedia);
+    expect(seerrApi.removeMediaByTmdbId.mock.calls).toEqual([[222, 'tv']]);
   });
 
   it('reads the season number before a media-server delete takes the season with it', async () => {

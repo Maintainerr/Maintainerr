@@ -7,6 +7,7 @@ import {
 } from '@maintainerr/contracts'
 import { debounce } from 'lodash-es'
 import { useEffect, useEffectEvent } from 'react'
+import { isHandledByCollection } from '../../../api/collections'
 import { DEFAULT_INFINITE_SCROLL_THRESHOLD } from '../../../utils/uiBehavior'
 import { ICollection, ICollectionMedia } from '../../Collection'
 import LoadingSpinner, {
@@ -97,7 +98,7 @@ const OverviewContent = (props: IOverviewContent) => {
     const collectionData = props.collectionInfo.find(
       (colEl) => colEl.mediaServerId === mediaId,
     )
-    if (!collectionData) {
+    if (!collectionData || !isHandledByCollection(collectionData)) {
       return undefined
     }
 

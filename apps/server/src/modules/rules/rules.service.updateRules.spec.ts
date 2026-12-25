@@ -1,4 +1,5 @@
 import { MediaItemType, MediaLibrary } from '@maintainerr/contracts';
+import { BadGatewayException } from '@nestjs/common';
 import {
   createMockLogger,
   createMockServarrTagService,
@@ -547,7 +548,7 @@ describe('RulesService.updateRules', () => {
       .spyOn(service as any, 'createOrUpdateGroup')
       .mockResolvedValue(group.id);
 
-    const result = await service.updateRules({
+    const params = {
       id: group.id,
       libraryId: 'new-library',
       dataType: 'show',
@@ -562,7 +563,18 @@ describe('RulesService.updateRules', () => {
         keepLogsForMonths: 1,
       },
       notifications: [],
-    } as any);
+    } as any;
+
+    // Refused, nothing is wiped: the rows still say which items are ours.
+    collectionService.releaseMediaServerCollectionForReset.mockRejectedValueOnce(
+      new BadGatewayException('refused'),
+    );
+    await expect(service.updateRules(params)).rejects.toThrow('refused');
+    expect(collectionMediaRepository.delete).not.toHaveBeenCalled();
+    expect(collectionService.saveCollection).not.toHaveBeenCalled();
+    expect(exclusionRepo.delete).not.toHaveBeenCalled();
+
+    const result = await service.updateRules(params);
 
     // the old library and the manual flag travel on dbCollection
     expect(
@@ -1062,6 +1074,7 @@ describe('RulesService.updateRules', () => {
   describe('*arr membership tags on save', () => {
     const ruleMember = { mediaServerId: 'm1', tmdbId: 1, tvdbId: null };
     const manualMember = { mediaServerId: 'm2', tmdbId: 2, tvdbId: null };
+    const sharedMember = { mediaServerId: 'm3', tmdbId: 3, tvdbId: null };
     const members = [
       ruleMember,
       {
@@ -1069,6 +1082,12 @@ describe('RulesService.updateRules', () => {
         includedByRule: false,
         manualMembershipSource: 'local',
         isManual: true,
+      },
+      // An automatic group's rule put it there first: no run would untag it.
+      {
+        ...sharedMember,
+        includedByRule: true,
+        manualMembershipSource: 'automatic',
       },
     ];
     const tagging = {
@@ -1157,7 +1176,7 @@ describe('RulesService.updateRules', () => {
         1,
         tagging,
         [],
-        [ruleMember, manualMember],
+        [ruleMember, manualMember, sharedMember],
       );
       expect(sync).toHaveBeenNthCalledWith(2, saved, [ruleMember], []);
     });
@@ -1172,7 +1191,7 @@ describe('RulesService.updateRules', () => {
       expect(sync).toHaveBeenCalledWith(
         tagging,
         [],
-        [ruleMember, manualMember],
+        [ruleMember, manualMember, sharedMember],
       );
     });
   });

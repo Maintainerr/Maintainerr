@@ -225,6 +225,56 @@ describe('EmbyGetterService', () => {
       },
     );
 
+    // Without the newest season's episodes an older date is left, which would
+    // put a show that still airs into a collection.
+    it.each([
+      ['show', 27, 'show-1'],
+      ['show', 27, 'season-2'],
+      ['episode', 29, 'season-2'],
+    ] as const)(
+      '%s (id %i): reads when the last episode aired, but not without the list under %s',
+      async (type, id, failing) => {
+        const item = createMediaItem({
+          id: `${type}-1`,
+          type,
+          parentId: type === 'episode' ? 'season-2' : undefined,
+        });
+        let unread = '';
+        embyAdapter.getMetadata.mockImplementation(async (itemId) =>
+          itemId === item.id
+            ? item
+            : createMediaItem({ id: itemId, type: 'season' }),
+        );
+        embyAdapter.getChildrenMetadata.mockImplementation(
+          async (parentId, childType, throwOnError) => {
+            if (parentId === unread) {
+              if (throwOnError) throw new Error('read failed');
+              return [];
+            }
+            return childType === 'season'
+              ? ['season-1', 'season-2'].map((season) =>
+                  createMediaItem({ id: season, type: 'season' }),
+                )
+              : [
+                  createMediaItem({
+                    originallyAvailableAt: new Date(
+                      parentId === 'season-1' ? '2020-02-01' : '2026-02-01',
+                    ),
+                  }),
+                ];
+          },
+        );
+
+        await expect(embyGetterService.get(id, item, type)).resolves.toEqual(
+          new Date('2026-02-01'),
+        );
+        unread = failing;
+        await expect(
+          embyGetterService.get(id, item, type),
+        ).resolves.toBeUndefined();
+      },
+    );
+
     it("counts the parents' favorites even when they cannot be read (id 41)", async () => {
       const episode = createMediaItem({
         id: 'ep-1',

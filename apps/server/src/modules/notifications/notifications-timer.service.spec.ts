@@ -1,4 +1,5 @@
 import { createMockLogger } from '../../../test/utils/data';
+import { CollectionMediaManualMembershipSource } from '../collections/entities/collection_media.entities';
 import { NotificationMediaItem } from '../events/events.dto';
 import { NotificationTimerService } from './notifications-timer.service';
 import { NotificationType } from './notifications-interfaces';
@@ -103,6 +104,20 @@ describe('NotificationTimerService', () => {
     });
 
     await (service as never as { executeTask(): Promise<void> }).executeTask();
+
+    expect(handleNotification).not.toHaveBeenCalled();
+  });
+
+  it("does not warn about an item only an automatic group's rule put there", async () => {
+    const listed = {
+      mediaServerId: '1',
+      addDate: dueAddDate(),
+      includedByRule: false,
+      manualMembershipSource: CollectionMediaManualMembershipSource.AUTOMATIC,
+    };
+    const { service, handleNotification } = createService({ media: [listed] });
+
+    await service['executeTask']();
 
     expect(handleNotification).not.toHaveBeenCalled();
   });

@@ -147,8 +147,17 @@ describe('EmbyAdapterService', () => {
       },
     );
 
-    it('deletes a real item', async () => {
+    it.each([
+      ['a real item', async () => ({ data: { Id: '42', Type: 'Movie' } })],
+      [
+        'an item that is gone already',
+        async () => {
+          throw createResponseError(404);
+        },
+      ],
+    ])('sends the delete of %s', async (_what, read) => {
       setHttp();
+      http.get.mockImplementation(read);
       http.delete.mockResolvedValue({ data: {} });
 
       await service.deleteFromDisk('42');
@@ -156,6 +165,30 @@ describe('EmbyAdapterService', () => {
       expect(http.delete).toHaveBeenCalledWith('/Items/42', {
         timeout: NO_TIMEOUT,
       });
+    });
+
+    // A missing collection was once read as Emby's libraries, which can still
+    // be collection members.
+    it.each([
+      [
+        'a library',
+        async () => ({
+          data: { Id: '3', Type: 'CollectionFolder', IsFolder: true },
+        }),
+      ],
+      [
+        'an item it cannot read',
+        async () => {
+          throw createResponseError(503);
+        },
+      ],
+    ])('does not delete %s', async (_what, read) => {
+      http.get.mockImplementation(read);
+
+      await expect(service.deleteFromDisk('3')).rejects.toThrow(
+        'Failed to delete Emby item from disk',
+      );
+      expect(http.delete).not.toHaveBeenCalled();
     });
   });
 
@@ -178,6 +211,22 @@ describe('EmbyAdapterService', () => {
   });
 
   describe('getMetadataBatch', () => {
+    // The maintenance only removes a member the batch does not answer for.
+    it('leaves a library out', async () => {
+      http.get.mockResolvedValue({
+        data: {
+          Items: [
+            { Id: '42', Type: 'Movie' },
+            { Id: '4', Type: 'Folder', IsFolder: true },
+          ],
+        },
+      });
+
+      const items = await service.getMetadataBatch(['42', '4']);
+
+      expect(items.map((item) => item.id)).toEqual(['42']);
+    });
+
     it('reads a whole id list in one user-scoped request and caches each item', async () => {
       http.get.mockResolvedValue({
         data: {
@@ -275,15 +324,23 @@ describe('EmbyAdapterService', () => {
       },
     );
 
-    it('getChildrenMetadata names the file sizes show and season sizes sum (#3997)', async () => {
-      http.get.mockResolvedValue({ data: { Items: [] } });
+    // Show and season sizes sum the file sizes (#3997), "Last episode aired at"
+    // reads the air dates.
+    it.each([
+      [undefined, 'MediaSources'],
+      ['episode', 'PremiereDate'],
+    ] as const)(
+      'getChildrenMetadata of type %s names %s',
+      async (childType, field) => {
+        http.get.mockResolvedValue({
+          data: { Items: [], TotalRecordCount: 0 },
+        });
 
-      await service.getChildrenMetadata('show-1');
+        await service.getChildrenMetadata('show-1', childType);
 
-      expect(fieldsOf(http.get.mock.calls[0]).split(',')).toContain(
-        'MediaSources',
-      );
-    });
+        expect(fieldsOf(http.get.mock.calls[0]).split(',')).toContain(field);
+      },
+    );
 
     // The keys the list route answers without being asked, verified on 4.9.5
     // for a movie and an episode. Everything else the mapper consumes must be
@@ -554,6 +611,21 @@ describe('EmbyAdapterService', () => {
   // Mirrors the Jellyfin adapter's collection cache so the cross-library
   // manual-collection lookup stays cheap on repeated rule runs, while
   // create/rename/delete stay immediately visible.
+  it('keeps the metadata of other items when one item is reset', () => {
+    const others = ['emby:metadata:12', 'emby:metadata-batch:12'];
+    const rest = ['emby:metadata:1', 'emby:metadata-batch:1', 'emby:users'];
+    embyCacheMocks.data.keys.mockReturnValue([...others, ...rest]);
+
+    service.resetMetadataCache('1');
+    expect(embyCacheMocks.data.del).toHaveBeenLastCalledWith(rest);
+
+    service.resetMetadataCache();
+    expect(embyCacheMocks.data.del).toHaveBeenLastCalledWith([
+      ...others,
+      ...rest,
+    ]);
+  });
+
   describe('collection caching', () => {
     it('does not cache an empty getCollections result', async () => {
       http.get.mockResolvedValueOnce({ data: { Items: [] } });
@@ -696,6 +768,42 @@ describe('EmbyAdapterService', () => {
       await expect(service.getCollectionChildren('box-1')).rejects.toThrow(
         'boom',
       );
+    });
+
+    describe('with a library among the children', () => {
+      const answer = (collection: () => unknown) =>
+        http.get.mockImplementation(async (url: string) =>
+          url === '/Items'
+            ? {
+                data: {
+                  Items: [
+                    { Id: '3', Type: 'CollectionFolder', IsFolder: true },
+                  ],
+                  TotalRecordCount: 1,
+                },
+              }
+            : collection(),
+        );
+
+      // Emby answers for a missing collection with its libraries, which became
+      // manual members of a movie collection.
+      it('fails when the collection is gone', async () => {
+        answer(() => {
+          throw createResponseError(404);
+        });
+
+        await expect(service.getCollectionChildren('box-1')).rejects.toThrow(
+          'no longer exists',
+        );
+      });
+
+      it('answers with it when the collection is there', async () => {
+        answer(() => ({ data: { Id: 'box-1', Name: 'Box', Type: 'BoxSet' } }));
+
+        await expect(
+          service.getCollectionChildren('box-1'),
+        ).resolves.toMatchObject([{ id: '3' }]);
+      });
     });
 
     // A bare Limit truncated at MAX_PAGE_SIZE while callers treat a non-empty
@@ -843,8 +951,9 @@ describe('EmbyAdapterService', () => {
       expect([params.SortBy, params.UserId]).toEqual([by, user]);
     });
 
-    // A rule run identifies an episode by its file in Sonarr (#3896).
-    it('requests each item path', async () => {
+    // A rule run identifies an episode by its file in Sonarr (#3896), and an
+    // item without a year gets one from the end of its title (#4379).
+    it('requests each item path and year', async () => {
       http.get
         .mockResolvedValueOnce({ data: { Items: [], TotalRecordCount: 0 } })
         .mockResolvedValueOnce({ data: { Items: [], TotalRecordCount: 0 } });
@@ -856,7 +965,7 @@ describe('EmbyAdapterService', () => {
         (itemsCall?.[1] as { params: { Fields: string } }).params.Fields.split(
           ',',
         ),
-      ).toContain('Path');
+      ).toEqual(expect.arrayContaining(['Path', 'ProductionYear']));
     });
 
     it('re-throws page read failures so callers never mistake a failed read for an empty library', async () => {
@@ -1501,6 +1610,17 @@ describe('EmbyAdapterService', () => {
       http.get.mockRejectedValueOnce(createResponseError(404));
 
       await expect(service.itemExists('42')).resolves.toBe(false);
+    });
+
+    it.each([
+      ['a library', 'CollectionFolder', false],
+      ['a show', 'Series', true],
+    ])('answers for %s (%s) with %s', async (_name, Type, expected) => {
+      http.get.mockResolvedValueOnce({
+        data: { Id: '3', Type, IsFolder: true },
+      });
+
+      await expect(service.itemExists('3')).resolves.toBe(expected);
     });
 
     it('rethrows non-404 errors so overlay revert callers preserve backups', async () => {

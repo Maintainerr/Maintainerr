@@ -143,7 +143,12 @@ describe('MediaItemEnrichmentService', () => {
 
     exclusionRepo.find.mockResolvedValue([]);
     collectionMediaRepo.find.mockResolvedValue([
-      { mediaServerId: 'movie-1', collection: { title: 'Watched movies' } },
+      // put there by an automatic group's rule, so not manual
+      {
+        mediaServerId: 'movie-1',
+        manualMembershipSource: CollectionMediaManualMembershipSource.AUTOMATIC,
+        collection: { title: 'Watched movies' },
+      },
       { mediaServerId: 'movie-1', collection: { title: 'Stale movies' } },
       // a second membership of the same collection, and one with no title
       { mediaServerId: 'movie-1', collection: { title: 'Stale movies' } },
@@ -399,6 +404,12 @@ describe('MediaItemEnrichmentService', () => {
           title: 'Testing',
           deleteAfterDays: 8,
         },
+      },
+      {
+        collectionId: 8,
+        mediaServerId: 'movie-1',
+        manualMembershipSource: CollectionMediaManualMembershipSource.AUTOMATIC,
+        collection: { id: 8, title: "An automatic group's" },
       },
     ] as CollectionMedia[]);
     ruleGroupRepo.find.mockResolvedValue([

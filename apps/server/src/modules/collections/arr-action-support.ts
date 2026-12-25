@@ -7,12 +7,17 @@ import {
   supportedServarrActions,
 } from '@maintainerr/contracts';
 import { BadRequestException } from '@nestjs/common';
+import type { Collection } from './entities/collection.entities';
 
 const MANAGER_NAMES: Record<ServarrActionManager, string> = {
   radarr: 'Radarr',
   sonarr: 'Sonarr',
   sportarr: 'Sportarr',
 };
+
+/** Whether Sportarr takes the collection's action. */
+export const actsThroughSportarr = (collection: Collection): boolean =>
+  servarrActionManager(collection.type, collection) === 'sportarr';
 
 /**
  * Rejects an action the collection's *arr, or the media server without one,

@@ -562,6 +562,9 @@ export class CollectionsController {
     }
 
     try {
+      await this.collectionHandler.forgetFormerMatches(collection, [
+        collectionMedia,
+      ]);
       const result = await this.collectionHandler.handleMedia(
         collection,
         collectionMedia,
