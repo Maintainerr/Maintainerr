@@ -303,11 +303,6 @@ describe('EmbyAdapterService', () => {
         call: (adapter: EmbyAdapterService) =>
           adapter.getCollectionChildren('box-1'),
       },
-      {
-        read: 'getMetadataBatch',
-        call: (adapter: EmbyAdapterService) =>
-          adapter.getMetadataBatch(['movie-1']),
-      },
     ])(
       '$read names the fields its Maintainerr-side sorts read',
       async ({ call }) => {
@@ -324,12 +319,31 @@ describe('EmbyAdapterService', () => {
             'CommunityRating',
             'ProductionYear',
             'Studios',
-            // A list read answers PlayCount 0 for every item without it.
-            'UserDataPlayCount',
           ]),
         );
       },
     );
+
+    // Every list read for a user answers PlayCount 0 for a played item too,
+    // unless it asks for the count.
+    it.each([
+      ['getMetadataBatch', () => service.getMetadataBatch(['movie-1'])],
+      ['getCollectionChildren', () => service.getCollectionChildren('box-1')],
+      ['getRecentlyAdded', () => service.getRecentlyAdded('library-1')],
+      [
+        'getLibraryContents by watch count',
+        () => service.getLibraryContents('library-1', { sort: 'watchCount' }),
+      ],
+    ])('%s asks for the play count', async (_read, read) => {
+      http.get.mockResolvedValue({ data: { Items: [], TotalRecordCount: 0 } });
+
+      await read();
+
+      const call = http.get.mock.calls.find(([, config]) =>
+        Boolean(config?.params?.Fields),
+      );
+      expect(fieldsOf(call).split(',')).toContain('UserDataPlayCount');
+    });
 
     // Show and season sizes sum the file sizes (#3997), "Last episode aired at"
     // reads the air dates.

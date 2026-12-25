@@ -294,7 +294,7 @@ msgid "{totalScheduledCount, plural, one {# scheduled} other {# scheduled}}"
 msgstr "{totalScheduledCount, plural, other {已排程 # 個}}"
 
 #: src/components/Common/MediaCard/MediaModal/StreamystatsStatsPanel/index.tsx
-msgid "{totalSeasons, plural, one {{watchedSeasons}/# season with playback} other {{watchedSeasons}/# seasons with playback}}"
+msgid "{totalSeasons, plural, one {{watchedSeasons}/# season started} other {{watchedSeasons}/# seasons started}}"
 msgstr ""
 
 #: src/components/Rules/RuleGroup/AddModal/ArrAction/index.tsx
@@ -625,7 +625,7 @@ msgid "Automatically sort items inside the collection on {mediaServerName}. Disa
 msgstr "自動排序 {mediaServerName} 中收藏集的項目。日後停用不會還原預設順序，如有需要，請在 {mediaServerName} 中調整。"
 
 #: src/components/Common/MediaCard/MediaModal/WatchStatsPanel/index.tsx
-msgid "Average Completion"
+msgid "Avg. completion"
 msgstr ""
 
 #: src/components/OverlayEditor/PropertiesPanel.tsx
@@ -2031,10 +2031,6 @@ msgstr "未來期間內"
 #: src/components/StorageMetrics/index.tsx
 msgid "Inactive"
 msgstr "未啟用"
-
-#: src/components/Common/MediaCard/MediaModal/WatchStatsPanel/index.tsx
-msgid "Includes recorded plays that were not completed."
-msgstr ""
 
 #: src/components/Common/CommunityRuleModal/index.tsx
 #: src/components/Settings/Logs/index.tsx

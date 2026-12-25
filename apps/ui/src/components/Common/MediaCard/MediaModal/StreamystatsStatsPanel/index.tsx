@@ -29,8 +29,8 @@ const toView = (data: StreamystatsItemDetails): WatchStatsView => {
         })}{' '}
         &middot;{' '}
         {plural(totalSeasons, {
-          one: `${watchedSeasons}/# season with playback`,
-          other: `${watchedSeasons}/# seasons with playback`,
+          one: `${watchedSeasons}/# season started`,
+          other: `${watchedSeasons}/# seasons started`,
         })}
       </p>
     ) : undefined,
@@ -52,7 +52,7 @@ const StreamystatsStatsPanel = ({
     path={`/streamystats/items/${itemId}`}
     url={itemUrl}
     toView={toView}
-    hasCompletion
+    minHeight="min-h-45 sm:min-h-33"
   />
 )
 

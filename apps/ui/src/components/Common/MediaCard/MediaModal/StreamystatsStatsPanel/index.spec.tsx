@@ -57,7 +57,7 @@ describe('StreamystatsStatsPanel', () => {
     expect(screen.getByText('u1')).toBeTruthy()
     // The plural follows the total, with the watched count in each form.
     expect(screen.getByText(/4\/10 episodes played/)).toBeTruthy()
-    expect(screen.getByText(/0\/1 season with playback/)).toBeTruthy()
+    expect(screen.getByText(/0\/1 season started/)).toBeTruthy()
     expect(
       screen.getByRole('link', { name: /open on streamystats/i }),
     ).toHaveProperty('href', 'http://streamystats.local/servers/1/library/abc')

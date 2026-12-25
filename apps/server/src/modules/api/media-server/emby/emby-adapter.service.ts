@@ -396,7 +396,8 @@ export class EmbyAdapterService implements IMediaServerService {
           // Path lets a rule run identify an episode by its file in Sonarr,
           // as the action does from a single read (#3896). Without the year,
           // a number that ends the title is taken for it (#4379).
-          Fields: 'ProviderIds,DateCreated,Overview,Tags,Path,ProductionYear',
+          Fields:
+            'ProviderIds,DateCreated,Overview,Tags,Path,ProductionYear,UserDataPlayCount',
           SortBy: this.toEmbySortBy(options?.sort),
           SortOrder: options?.sortOrder === 'desc' ? 'Descending' : 'Ascending',
           StartIndex: offset,
@@ -894,7 +895,7 @@ export class EmbyAdapterService implements IMediaServerService {
           params: {
             ParentId: libraryId,
             IncludeItemTypes: includeItemTypes,
-            Fields: 'ProviderIds,DateCreated,Overview',
+            Fields: 'ProviderIds,DateCreated,Overview,UserDataPlayCount',
             Limit: options?.limit ?? 20,
             ...this.libraryQueryDefaults(),
           },

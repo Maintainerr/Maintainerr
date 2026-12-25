@@ -158,11 +158,14 @@ describe('EmbyMapper', () => {
 
     // Zero plays is a known count: reading it as unknown sorts unplayed items
     // among the ones the server reported nothing for.
-    it('keeps a zero play count instead of reading it as unknown', () => {
-      expect(
-        EmbyMapper.toMediaItem({ ...baseItem, UserData: { PlayCount: 0 } })
-          .viewCount,
-      ).toBe(0);
+    it.each([
+      [{ PlayCount: 0 }, 0],
+      [{ PlayCount: 2 }, 2],
+      [undefined, undefined],
+    ])('reads the plays of %o as %s', (UserData, plays) => {
+      expect(EmbyMapper.toMediaItem({ ...baseItem, UserData }).viewCount).toBe(
+        plays,
+      );
     });
 
     it('carries the item path', () => {

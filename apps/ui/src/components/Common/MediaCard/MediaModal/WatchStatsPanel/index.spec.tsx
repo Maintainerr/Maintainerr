@@ -50,25 +50,31 @@ describe('WatchStatsPanel', () => {
     expect(screen.getAllByText('Last played')).toHaveLength(1)
   })
 
-  it('lists every user behind a toggle once there are more than five', async () => {
-    const users = ['u1', 'u2', 'u3', 'u4', 'u5', 'u6', 'u7'].map((name) => ({
-      name,
-      plays: 1,
-      watchTime: 60,
-      lastWatched: null,
-    }))
-    getApiHandler.mockResolvedValue({ ...stats, users })
+  it.each([
+    [5, false],
+    [7, true],
+  ])('lists %i users, behind a toggle: %s', async (count, toggle) => {
+    const names = Array.from({ length: count }, (_, i) => `u${i + 1}`)
+    const listed = () =>
+      screen.getAllByText(/^u\d$/).map((cell) => cell.textContent)
+    const [user] = stats.users
+    getApiHandler.mockResolvedValue({
+      ...stats,
+      users: names.map((name) => ({ ...user, name })),
+    })
 
     renderPanel()
 
-    expect(await screen.findByText('u5')).toBeTruthy()
-    expect(screen.queryByText('u6')).toBeNull()
+    await screen.findByText('u1')
+    expect(listed()).toEqual(names.slice(0, 5))
+    expect(screen.queryAllByRole('button')).toHaveLength(toggle ? 1 : 0)
+    if (!toggle) return
 
     fireEvent.click(screen.getByRole('button', { name: 'Show all 7 users' }))
-    expect(screen.getByText('u7')).toBeTruthy()
+    expect(listed()).toEqual(names)
 
     fireEvent.click(screen.getByRole('button', { name: 'Show fewer users' }))
-    expect(screen.queryByText('u6')).toBeNull()
+    expect(listed()).toEqual(names.slice(0, 5))
   })
 
   it('reads a 404 as an item nobody watched, not as a failure', async () => {

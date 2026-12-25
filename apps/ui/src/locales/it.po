@@ -296,7 +296,7 @@ msgid "{totalScheduledCount, plural, one {# scheduled} other {# scheduled}}"
 msgstr "{totalScheduledCount, plural, one {# programmato} other {# programmati}}"
 
 #: src/components/Common/MediaCard/MediaModal/StreamystatsStatsPanel/index.tsx
-msgid "{totalSeasons, plural, one {{watchedSeasons}/# season with playback} other {{watchedSeasons}/# seasons with playback}}"
+msgid "{totalSeasons, plural, one {{watchedSeasons}/# season started} other {{watchedSeasons}/# seasons started}}"
 msgstr ""
 
 #: src/components/Rules/RuleGroup/AddModal/ArrAction/index.tsx
@@ -627,7 +627,7 @@ msgid "Automatically sort items inside the collection on {mediaServerName}. Disa
 msgstr "Ordina automaticamente gli elementi della raccolta su {mediaServerName}. Disabilitare questa opzione in seguito non ripristina l'ordine predefinito: se necessario, modificalo su {mediaServerName}."
 
 #: src/components/Common/MediaCard/MediaModal/WatchStatsPanel/index.tsx
-msgid "Average Completion"
+msgid "Avg. completion"
 msgstr ""
 
 #: src/components/OverlayEditor/PropertiesPanel.tsx
@@ -2033,10 +2033,6 @@ msgstr "Nei prossimi"
 #: src/components/StorageMetrics/index.tsx
 msgid "Inactive"
 msgstr "Inattivo"
-
-#: src/components/Common/MediaCard/MediaModal/WatchStatsPanel/index.tsx
-msgid "Includes recorded plays that were not completed."
-msgstr ""
 
 #: src/components/Common/CommunityRuleModal/index.tsx
 #: src/components/Settings/Logs/index.tsx

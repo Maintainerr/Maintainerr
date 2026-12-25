@@ -206,13 +206,14 @@ describe('JellyfinMapper', () => {
 
       // Zero plays is a known count: reading it as unknown sorts unplayed
       // items among the ones the server reported nothing for.
-      it('keeps a zero play count instead of reading it as unknown', () => {
-        const result = JellyfinMapper.toMediaItem({
-          ...episodeItem,
-          UserData: { ...episodeItem.UserData, PlayCount: 0 },
-        });
-
-        expect(result.viewCount).toBe(0);
+      it.each([
+        [{ Key: 'episode123', PlayCount: 0 }, 0],
+        [{ Key: 'episode123', PlayCount: 2 }, 2],
+        [undefined, undefined],
+      ])('reads the plays of %o as %s', (UserData, plays) => {
+        expect(
+          JellyfinMapper.toMediaItem({ ...episodeItem, UserData }).viewCount,
+        ).toBe(plays);
       });
 
       it('should convert ratings correctly', () => {
