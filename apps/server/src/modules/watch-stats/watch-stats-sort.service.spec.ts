@@ -12,6 +12,7 @@ import {
   TracearrApiService,
   TracearrHistoryIndex,
 } from '../api/tracearr-api/tracearr-api.service';
+import { CollectionsService } from '../collections/collections.service';
 import { MaintainerrLogger } from '../logging/logs.service';
 import { WatchStatsSortService } from './watch-stats-sort.service';
 
@@ -67,6 +68,7 @@ const item = (
 describe('WatchStatsSortService', () => {
   let mediaServer: jest.Mocked<IMediaServerService>;
   let tracearr: jest.Mocked<TracearrApiService>;
+  let collections: jest.Mocked<CollectionsService>;
   let service: WatchStatsSortService;
 
   beforeEach(() => {
@@ -78,6 +80,10 @@ describe('WatchStatsSortService', () => {
       getHistoryIndex: jest.fn(),
       prefetchHistory: jest.fn().mockResolvedValue(undefined),
     } as unknown as jest.Mocked<TracearrApiService>;
+    collections = {
+      getCollectionMediaWithServerDataAndPaging: jest.fn(),
+      getCollectionExclusionsWithServerDataAndPaging: jest.fn(),
+    } as unknown as jest.Mocked<CollectionsService>;
 
     service = new WatchStatsSortService(
       {
@@ -86,6 +92,7 @@ describe('WatchStatsSortService', () => {
       {
         enrichItems: jest.fn(async (items: MediaItem[]) => items),
       } as unknown as MediaItemEnrichmentService,
+      collections,
       tracearr,
       {
         setContext: jest.fn(),
@@ -168,6 +175,69 @@ describe('WatchStatsSortService', () => {
           limit: 10,
         }),
       ).rejects.toBeInstanceOf(BadGatewayException);
+    });
+  });
+
+  describe('collection pages', () => {
+    beforeEach(() => {
+      tracearr.getHistoryIndex.mockReturnValue(
+        historyIndex([
+          play('1', { rating_key: 'twice' }),
+          play('2', { rating_key: 'twice' }),
+          play('3', { rating_key: 'once' }),
+        ]),
+      );
+    });
+
+    // #4312 lists an exclusion whose movie is gone from the media server, so
+    // it can be removed. A ranking must not make it disappear again.
+    it('keeps an exclusion without server data, after the ranked ones', async () => {
+      collections.getCollectionExclusionsWithServerDataAndPaging.mockResolvedValue(
+        {
+          totalSize: 3,
+          items: [
+            { id: 1, mediaServerId: 'gone' },
+            { id: 2, mediaData: item('once', 'movie', '2026-02-01') },
+            { id: 3, mediaData: item('twice', 'movie', '2026-02-01') },
+          ] as never,
+        },
+      );
+
+      const page = await service.getExclusionsPage(1, {
+        sort: 'tracearrPlays',
+        sortOrder: 'desc',
+        offset: 0,
+        limit: 10,
+      });
+
+      expect(page.items.map((row) => row.id)).toEqual([3, 2, 1]);
+      expect(page.totalSize).toBe(3);
+    });
+
+    it('pages a collection after ranking all of it', async () => {
+      collections.getCollectionMediaWithServerDataAndPaging.mockResolvedValue({
+        totalSize: 2,
+        items: [
+          { mediaData: item('once', 'movie', '2026-02-01') },
+          { mediaData: item('twice', 'movie', '2026-02-01') },
+        ] as never,
+      });
+
+      const page = await service.getCollectionMediaPage(1, {
+        sort: 'tracearrPlays',
+        sortOrder: 'desc',
+        offset: 1,
+        limit: 1,
+      });
+
+      expect(
+        collections.getCollectionMediaWithServerDataAndPaging,
+      ).toHaveBeenCalledWith(
+        1,
+        expect.objectContaining({ size: Number.MAX_SAFE_INTEGER }),
+      );
+      expect(page.items.map((row) => row.mediaData.id)).toEqual(['once']);
+      expect(page.totalSize).toBe(2);
     });
   });
 });

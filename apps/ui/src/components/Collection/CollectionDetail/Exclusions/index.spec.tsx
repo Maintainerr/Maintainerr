@@ -42,6 +42,12 @@ vi.mock('../../../../hooks/useMediaServerType', () => ({
   useMediaServerType: vi.fn(),
 }))
 
+let tracearrUrl: string | undefined
+
+vi.mock('../../../../api/settings', () => ({
+  useSettings: () => ({ data: { tracearr_url: tracearrUrl } }),
+}))
+
 vi.mock('react-toastify', () => ({
   toast: { success: vi.fn(), error: vi.fn() },
 }))
@@ -111,6 +117,7 @@ describe('CollectionExclusions bulk removal', () => {
   const getApiHandlerMock = vi.mocked(GetApiHandler)
 
   beforeEach(() => {
+    tracearrUrl = undefined
     getApiHandlerMock.mockReset()
     submittedOutcome = {
       action: 'exclusion-remove',
@@ -174,6 +181,57 @@ describe('CollectionExclusions bulk removal', () => {
     fireEvent.change(sort, { target: { value: '' } })
 
     expect(await screen.findByText('Item latest')).toBeTruthy()
+  })
+
+  // The server ranks them and puts an exclusion whose item is gone last; the
+  // page keeps that order and still lists it.
+  it('shows the exclusions in the order Tracearr ranks them', async () => {
+    tracearrUrl = 'http://tracearr:3000'
+    getApiHandlerMock.mockImplementation(async (path: string) => {
+      if (path.startsWith('/collections/exclusions/')) {
+        return {
+          totalSize: 2,
+          items: path.includes('/content/1?')
+            ? [buildExclusion(11, 'a', 5), buildExclusion(12, 'b', 5)]
+            : [],
+        }
+      }
+      if (
+        path ===
+        '/watch-stats/collections/42/exclusions/1?size=30&sort=tracearrPlays&sortOrder=desc'
+      ) {
+        return {
+          totalSize: 3,
+          items: [
+            buildExclusion(12, 'b', 5),
+            buildExclusion(11, 'a', 5),
+            {
+              id: 13,
+              mediaServerId: 'gone-1',
+              ruleGroupId: 5,
+              parent: 0,
+              type: 'movie',
+              path: '/movies/Gone (2020)/Gone (2020).mkv',
+            },
+          ],
+        }
+      }
+      return { totalSize: 3, items: [] }
+    })
+    render(<CollectionExclusions collection={collection} />)
+    await screen.findByText('Item a')
+
+    fireEvent.change(screen.getByRole('combobox'), {
+      target: { value: 'tracearrPlays.desc' },
+    })
+
+    await waitFor(() =>
+      expect(
+        [...screen.getByTestId('exclusion-items').children].map(
+          (row) => row.firstChild?.textContent,
+        ),
+      ).toEqual(['Item b', 'Item a', 'Gone (2020).mkv']),
+    )
   })
 
   // #4255: an exclusion whose movie is gone comes without media data.

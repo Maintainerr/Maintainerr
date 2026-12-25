@@ -22,8 +22,8 @@ const sortSchema = z.enum(watchStatsSortFields);
 const sortOrderSchema = z.enum(mediaSortOrders).default('desc');
 
 /**
- * A library's content, with the same paging as
- * /media-server/library/:id/content, ranked by Tracearr's totals instead.
+ * The library, collection and exclusion listings, with the same paging as
+ * their own endpoints, ranked by Tracearr's totals instead.
  */
 @Controller('api/watch-stats')
 @UseGuards(MediaServerSetupGuard)
@@ -44,6 +44,36 @@ export class WatchStatsSortController {
       id,
       type,
       this.toQuery(page ?? 1, limit ?? 50, sort, sortOrder),
+    );
+  }
+
+  @Get('collections/:id/media/:page')
+  getCollectionMedia(
+    @Param('id', ParseIntPipe) id: number,
+    @Param('page', ParseIntPipe) page: number,
+    @Query('sort', new ZodValidationPipe(sortSchema)) sort: WatchStatsSortField,
+    @Query('sortOrder', new ZodValidationPipe(sortOrderSchema))
+    sortOrder: MediaSortOrder,
+    @Query('size', new ParseIntPipe({ optional: true })) size?: number,
+  ) {
+    return this.watchStatsSort.getCollectionMediaPage(
+      id,
+      this.toQuery(page, size ?? 25, sort, sortOrder),
+    );
+  }
+
+  @Get('collections/:id/exclusions/:page')
+  getExclusions(
+    @Param('id', ParseIntPipe) id: number,
+    @Param('page', ParseIntPipe) page: number,
+    @Query('sort', new ZodValidationPipe(sortSchema)) sort: WatchStatsSortField,
+    @Query('sortOrder', new ZodValidationPipe(sortOrderSchema))
+    sortOrder: MediaSortOrder,
+    @Query('size', new ParseIntPipe({ optional: true })) size?: number,
+  ) {
+    return this.watchStatsSort.getExclusionsPage(
+      id,
+      this.toQuery(page, size ?? 25, sort, sortOrder),
     );
   }
 
