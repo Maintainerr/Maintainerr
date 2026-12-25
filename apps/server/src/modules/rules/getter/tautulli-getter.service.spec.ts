@@ -18,6 +18,7 @@ const WATCH_TIME_BY_USER = 10;
 const LAST_VIEWED_AT_BY_USER = 11;
 const LAST_VIEWED_AT = 4;
 const LAST_PLAYED_AT = 12;
+const WATCH_TIME = 13;
 
 // Tautulli grades watched_status as 0 | 0.25 | 0.5 | 0.75 | 1; only 1 means the
 // item crossed the configured watched percent.
@@ -293,6 +294,14 @@ describe('TautulliGetterService', () => {
       await expect(
         service.get(WATCH_TIME_BY_USER, showItem, undefined, ruleGroup, rule),
       ).resolves.toBe(45);
+    });
+
+    it('sums every play of every user for watchTime, in minutes', async () => {
+      const service = createService(history, null, correctedUsers);
+
+      await expect(
+        service.get(WATCH_TIME, showItem, undefined, ruleGroup),
+      ).resolves.toBe(105);
     });
 
     it('honours the collection watched-percent override for the view count', async () => {

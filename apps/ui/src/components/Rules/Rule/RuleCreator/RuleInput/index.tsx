@@ -93,7 +93,7 @@ interface IRuleInput {
   section?: number
   editData?: { rule: IRule }
   onCommit: (rule: IRule) => void
-  onIncomplete: (id: number) => void
+  onIncomplete: (operator?: string) => void
   onDelete: (section: number, id: number) => void
   allowDelete?: boolean
   radarrSettingsId?: number | null
@@ -388,21 +388,22 @@ const RuleInput = (props: IRuleInput) => {
     props.sportarrSettingsId,
   ])
 
-  const validFirstVal = useMemo(() => {
-    if (!firstVal) {
-      return undefined
-    }
+  // Keep the raw saved selection in state so edit flows can recover it if later inputs make it valid again.
+  const onlyIfAvailable = (value: string | undefined) => {
+    // The second value can hold a CustomParams marker instead of a property.
+    if (!value?.startsWith('[')) return value
 
-    // Keep the raw saved selection in state so edit flows can recover it if later inputs make it valid again.
-    const [applicationId, propertyId] = JSON.parse(firstVal) as [number, number]
+    const [applicationId, propertyId] = JSON.parse(value) as [number, number]
     const application = availableApplications.find(
       (currentApplication) => currentApplication.id === +applicationId,
     )
 
     return application?.props.find((prop) => prop.id === +propertyId)
-      ? firstVal
+      ? value
       : undefined
-  }, [availableApplications, firstVal])
+  }
+  const validFirstVal = onlyIfAvailable(firstVal)
+  const validSecondVal = onlyIfAvailable(secondVal)
 
   const firstValueTuple = useMemo<[number, number] | undefined>(() => {
     if (!validFirstVal) return undefined
@@ -426,7 +427,7 @@ const RuleInput = (props: IRuleInput) => {
   // Either side can hold a per-user property; both read the one user here.
   const isSelectedPerUserRule =
     isPerUserProperty(selectedFirstValueProp?.name) ||
-    isPerUserProperty(getPropFromValue(secondVal, constants)?.name)
+    isPerUserProperty(getPropFromValue(validSecondVal, constants)?.name)
 
   const {
     data: ruleUsernames = [],
@@ -619,14 +620,7 @@ const RuleInput = (props: IRuleInput) => {
 
   const commitCurrentRule = () => {
     const requiresSecondValue = !isUnaryRuleAction(action)
-    const hasSecondValue =
-      !!secondVal &&
-      secondVal !== CustomParams.CUSTOM_DATE &&
-      secondVal !== CustomParams.CUSTOM_DAYS &&
-      secondVal !== CustomParams.CUSTOM_NUMBER &&
-      secondVal !== CustomParams.CUSTOM_TEXT &&
-      secondVal !== CustomParams.CUSTOM_TEXT_LIST &&
-      secondVal !== CustomParams.CUSTOM_BOOLEAN
+    const hasSecondValue = !!validSecondVal?.startsWith('[')
 
     // Every rule except the very first one renders an operator dropdown
     // (mirrors the render gate below): the section operator for the first
@@ -679,12 +673,12 @@ const RuleInput = (props: IRuleInput) => {
         })
       } else {
         props.onCommit({
-          lastVal: JSON.parse(secondVal!),
+          lastVal: JSON.parse(validSecondVal!),
           ...ruleValues,
         })
       }
     } else {
-      props.onIncomplete(props.id ? props.id : 0)
+      props.onIncomplete(operator)
     }
   }
 
@@ -709,7 +703,7 @@ const RuleInput = (props: IRuleInput) => {
     isUsernameUsable,
     operator,
     ruleType,
-    secondVal,
+    validSecondVal,
     username,
   ])
 
@@ -849,7 +843,7 @@ const RuleInput = (props: IRuleInput) => {
               name="second_val"
               id="second_val"
               onChange={updateSecondValue}
-              value={secondVal}
+              value={validSecondVal}
             >
               <option value="" className="text-maintainerr-600">
                 {t`Select Second Value...`}

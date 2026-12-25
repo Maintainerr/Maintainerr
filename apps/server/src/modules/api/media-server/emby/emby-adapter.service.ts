@@ -378,14 +378,21 @@ export class EmbyAdapterService implements IMediaServerService {
       const includeItemTypes = options?.type
         ? EmbyMapper.toEmbyItemKind(options.type)
         : 'Movie,Series';
+      // Emby counts plays per user and answers 500 to this sort without one.
+      // Only then: a user may not see every item, and rules read the library
+      // through here too.
+      const userId =
+        options?.sort === 'watchCount' ? await this.resolveUserId() : undefined;
       const { data } = await this.http.get<EmbyItemsQueryResponse>('/Items', {
         params: {
+          ...(userId ? { UserId: userId } : {}),
           ParentId: libraryId,
           Recursive: true,
           IncludeItemTypes: includeItemTypes,
           // Path lets a rule run identify an episode by its file in Sonarr,
-          // as the action does from a single read (#3896).
-          Fields: 'ProviderIds,DateCreated,Overview,Tags,Path',
+          // as the action does from a single read (#3896). Without the year,
+          // a number that ends the title is taken for it (#4379).
+          Fields: 'ProviderIds,DateCreated,Overview,Tags,Path,ProductionYear',
           SortBy: this.toEmbySortBy(options?.sort),
           SortOrder: options?.sortOrder === 'desc' ? 'Descending' : 'Ascending',
           StartIndex: offset,
@@ -641,8 +648,10 @@ export class EmbyAdapterService implements IMediaServerService {
             // Skip virtual (unaired) episodes the same way the Jellyfin adapter does.
             ExcludeLocationTypes:
               childType === 'episode' ? 'Virtual' : undefined,
-            // A show's or season's size is summed from its episodes' files.
-            Fields: 'ProviderIds,DateCreated,Overview,Tags,MediaSources',
+            // A show's or season's size is summed from its episodes' files,
+            // its last aired episode read from their dates.
+            Fields:
+              'ProviderIds,DateCreated,Overview,Tags,MediaSources,PremiereDate',
             EnableUserData: true,
             Limit: EMBY_BATCH_SIZE.MAX_PAGE_SIZE,
             StartIndex: paginated ? offset : undefined,

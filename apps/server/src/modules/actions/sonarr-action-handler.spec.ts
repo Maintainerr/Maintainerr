@@ -694,6 +694,42 @@ describe('SonarrActionHandler', () => {
     },
   );
 
+  // The season joined with an id that is another title's since the show was
+  // matched anew. A series Sonarr has no TMDB id for has none or 0.
+  it.each([
+    ['is kept for a request under the id Sonarr has', 222, 0],
+    ['is deleted when Sonarr has no id for it', 0, 1],
+  ])('an empty show matched anew %s', async (_, sonarrTmdbId, deletes) => {
+    const collection = createCollection({
+      arrAction: ServarrAction.DELETE_SHOW_IF_EMPTY,
+      sonarrSettingsId: 1,
+      type: 'season',
+    });
+    const collectionMedia = createCollectionMediaWithMetadata(collection, {
+      tmdbId: 111,
+    });
+    const series = createSonarrSeries({
+      tmdbId: sonarrTmdbId,
+      statistics: undefined,
+    });
+
+    mockMediaServerMetadata(collectionMedia.mediaData);
+    mediaIdFinder.findTvdbId.mockResolvedValue(1);
+    // Seerr's client has no answer without an id.
+    seerrApi.hasRemainingSeasonRequests.mockImplementation(async (tmdbId) =>
+      tmdbId ? tmdbId === 222 : undefined,
+    );
+    const mockedSonarrApi = mockSonarrApi(servarrService, logger);
+    jest.spyOn(mockedSonarrApi, 'getSeriesByTvdbId').mockResolvedValue(series);
+    jest.spyOn(mockedSonarrApi, 'unmonitorSeasons').mockResolvedValue(series);
+
+    await expect(
+      sonarrActionHandler.handleAction(collection, collectionMedia),
+    ).resolves.toBe(true);
+
+    expect(mockedSonarrApi.deleteShow).toHaveBeenCalledTimes(deletes);
+  });
+
   it('should delete continuing empty show when Seerr has no remaining requested seasons', async () => {
     const collection = createCollection({
       arrAction: ServarrAction.DELETE_SHOW_IF_EMPTY,

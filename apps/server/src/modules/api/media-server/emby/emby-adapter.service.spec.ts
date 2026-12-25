@@ -275,15 +275,23 @@ describe('EmbyAdapterService', () => {
       },
     );
 
-    it('getChildrenMetadata names the file sizes show and season sizes sum (#3997)', async () => {
-      http.get.mockResolvedValue({ data: { Items: [] } });
+    // Show and season sizes sum the file sizes (#3997), "Last episode aired at"
+    // reads the air dates.
+    it.each([
+      [undefined, 'MediaSources'],
+      ['episode', 'PremiereDate'],
+    ] as const)(
+      'getChildrenMetadata of type %s names %s',
+      async (childType, field) => {
+        http.get.mockResolvedValue({
+          data: { Items: [], TotalRecordCount: 0 },
+        });
 
-      await service.getChildrenMetadata('show-1');
+        await service.getChildrenMetadata('show-1', childType);
 
-      expect(fieldsOf(http.get.mock.calls[0]).split(',')).toContain(
-        'MediaSources',
-      );
-    });
+        expect(fieldsOf(http.get.mock.calls[0]).split(',')).toContain(field);
+      },
+    );
 
     // The keys the list route answers without being asked, verified on 4.9.5
     // for a movie and an episode. Everything else the mapper consumes must be
@@ -828,8 +836,24 @@ describe('EmbyAdapterService', () => {
       );
     });
 
-    // A rule run identifies an episode by its file in Sonarr (#3896).
-    it('requests each item path', async () => {
+    // Emby answered 500 to the watch count sort without a user (#2911). Every
+    // other read, a rule run's too, must keep what no single user may see.
+    it.each([
+      ['watchCount' as const, 'PlayCount', 'user-1'],
+      ['rating' as const, 'CommunityRating', undefined],
+      [undefined, 'SortName', undefined],
+    ])('reads a library sorted by %s: %s, user %s', async (sort, by, user) => {
+      http.get.mockResolvedValue({ data: { Items: [], TotalRecordCount: 0 } });
+
+      await service.getLibraryContents('library-1', { sort });
+
+      const params = http.get.mock.calls.at(-1)?.[1]?.params;
+      expect([params.SortBy, params.UserId]).toEqual([by, user]);
+    });
+
+    // A rule run identifies an episode by its file in Sonarr (#3896), and an
+    // item without a year gets one from the end of its title (#4379).
+    it('requests each item path and year', async () => {
       http.get
         .mockResolvedValueOnce({ data: { Items: [], TotalRecordCount: 0 } })
         .mockResolvedValueOnce({ data: { Items: [], TotalRecordCount: 0 } });
@@ -841,7 +865,7 @@ describe('EmbyAdapterService', () => {
         (itemsCall?.[1] as { params: { Fields: string } }).params.Fields.split(
           ',',
         ),
-      ).toContain('Path');
+      ).toEqual(expect.arrayContaining(['Path', 'ProductionYear']));
     });
 
     it('re-throws page read failures so callers never mistake a failed read for an empty library', async () => {

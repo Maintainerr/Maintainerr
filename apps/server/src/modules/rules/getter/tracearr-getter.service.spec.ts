@@ -5,11 +5,13 @@ import {
   createMediaItem,
   createMockLogger,
 } from '../../../../test/utils/data';
+import { MediaServerFactory } from '../../api/media-server/media-server.factory';
 import {
   TracearrApiService,
   TracearrHistoryIndex,
 } from '../../api/tracearr-api/tracearr-api.service';
 import { Collection } from '../../collections/entities/collection.entities';
+import { RuleDto } from '../dtos/rule.dto';
 import { RuleGroupDto } from '../dtos/ruleGroup.dto';
 import { TracearrGetterService } from './tracearr-getter.service';
 
@@ -24,6 +26,7 @@ const VIEW_COUNT_BY_USER = 9;
 const WATCH_TIME_BY_USER = 10;
 const LAST_VIEWED_AT_BY_USER = 11;
 const LAST_PLAYED_AT = 12;
+const WATCH_TIME = 13;
 
 const USER_ID = '22222222-2222-4222-8222-222222222222';
 
@@ -50,38 +53,10 @@ const historyItem = (
 
 const createHistoryIndex = (
   rows: TracearrHistoryItem[],
-): TracearrHistoryIndex => {
-  const rowsById = new Map(rows.map((row) => [row.id, row]));
-  const rowsByRatingKey = new Map<string, TracearrHistoryItem[]>();
-  const rowsByShowRatingKey = new Map<string, TracearrHistoryItem[]>();
-  const earliestStartedAt = Math.min(
-    ...rows.map((row) => new Date(row.started_at).getTime()),
+): TracearrHistoryIndex =>
+  TracearrApiService.prototype['createHistoryIndex'](
+    new Map(rows.map((row) => [row.id, row])),
   );
-  const unfinishedChainIds = new Set(
-    rows.filter((row) => row.stopped_at == null).map((row) => row.id),
-  );
-
-  for (const row of rows) {
-    if (row.rating_key) {
-      const values = rowsByRatingKey.get(row.rating_key) ?? [];
-      values.push(row);
-      rowsByRatingKey.set(row.rating_key, values);
-    }
-    if (row.grandparent_rating_key) {
-      const values = rowsByShowRatingKey.get(row.grandparent_rating_key) ?? [];
-      values.push(row);
-      rowsByShowRatingKey.set(row.grandparent_rating_key, values);
-    }
-  }
-
-  return {
-    rowsById,
-    rowsByRatingKey,
-    rowsByShowRatingKey,
-    earliestStartedAt,
-    unfinishedChainIds,
-  };
-};
 
 const ruleGroup = { collection: { id: 1 } } as RuleGroupDto;
 
@@ -91,6 +66,9 @@ const createService = (
     watchedPercentOverride?: number | null;
     episodeIds?: string[];
     historyAvailable?: boolean;
+    libraryItems?: string[];
+    // Plex has a trash, Jellyfin and Emby don't.
+    trash?: string[];
   } = {},
 ) => {
   const tracearrApi = {
@@ -118,6 +96,20 @@ const createService = (
   return {
     service: new TracearrGetterService(
       tracearrApi,
+      {
+        getService: async () => ({
+          supportsFeature: () => options.trash !== undefined,
+          itemExists: async (id: string) =>
+            options.libraryItems?.includes(id) ?? false,
+          getMetadata: async (id: string, { trashState = false } = {}) =>
+            [...(options.libraryItems ?? []), ...options.trash].includes(id)
+              ? createMediaItem({
+                  id,
+                  trashed: trashState && options.trash.includes(id),
+                })
+              : undefined,
+        }),
+      } as unknown as MediaServerFactory,
       collectionRepository,
       createMockLogger(),
     ),
@@ -208,6 +200,14 @@ describe('TracearrGetterService', () => {
       await expect(
         service.get(WATCH_TIME_BY_USER, movie, ruleGroup, rule),
       ).resolves.toBe(45);
+    });
+
+    it('sums every play of every user for watchTime, in minutes', async () => {
+      const service = withUsers(users);
+
+      await expect(service.get(WATCH_TIME, movie, ruleGroup)).resolves.toBe(
+        105,
+      );
     });
 
     // Zero here would read as "this user never watched it" and let a rule that
@@ -433,6 +433,158 @@ describe('TracearrGetterService', () => {
     await expect(
       service.get(VIEW_COUNT, olderMovie, ruleGroup),
     ).resolves.toBeUndefined();
+  });
+
+  describe('a movie that was removed and added again', () => {
+    const readded = createMediaItem({
+      type: 'movie',
+      id: 'new-copy',
+      title: 'Sample Movie',
+      // An id a media server pads is the same id, and a zero is none.
+      providerIds: { imdb: ['tt1'], tmdb: ['01'], tvdb: ['0'] },
+      addedAt: new Date('2026-06-01T00:00:00.000Z'),
+    });
+    const play = (
+      id: number,
+      properties: Partial<TracearrHistoryItem>,
+    ): TracearrHistoryItem =>
+      historyItem(`${id}3333333-3333-4333-8333-333333333333`, {
+        media_type: 'movie',
+        rating_key: 'old-copy',
+        grandparent_rating_key: null,
+        tmdb_id: 1,
+        ...properties,
+      });
+
+    it.each([
+      { propertyId: VIEW_COUNT },
+      { propertyId: LAST_VIEWED_AT },
+      { propertyId: LAST_PLAYED_AT },
+      { propertyId: WATCH_TIME },
+      { propertyId: SEEN_BY },
+      { propertyId: VIEW_COUNT_BY_USER, username: 'alice' },
+    ])(
+      'has no value for property $propertyId while only the removed copy was watched',
+      async ({ propertyId, username }) => {
+        const { service } = createService([play(1, {})]);
+
+        await expect(
+          service.get(propertyId, readded, ruleGroup, { username } as RuleDto),
+        ).resolves.toBeUndefined();
+      },
+    );
+
+    it.each([
+      {
+        name: 'unknown when the old copy is in the trash',
+        plays: [play(1, { tmdb_id: null, imdb_id: 'tt1' })],
+        trash: ['old-copy'],
+        views: undefined,
+      },
+      {
+        name: 'unknown when the old play names no copy',
+        plays: [play(1, { rating_key: null })],
+        views: undefined,
+      },
+      {
+        name: 'unknown when the old play carries no ids but the same title',
+        plays: [play(1, { tmdb_id: null, media_title: 'Sample movie' })],
+        trash: [],
+        views: undefined,
+      },
+      {
+        name: 'unknown when only the title can be compared',
+        plays: [
+          play(1, { tmdb_id: null, tvdb_id: 1, media_title: 'Sample Movie' }),
+        ],
+        views: undefined,
+      },
+      {
+        name: 'unknown when only its own play knows the id they share',
+        plays: [
+          play(1, { tmdb_id: null, tvdb_id: 7, media_title: 'Old Title' }),
+          play(2, { rating_key: 'new-copy', watched: false, tvdb_id: 7 }),
+        ],
+        views: undefined,
+      },
+      {
+        name: 'unknown when the new copy was started but not watched',
+        plays: [
+          play(1, { tmdb_id: null, tvdb_id: 7, media_title: 'Sample Movie' }),
+          // Played while the media server took it for another movie.
+          play(2, {
+            rating_key: 'new-copy',
+            watched: false,
+            tmdb_id: 3,
+            tvdb_id: 8,
+          }),
+        ],
+        views: undefined,
+      },
+      {
+        name: 'its own once the new copy is watched',
+        plays: [play(1, {}), play(2, { rating_key: 'new-copy' })],
+        views: 1,
+      },
+      {
+        name: 'none when the other copy is still in the library',
+        plays: [play(1, {})],
+        libraryItems: ['old-copy'],
+        views: 0,
+      },
+      {
+        name: 'none when the other copy is still in the Plex library',
+        plays: [play(1, {})],
+        libraryItems: ['old-copy'],
+        trash: [],
+        views: 0,
+      },
+      {
+        name: 'none when only this copy was started',
+        plays: [play(1, { rating_key: 'new-copy', watched: false })],
+        views: 0,
+      },
+      {
+        name: 'none when the movie it was once taken for was played',
+        plays: [
+          play(1, { tmdb_id: 3, tvdb_id: 8 }),
+          play(2, {
+            rating_key: 'new-copy',
+            watched: false,
+            tmdb_id: 3,
+            tvdb_id: 8,
+          }),
+          play(3, {
+            rating_key: 'new-copy',
+            watched: false,
+            imdb_id: 'tt1',
+            tmdb_id: 3,
+          }),
+        ],
+        views: 0,
+      },
+      {
+        name: 'none when an episode carries the same id',
+        plays: [play(1, { media_type: 'episode' })],
+        views: 0,
+      },
+      {
+        name: 'none when another movie with the same title was played',
+        plays: [
+          play(1, { tmdb_id: 2, media_title: 'Sample Movie' }),
+          play(2, { tmdb_id: null, media_title: 'Sample Movie' }),
+        ],
+        views: 0,
+      },
+    ])('views are $name', async ({ plays, views, ...options }) => {
+      // Tracearr's history starts before the movie was added.
+      const earlier = play(9, { tmdb_id: 2, rating_key: 'another-movie' });
+      const { service } = createService([earlier, ...plays], options);
+
+      await expect(service.get(VIEW_COUNT, readded, ruleGroup)).resolves.toBe(
+        views,
+      );
+    });
   });
 
   it('scopes Jellyfin and Emby season rows by show key and season number', async () => {

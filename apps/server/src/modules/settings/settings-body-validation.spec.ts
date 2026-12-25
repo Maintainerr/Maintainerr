@@ -80,24 +80,29 @@ describe('settings body validation', () => {
 
   it('normalises trailing slashes away instead of rejecting them (#3416)', async () => {
     expect((await patch({ tautulli_url: 'http://t:8181//' })).status).toBe(200);
-    expect(settingsOperationsService.patchSettings).toHaveBeenCalledWith({
-      tautulli_url: 'http://t:8181',
-    });
+    expect(settingsOperationsService.patchSettings).toHaveBeenCalledWith(
+      { tautulli_url: 'http://t:8181' },
+      { tautulli_url: 'http://t:8181//' },
+    );
   });
 
   it('strips keys the client has no business setting', async () => {
     // An `id` in the body made TypeORM insert a second settings row.
     expect((await patch({ id: 999, applicationTitle: 'M' })).status).toBe(200);
-    expect(settingsOperationsService.patchSettings).toHaveBeenCalledWith({
-      applicationTitle: 'M',
-    });
+    expect(settingsOperationsService.patchSettings).toHaveBeenCalledWith(
+      { applicationTitle: 'M' },
+      expect.anything(),
+    );
   });
 
   it('still accepts the partial payloads the UI sends', async () => {
     const body = { plex_hostname: 'plex.local', plex_port: 32400 };
 
     expect((await patch(body)).status).toBe(200);
-    expect(settingsOperationsService.patchSettings).toHaveBeenCalledWith(body);
+    expect(settingsOperationsService.patchSettings).toHaveBeenCalledWith(
+      body,
+      body,
+    );
   });
 
   describe('telemetry toggle', () => {
@@ -134,7 +139,10 @@ describe('settings body validation', () => {
     };
 
     expect((await patch(body)).status).toBe(200);
-    expect(settingsOperationsService.patchSettings).toHaveBeenCalledWith(body);
+    expect(settingsOperationsService.patchSettings).toHaveBeenCalledWith(
+      body,
+      body,
+    );
   });
 
   it('accepts the null GET returns for every unset nullable column', async () => {
@@ -152,6 +160,9 @@ describe('settings body validation', () => {
     );
 
     expect((await patch(body)).status).toBe(200);
-    expect(settingsOperationsService.patchSettings).toHaveBeenCalledWith(body);
+    expect(settingsOperationsService.patchSettings).toHaveBeenCalledWith(
+      body,
+      body,
+    );
   });
 });

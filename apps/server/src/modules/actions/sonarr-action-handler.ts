@@ -1009,9 +1009,17 @@ export class SonarrActionHandler {
       tmdbId !== undefined && removedSeasonNumber !== undefined;
 
     if (requestServices.length > 0 && hasRequestCheckInputs) {
-      for (const { label, api } of requestServices) {
+      // The stored id is another title's once the item was matched anew.
+      // Sonarr names the show it would delete.
+      const checks = requestServices.flatMap((service) =>
+        [...new Set([tmdbId, series.tmdbId || tmdbId])].map((id) => ({
+          ...service,
+          id,
+        })),
+      );
+      for (const { label, api, id } of checks) {
         const hasRemainingRequests = await api.hasRemainingSeasonRequests(
-          tmdbId,
+          id,
           removedSeasonNumber,
         );
 

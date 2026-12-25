@@ -1777,4 +1777,29 @@ describe('PlexApiService.getPlaylists', () => {
       ['Sample Playlist A'],
     ]);
   });
+
+  // Test Media has no run, and the client keeps Plex's answers for minutes.
+  it('answers playlists changed since the last read', async () => {
+    let playlists: Record<string, string[]> = { A: ['1'] };
+    const client = new PlexApi({
+      hostname: 'plex.invalid',
+      port: 32400,
+      token: 'test',
+    });
+    (client as any).axios.request = async ({ url }: { url: string }) => ({
+      data: {
+        MediaContainer: {
+          Metadata:
+            playlists[url]?.map((ratingKey) => ({ ratingKey })) ??
+            Object.keys(playlists).map((title) => ({ key: title, title })),
+        },
+      },
+    });
+    (service as any).plexClient = client;
+    expect(await titles('2', new ArrLookupCache())).toEqual([]);
+
+    playlists = { A: ['1', '2'], B: ['2'] };
+
+    expect(await titles('2', new ArrLookupCache())).toEqual(['A', 'B']);
+  });
 });
