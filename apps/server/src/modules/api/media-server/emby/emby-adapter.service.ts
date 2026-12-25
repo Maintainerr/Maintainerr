@@ -96,6 +96,10 @@ type EmbyPlaylistSnapshot = Map<
   { playlist: MediaPlaylist; items: MediaItem[] }
 >;
 
+/** A library, for one. The mapper turns every kind it does not know into a movie. */
+const isPlainFolder = (item: EmbyBaseItemDto): boolean =>
+  Boolean(item.IsFolder) && !['Series', 'Season', 'BoxSet'].includes(item.Type);
+
 @Injectable()
 export class EmbyAdapterService implements IMediaServerService {
   private http: AxiosInstance | undefined;
@@ -549,7 +553,9 @@ export class EmbyAdapterService implements IMediaServerService {
           },
         });
 
-        return (data.Items ?? []).map(EmbyMapper.toMediaItem);
+        return (data.Items ?? [])
+          .filter((item) => !isPlainFolder(item))
+          .map(EmbyMapper.toMediaItem);
       },
       // Emby answers 500 for a malformed id, so one bad id costs its batch.
       onBatchError: (idBatch, error) => {
@@ -1461,6 +1467,7 @@ export class EmbyAdapterService implements IMediaServerService {
       // Callers treat a non-empty list as a complete snapshot, so a bare
       // Limit made everything past the cap look absent.
       const children: MediaItem[] = [];
+      let hasFolder = false;
       let offset = 0;
       let hasMore = true;
 
@@ -1482,9 +1489,15 @@ export class EmbyAdapterService implements IMediaServerService {
 
         const items = data.Items ?? [];
         children.push(...items.map(EmbyMapper.toMediaItem));
+        hasFolder ||= items.some(isPlainFolder);
         offset += items.length;
         hasMore =
           items.length > 0 && offset < (data.TotalRecordCount ?? offset);
+      }
+
+      // For a collection that is gone, Emby answers with its libraries.
+      if (hasFolder && !(await this.getCollection(collectionId, true))) {
+        throw new Error('The collection no longer exists on Emby');
       }
 
       return children;
@@ -1813,6 +1826,16 @@ export class EmbyAdapterService implements IMediaServerService {
     }
 
     try {
+      // A library can still be a member from when a missing collection was read
+      // as Emby's libraries. What cannot be read waits for the next run.
+      const item = await this.fetchItem(itemId).catch((error) => {
+        if (isAxiosError(error) && error.response?.status === 404) return;
+        throw error;
+      });
+      if (item && isPlainFolder(item)) {
+        throw new Error(`${itemId} is a folder, not media`);
+      }
+
       await this.http.delete(`/Items/${itemId}`, { timeout: NO_TIMEOUT });
     } catch (error) {
       const message = formatConnectionFailureMessage(
@@ -1845,12 +1868,18 @@ export class EmbyAdapterService implements IMediaServerService {
   // Cache management
   // ============================================================================
 
-  // The item id is ignored: besides the server-wide aggregates
-  // (users/libraries/status/collections) the only per-item entries are
-  // getMetadata's, and watch reads still hit the API fresh, so a full flush is
-  // the simplest correct reset.
-  resetMetadataCache(): void {
-    this.cache.flush();
+  // With an id, other items' metadata stays, as on Plex and Jellyfin. The rest
+  // goes either way: the server-wide aggregates (users/libraries/status/
+  // collections) and the child lists. Watch reads hit the API fresh.
+  resetMetadataCache(itemId?: string): void {
+    const isOfAnotherItem = (key: string) =>
+      [EMBY_CACHE_KEYS.METADATA, EMBY_CACHE_KEYS.METADATA_BATCH].some(
+        (prefix) =>
+          key.startsWith(`${prefix}:`) && key !== `${prefix}:${itemId}`,
+      );
+    this.cache.data.del(
+      this.cache.data.keys().filter((key) => !itemId || !isOfAnotherItem(key)),
+    );
   }
 
   // ============================================================================
@@ -1983,7 +2012,9 @@ export class EmbyAdapterService implements IMediaServerService {
     }
 
     try {
-      return Boolean(await this.fetchItem(itemId));
+      // A library that became a member that way goes with the items that are gone.
+      const item = await this.fetchItem(itemId);
+      return Boolean(item) && !isPlainFolder(item);
     } catch (error) {
       if (isAxiosError(error) && error.response?.status === 404) {
         return false;
