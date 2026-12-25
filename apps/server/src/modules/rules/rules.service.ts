@@ -725,9 +725,6 @@ export class RulesService {
               dbCollection.manualCollectionName ||
             params.libraryId !== dbCollection.libraryId)
         ) {
-          this.logger.log(
-            `A crucial setting of Rulegroup '${params.name}' was changed. Removed all media & specific exclusions`,
-          );
           if (dbCollection.tagInArr) {
             preDeleteMembers =
               (await this.collectionService.getCollectionMedia(
@@ -768,6 +765,9 @@ export class RulesService {
           );
 
           await this.exclusionRepo.delete({ ruleGroupId: params.id });
+          this.logger.log(
+            `A crucial setting of Rulegroup '${params.name}' was changed. Removed all media & specific exclusions`,
+          );
         }
 
         // update or create the collection
