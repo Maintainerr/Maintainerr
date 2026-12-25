@@ -754,23 +754,23 @@ export class TracearrApiService {
       return;
     }
 
-    this.activeHistoryIndex = historyIndex;
-    this.logger.log(
-      `Tracearr history starts at ${new Date(historyIndex.earliestStartedAt).toISOString()}. Earlier unobserved media is skipped.`,
-    );
     const usernames = await this.fetchUsernamesByTracearrUserId();
-    if (!usernames) {
-      this.logger.warn(
-        'Tracearr media-server user lookup did not complete. Tracearr username rule values are unavailable for this run.',
-      );
-      return;
-    }
-
     if (generation !== this.historyGeneration) {
       return;
     }
 
+    // Published together: a rule run that finds the index while this sweep
+    // reads the users would read every per-user property as unknown.
+    this.activeHistoryIndex = historyIndex;
     this.activeUsernamesByTracearrUserId = usernames;
+    this.logger.log(
+      `Tracearr history starts at ${new Date(historyIndex.earliestStartedAt).toISOString()}. Earlier unobserved media is skipped.`,
+    );
+    if (!usernames) {
+      this.logger.warn(
+        'Tracearr media-server user lookup did not complete. Tracearr username rule values are unavailable for this run.',
+      );
+    }
   }
 
   /**
