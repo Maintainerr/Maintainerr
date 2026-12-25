@@ -252,27 +252,20 @@ export const useMediaServerMetadataChildren = (
 }
 
 /**
- * Hook to fetch the storage a show's or season's episodes take. It reads every
- * season, so it runs only once the user asks for it.
+ * The size and number of files of a show or season. It reads every season, so
+ * nothing is read until `refetch`, and a popup opened again starts over.
  */
-export const useMediaStorageSummary = (itemId: string, enabled: boolean) =>
+export const useMediaStorageSummary = (itemId: string) =>
   useQuery<MediaStorageSummary>({
     queryKey: mediaServerKeys.storage(itemId),
-    // The signal cancels the read when the modal closes.
-    queryFn: async ({ signal }) => {
-      const summary = await GetApiHandler<MediaStorageSummary | undefined>(
-        `/media-server/meta/${encodeURIComponent(itemId)}/storage`,
+    queryFn: ({ signal }) =>
+      GetApiHandler<MediaStorageSummary>(
+        `/media-server/meta/${itemId}/storage`,
         signal,
-      )
-      // Anything else is an error, not a panel that cannot render.
-      if (typeof summary?.fileCount !== 'number') {
-        throw new Error('Unexpected storage summary response')
-      }
-      return summary
-    },
+      ),
+    enabled: false,
+    gcTime: 0,
     retry: false,
-    refetchOnWindowFocus: false,
-    enabled: enabled && !!itemId,
   })
 
 type UseMediaServerSearchQueryKey = ReturnType<typeof mediaServerKeys.search>

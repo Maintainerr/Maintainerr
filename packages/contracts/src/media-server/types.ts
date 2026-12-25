@@ -13,24 +13,9 @@ export interface MediaProviderIds {
 }
 
 /**
- * One file of a media source. A Plex version can span several parts.
- */
-export interface MediaFile {
-  id?: string
-  /** A path on the media server's own filesystem, never a stream URL. */
-  path?: string
-  /** Undefined when the server did not report a size; 0 is a real size. */
-  sizeBytes?: number
-}
-
-/**
  * Media source/file information
  */
 export interface MediaSource {
-  files?: MediaFile[]
-  /** Files the source spans, set where the server lists fewer: Jellyfin and
-   * Emby list only the first file of a movie split into parts. */
-  partCount?: number
   id: string
   duration: number
   bitrate?: number
@@ -43,6 +28,8 @@ export interface MediaSource {
   videoResolution?: string
   container?: string
   sizeBytes?: number
+  /** The files of this version. Without a path when the server gave a URL. */
+  files?: { path?: string; sizeBytes?: number }[]
 }
 
 /**
@@ -91,6 +78,11 @@ export interface MediaItem {
   updatedAt?: Date
   providerIds: MediaProviderIds
   mediaSources: MediaSource[]
+  /**
+   * How many files a video split into parts has. Jellyfin and Emby list only
+   * the first of them; Plex lists them all and does not set this.
+   */
+  partCount?: number
   /**
    * Where the item lives on the server's own filesystem: the media file for
    * movies and episodes, the folder for shows and seasons. Single-item reads

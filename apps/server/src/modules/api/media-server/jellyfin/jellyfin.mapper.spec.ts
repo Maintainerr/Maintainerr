@@ -139,17 +139,11 @@ describe('JellyfinMapper', () => {
         ).toBe('/media/series/Show A/Season 1/Show A - S01E01.mkv');
       });
 
-      // A movie split into parts lists only its first part as a source.
-      it('keeps how many parts a split source spans', () => {
-        const result = JellyfinMapper.toMediaItem({
-          ...episodeItem,
-          PartCount: 2,
-          MediaSources: [
-            { Id: 'a', Path: '/media/Movie - part1.mp4', Size: 100 },
-          ],
-        });
-
-        expect(result.mediaSources[0].partCount).toBe(2);
+      it('carries how many files a split movie has', () => {
+        expect(
+          JellyfinMapper.toMediaItem({ ...episodeItem, PartCount: 2 })
+            .partCount,
+        ).toBe(2);
       });
 
       // A remote or .strm source reports its stream URL as the path, and that
@@ -164,8 +158,8 @@ describe('JellyfinMapper', () => {
         });
 
         expect(result.mediaSources.map((source) => source.files)).toEqual([
-          [{ id: 'local', path: '/media/series/Show A/E01.mkv', sizeBytes: 0 }],
-          [{ id: 'remote', path: undefined, sizeBytes: undefined }],
+          [{ path: '/media/series/Show A/E01.mkv', sizeBytes: 0 }],
+          [{ path: undefined, sizeBytes: undefined }],
         ]);
       });
 

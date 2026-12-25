@@ -1729,10 +1729,6 @@ msgstr "預覽切換結果失敗"
 msgid "Failed to process overlays"
 msgstr "處理覆蓋圖層失敗"
 
-#: src/components/Common/MediaCard/MediaModal/MediaStoragePanel.tsx
-msgid "Failed to read"
-msgstr ""
-
 #: src/components/Settings/Metadata/index.tsx
 msgid "Failed to refresh {providerTitle} metadata"
 msgstr "重新整理 {providerTitle} 中繼資料失敗"
@@ -1804,6 +1800,10 @@ msgstr "上傳字型失敗"
 #: src/pages/OverlayTemplateEditorPage.tsx
 msgid "Failed to upload image"
 msgstr "上傳圖片失敗"
+
+#: src/components/Common/MediaCard/MediaModal/MediaStoragePanel.tsx
+msgid "Failed, try again"
+msgstr ""
 
 #: src/components/Settings/DownloadClient/index.tsx
 msgid "Fallback seeding ratio"

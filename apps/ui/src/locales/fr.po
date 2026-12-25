@@ -1731,10 +1731,6 @@ msgstr "Échec de l'aperçu du changement"
 msgid "Failed to process overlays"
 msgstr "Échec du traitement des superpositions"
 
-#: src/components/Common/MediaCard/MediaModal/MediaStoragePanel.tsx
-msgid "Failed to read"
-msgstr ""
-
 #: src/components/Settings/Metadata/index.tsx
 msgid "Failed to refresh {providerTitle} metadata"
 msgstr "Échec de l'actualisation des métadonnées {providerTitle}"
@@ -1806,6 +1802,10 @@ msgstr "Échec du téléversement de la police"
 #: src/pages/OverlayTemplateEditorPage.tsx
 msgid "Failed to upload image"
 msgstr "Échec du téléversement de l'image"
+
+#: src/components/Common/MediaCard/MediaModal/MediaStoragePanel.tsx
+msgid "Failed, try again"
+msgstr ""
 
 #: src/components/Settings/DownloadClient/index.tsx
 msgid "Fallback seeding ratio"

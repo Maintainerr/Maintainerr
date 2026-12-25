@@ -174,10 +174,8 @@ export class JellyfinMapper {
         ? new Date((item as JellyfinItemDto).DateLastSaved!)
         : undefined,
       providerIds: JellyfinMapper.extractProviderIds(item.ProviderIds),
-      mediaSources: JellyfinMapper.toMediaSources(
-        item.MediaSources,
-        item.PartCount,
-      ),
+      mediaSources: JellyfinMapper.toMediaSources(item.MediaSources),
+      partCount: item.PartCount ?? undefined,
       path: item.Path || undefined,
       library: {
         id: item.ParentId || '',
@@ -337,7 +335,6 @@ export class JellyfinMapper {
 
   private static toMediaSources(
     sources?: MediaSourceInfo[] | null,
-    partCount?: number | null,
   ): MediaSource[] {
     if (!sources || !Array.isArray(sources)) {
       return [];
@@ -371,13 +368,10 @@ export class JellyfinMapper {
         sizeBytes: source.Size || undefined,
         files: [
           {
-            id: source.Id || undefined,
             path: toLocalMediaPath(source.Path),
             sizeBytes: source.Size ?? undefined,
           },
         ],
-        // The source lists only the first part, and its size alone.
-        partCount: partCount && partCount > 1 ? partCount : undefined,
       };
     });
   }

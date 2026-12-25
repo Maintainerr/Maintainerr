@@ -166,17 +166,10 @@ describe('EmbyMapper', () => {
       ).toBe('/media/movies/Movie A (2021)/Movie A (2021).mkv');
     });
 
-    // A movie split into parts lists only its first part as a source.
-    it('keeps how many parts a split source spans', () => {
-      const result = EmbyMapper.toMediaItem({
-        ...baseItem,
-        PartCount: 2,
-        MediaSources: [
-          { Id: 'a', Path: '/media/Movie - part1.mp4', Size: 100 },
-        ],
-      });
-
-      expect(result.mediaSources[0].partCount).toBe(2);
+    it('carries how many files a split movie has', () => {
+      expect(
+        EmbyMapper.toMediaItem({ ...baseItem, PartCount: 2 }).partCount,
+      ).toBe(2);
     });
 
     // A remote or .strm source reports its stream URL as the path, and that
@@ -191,8 +184,8 @@ describe('EmbyMapper', () => {
       });
 
       expect(result.mediaSources.map((source) => source.files)).toEqual([
-        [{ id: 'local', path: '/media/movies/Movie A.mkv', sizeBytes: 0 }],
-        [{ id: 'remote', path: undefined, sizeBytes: undefined }],
+        [{ path: '/media/movies/Movie A.mkv', sizeBytes: 0 }],
+        [{ path: undefined, sizeBytes: undefined }],
       ]);
     });
 

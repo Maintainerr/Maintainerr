@@ -1731,10 +1731,6 @@ msgstr "Impossibile visualizzare l'anteprima del cambio"
 msgid "Failed to process overlays"
 msgstr "Impossibile elaborare le sovrapposizioni"
 
-#: src/components/Common/MediaCard/MediaModal/MediaStoragePanel.tsx
-msgid "Failed to read"
-msgstr ""
-
 #: src/components/Settings/Metadata/index.tsx
 msgid "Failed to refresh {providerTitle} metadata"
 msgstr "Impossibile aggiornare i metadati di {providerTitle}"
@@ -1806,6 +1802,10 @@ msgstr "Impossibile caricare il carattere"
 #: src/pages/OverlayTemplateEditorPage.tsx
 msgid "Failed to upload image"
 msgstr "Impossibile caricare l'immagine"
+
+#: src/components/Common/MediaCard/MediaModal/MediaStoragePanel.tsx
+msgid "Failed, try again"
+msgstr ""
 
 #: src/components/Settings/DownloadClient/index.tsx
 msgid "Fallback seeding ratio"

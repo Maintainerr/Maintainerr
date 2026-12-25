@@ -88,7 +88,7 @@ import type {
 // which is why batch rows are cached apart from the direct-route rows
 // getMetadata serves.
 export const EMBY_METADATA_FIELDS =
-  'ProviderIds,DateCreated,Overview,Tags,MediaSources,Path,Genres,People,Studios,ParentId,ChildCount,PremiereDate,CommunityRating,OfficialRating,ProductionYear,IndexNumberEnd,CriticRating,DateLastSaved';
+  'ProviderIds,DateCreated,Overview,Tags,MediaSources,Path,Genres,People,Studios,ParentId,ChildCount,PremiereDate,CommunityRating,OfficialRating,ProductionYear,IndexNumberEnd,CriticRating,DateLastSaved,PartCount';
 
 /** Every playlist by id, with its items. Read once per rule run. */
 type EmbyPlaylistSnapshot = Map<
@@ -657,7 +657,7 @@ export class EmbyAdapterService implements IMediaServerService {
             // A show's or season's size is summed from its episodes' files,
             // its last aired episode read from their dates.
             Fields:
-              'ProviderIds,DateCreated,Overview,Tags,MediaSources,PremiereDate',
+              'ProviderIds,DateCreated,Overview,Tags,MediaSources,PartCount,PremiereDate',
             EnableUserData: true,
             Limit: EMBY_BATCH_SIZE.MAX_PAGE_SIZE,
             StartIndex: paginated ? offset : undefined,

@@ -1731,10 +1731,6 @@ msgstr ""
 msgid "Failed to process overlays"
 msgstr ""
 
-#: src/components/Common/MediaCard/MediaModal/MediaStoragePanel.tsx
-msgid "Failed to read"
-msgstr ""
-
 #: src/components/Settings/Metadata/index.tsx
 msgid "Failed to refresh {providerTitle} metadata"
 msgstr ""
@@ -1805,6 +1801,10 @@ msgstr ""
 
 #: src/pages/OverlayTemplateEditorPage.tsx
 msgid "Failed to upload image"
+msgstr ""
+
+#: src/components/Common/MediaCard/MediaModal/MediaStoragePanel.tsx
+msgid "Failed, try again"
 msgstr ""
 
 #: src/components/Settings/DownloadClient/index.tsx

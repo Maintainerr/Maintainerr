@@ -1731,10 +1731,6 @@ msgstr "Не удалось предпросмотреть переключен�
 msgid "Failed to process overlays"
 msgstr "Не удалось обработать оверлеи"
 
-#: src/components/Common/MediaCard/MediaModal/MediaStoragePanel.tsx
-msgid "Failed to read"
-msgstr ""
-
 #: src/components/Settings/Metadata/index.tsx
 msgid "Failed to refresh {providerTitle} metadata"
 msgstr "Не удалось обновить метаданные {providerTitle}"
@@ -1806,6 +1802,10 @@ msgstr "Не удалось загрузить шрифт"
 #: src/pages/OverlayTemplateEditorPage.tsx
 msgid "Failed to upload image"
 msgstr "Не удалось загрузить изображение"
+
+#: src/components/Common/MediaCard/MediaModal/MediaStoragePanel.tsx
+msgid "Failed, try again"
+msgstr ""
 
 #: src/components/Settings/DownloadClient/index.tsx
 msgid "Fallback seeding ratio"

@@ -1,6 +1,7 @@
 import { MediaItem, MediaServerFeature } from '@maintainerr/contracts';
 import {
   BadRequestException,
+  NotFoundException,
   ServiceUnavailableException,
 } from '@nestjs/common';
 import { MaintainerrLogger } from '../../logging/logs.service';
@@ -39,6 +40,7 @@ describe('MediaServerController', () => {
       searchContent: jest.fn().mockResolvedValue([]),
       searchLibraryContents: jest.fn().mockResolvedValue([]),
       getMetadata: jest.fn().mockResolvedValue(undefined),
+      getChildrenMetadata: jest.fn(),
       isSetup: jest.fn().mockReturnValue(false),
       supportsFeature: jest.fn().mockReturnValue(false),
       updateCollectionVisibility: jest.fn().mockResolvedValue(undefined),
@@ -66,6 +68,103 @@ describe('MediaServerController', () => {
       logger,
       mediaItemEnrichmentService,
     );
+  });
+
+  describe('getStorageSummary', () => {
+    const file = (path: string, sizeBytes?: number) => [{ path, sizeBytes }];
+    const mediaItem = (
+      id: string,
+      type: MediaItem['type'],
+      files?: { path: string; sizeBytes?: number }[],
+    ) =>
+      ({
+        id,
+        type,
+        mediaSources: files ? [{ id, duration: 0, files }] : [],
+      }) as unknown as MediaItem;
+
+    // A child list the media server does not have fails, as an adapter does:
+    // it throws when asked to, and otherwise answers an empty list.
+    const serve = (children: Record<string, MediaItem[] | undefined>) => {
+      mockMediaServerService.getMetadata.mockResolvedValue(
+        mediaItem('show', 'show'),
+      );
+      mockMediaServerService.getChildrenMetadata.mockImplementation(
+        async (id, _type, throwOnError) => {
+          if (!children[id] && throwOnError) throw new Error('unavailable');
+          return children[id] ?? [];
+        },
+      );
+    };
+
+    it('adds up every season, a file two episodes share once', async () => {
+      serve({
+        show: [mediaItem('specials', 'season'), mediaItem('s1', 'season')],
+        specials: [mediaItem('sp1', 'episode', file('/tv/S00E01.mkv', 100))],
+        s1: [
+          mediaItem('e1', 'episode', file('/tv/S01E01-E02.mkv', 500)),
+          mediaItem('e2', 'episode', file('/tv/S01E01-E02.mkv', 500)),
+          mediaItem('e3', 'episode', file('/tv/S01E03.mkv', 0)),
+        ],
+      });
+
+      expect(await controller.getStorageSummary('show')).toEqual({
+        complete: true,
+        sizeBytes: 600,
+        fileCount: 3,
+      });
+    });
+
+    it.each([
+      [
+        'an episode has no size',
+        [
+          mediaItem('e1', 'episode', file('/tv/e1.mkv', 100)),
+          mediaItem('e2', 'episode', file('/tv/e2.mkv')),
+        ],
+        { complete: false, sizeBytes: 100, fileCount: 2 },
+      ],
+      [
+        'an episode has no files',
+        [
+          mediaItem('e1', 'episode', file('/tv/e1.mkv', 100)),
+          mediaItem('e2', 'episode'),
+        ],
+        { complete: false, sizeBytes: 100, fileCount: 1 },
+      ],
+      [
+        'no size is known',
+        [mediaItem('e1', 'episode', file('/tv/e1.mkv'))],
+        { complete: false, sizeBytes: null, fileCount: 1 },
+      ],
+      [
+        'the show has no episodes',
+        [],
+        { complete: true, sizeBytes: 0, fileCount: 0 },
+      ],
+    ])('says what is known when %s', async (_case, episodes, expected) => {
+      serve({ show: [mediaItem('s1', 'season')], s1: episodes });
+
+      expect(await controller.getStorageSummary('show')).toEqual(expected);
+    });
+
+    it('fails when a season cannot be read, instead of answering less', async () => {
+      serve({
+        show: [mediaItem('s1', 'season'), mediaItem('s2', 'season')],
+        s1: [mediaItem('e1', 'episode', file('/tv/e1.mkv', 100))],
+      });
+
+      await expect(controller.getStorageSummary('show')).rejects.toThrow();
+    });
+
+    it('fails when the item itself cannot be read', async () => {
+      serve({ show: [] });
+      mockMediaServerService.getMetadata.mockResolvedValue(undefined);
+
+      await expect(controller.getStorageSummary('show')).rejects.toThrow(
+        NotFoundException,
+      );
+    });
   });
 
   describe('getLibraryContent - Pagination Logic', () => {

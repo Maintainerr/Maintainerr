@@ -133,10 +133,8 @@ export class EmbyMapper {
         ? new Date(extras.DateLastSaved)
         : undefined,
       providerIds: EmbyMapper.extractProviderIds(item.ProviderIds),
-      mediaSources: EmbyMapper.toMediaSources(
-        item.MediaSources,
-        item.PartCount,
-      ),
+      mediaSources: EmbyMapper.toMediaSources(item.MediaSources),
+      partCount: item.PartCount ?? undefined,
       path: item.Path || undefined,
       library: {
         id: item.ParentId || '',
@@ -275,7 +273,6 @@ export class EmbyMapper {
 
   private static toMediaSources(
     sources?: EmbyMediaSource[] | null,
-    partCount?: number | null,
   ): MediaSource[] {
     if (!sources || !Array.isArray(sources)) {
       return [];
@@ -309,13 +306,10 @@ export class EmbyMapper {
         sizeBytes: source.Size || undefined,
         files: [
           {
-            id: source.Id || undefined,
             path: toLocalMediaPath(source.Path),
             sizeBytes: source.Size ?? undefined,
           },
         ],
-        // The source lists only the first part, and its size alone.
-        partCount: partCount && partCount > 1 ? partCount : undefined,
       };
     });
   }

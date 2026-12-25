@@ -74,12 +74,13 @@ describe('MediaStoragePanel', () => {
     expect(getApiHandler).not.toHaveBeenCalled()
   })
 
+  // Jellyfin lists only the first file of a split movie, with its size alone.
   it('never shows the size of a split movie as exact', () => {
     renderPanel(
       item({
+        partCount: 2,
         mediaSources: [
           source({
-            partCount: 2,
             files: [{ path: '/movies/Sample - part1.mp4', sizeBytes: GB }],
           }),
         ],
@@ -115,6 +116,24 @@ describe('MediaStoragePanel', () => {
     expect(getApiHandler).toHaveBeenCalledWith(
       '/media-server/meta/item/storage',
     )
+  })
+
+  it('says when a show cannot be read, and reads it again', async () => {
+    getApiHandler.mockRejectedValueOnce(new Error('unavailable'))
+    renderPanel(item({ type: 'show' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Calculate' }))
+
+    const retry = await screen.findByRole('button', {
+      name: 'Failed, try again',
+    })
+    getApiHandler.mockResolvedValue({
+      complete: true,
+      sizeBytes: GB,
+      fileCount: 1,
+    })
+    fireEvent.click(retry)
+
+    expect(await screen.findByText('1.00 GB')).toBeTruthy()
   })
 
   it('never shows a folder reported as a URL', () => {

@@ -231,8 +231,8 @@ describe('PlexMapper', () => {
       });
 
       expect(result.mediaSources[0].files).toEqual([
-        { id: '1', path: '/media/a/part1.mkv', sizeBytes: 0 },
-        { id: '2', path: '/media/a/part2.mkv', sizeBytes: 5 },
+        { path: '/media/a/part1.mkv', sizeBytes: 0 },
+        { path: '/media/a/part2.mkv', sizeBytes: 5 },
       ]);
     });
 

@@ -402,11 +402,7 @@ export class PlexMapper {
       container: m.container,
       sizeBytes:
         m.Part?.reduce((sum, p) => sum + (p.size || 0), 0) || undefined,
-      files: m.Part?.map((part) => ({
-        id: String(part.id),
-        path: part.file,
-        sizeBytes: part.size,
-      })),
+      files: m.Part?.map((part) => ({ path: part.file, sizeBytes: part.size })),
     }));
   }
 
