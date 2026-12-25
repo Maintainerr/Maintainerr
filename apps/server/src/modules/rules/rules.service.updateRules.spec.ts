@@ -1,4 +1,5 @@
 import { MediaItemType, MediaLibrary } from '@maintainerr/contracts';
+import { BadGatewayException } from '@nestjs/common';
 import {
   createMockLogger,
   createMockServarrTagService,
@@ -547,7 +548,7 @@ describe('RulesService.updateRules', () => {
       .spyOn(service as any, 'createOrUpdateGroup')
       .mockResolvedValue(group.id);
 
-    const result = await service.updateRules({
+    const params = {
       id: group.id,
       libraryId: 'new-library',
       dataType: 'show',
@@ -562,7 +563,18 @@ describe('RulesService.updateRules', () => {
         keepLogsForMonths: 1,
       },
       notifications: [],
-    } as any);
+    } as any;
+
+    // Refused, nothing is wiped: the rows still say which items are ours.
+    collectionService.releaseMediaServerCollectionForReset.mockRejectedValueOnce(
+      new BadGatewayException('refused'),
+    );
+    await expect(service.updateRules(params)).rejects.toThrow('refused');
+    expect(collectionMediaRepository.delete).not.toHaveBeenCalled();
+    expect(collectionService.saveCollection).not.toHaveBeenCalled();
+    expect(exclusionRepo.delete).not.toHaveBeenCalled();
+
+    const result = await service.updateRules(params);
 
     // the old library and the manual flag travel on dbCollection
     expect(
@@ -673,6 +685,64 @@ describe('RulesService.updateRules', () => {
       result: 'Success',
       message: 'Success',
     });
+  });
+
+  // An API update without it stored Delete, for members that were already due.
+  it('keeps the saved action when an update leaves it out', async () => {
+    const getCollection = jest.fn().mockResolvedValue({
+      id: 42,
+      libraryId: 'lib-1',
+      arrAction: ServarrAction.UNMONITOR_DELETE_ALL,
+    });
+    const updateCollection = jest
+      .fn()
+      .mockResolvedValue({ dbCollection: { id: 42 } });
+    const service = createRulesService({
+      rulesRepository: { delete: jest.fn(), save: jest.fn() },
+      ruleGroupRepository: {
+        findOne: jest
+          .fn()
+          .mockResolvedValue({ id: 5, collectionId: 42, dataType: 'movie' }),
+      },
+      collectionService: { getCollection, updateCollection },
+      mediaServerFactory: {
+        getService: jest.fn().mockReturnValue({
+          getLibraries: jest
+            .fn()
+            .mockResolvedValue([
+              { id: 'lib-1', title: 'Movies', type: 'movie' },
+            ]),
+        }),
+      },
+    });
+    jest.spyOn(service as any, 'createOrUpdateGroup').mockResolvedValue(5);
+    const update = (radarrSettingsId?: number) =>
+      service.updateRules({
+        id: 5,
+        libraryId: 'lib-1',
+        name: 'Sample group',
+        description: '',
+        rules: [],
+        cleanupLeftoverFolders: true,
+        additionalArrSettingsIds: [2],
+        radarrSettingsId,
+      } as any);
+
+    await update(1);
+
+    expect(updateCollection).toHaveBeenCalledWith(
+      expect.objectContaining({
+        arrAction: ServarrAction.UNMONITOR_DELETE_ALL,
+        cleanupLeftoverFolders: true,
+        additionalArrSettingsIds: null,
+      }),
+    );
+
+    // The media server on its own cannot take it.
+    await expect(update()).rejects.toMatchObject({ status: 400 });
+    getCollection.mockResolvedValue(undefined);
+    await expect(update(1)).rejects.toThrow('could not be read');
+    expect(updateCollection).toHaveBeenCalledTimes(1);
   });
 
   // The rule-group payload is the only way the UI can turn the leftover-folder
@@ -1004,6 +1074,7 @@ describe('RulesService.updateRules', () => {
   describe('*arr membership tags on save', () => {
     const ruleMember = { mediaServerId: 'm1', tmdbId: 1, tvdbId: null };
     const manualMember = { mediaServerId: 'm2', tmdbId: 2, tvdbId: null };
+    const sharedMember = { mediaServerId: 'm3', tmdbId: 3, tvdbId: null };
     const members = [
       ruleMember,
       {
@@ -1011,6 +1082,12 @@ describe('RulesService.updateRules', () => {
         includedByRule: false,
         manualMembershipSource: 'local',
         isManual: true,
+      },
+      // An automatic group's rule put it there first: no run would untag it.
+      {
+        ...sharedMember,
+        includedByRule: true,
+        manualMembershipSource: 'automatic',
       },
     ];
     const tagging = {
@@ -1099,7 +1176,7 @@ describe('RulesService.updateRules', () => {
         1,
         tagging,
         [],
-        [ruleMember, manualMember],
+        [ruleMember, manualMember, sharedMember],
       );
       expect(sync).toHaveBeenNthCalledWith(2, saved, [ruleMember], []);
     });
@@ -1114,7 +1191,7 @@ describe('RulesService.updateRules', () => {
       expect(sync).toHaveBeenCalledWith(
         tagging,
         [],
-        [ruleMember, manualMember],
+        [ruleMember, manualMember, sharedMember],
       );
     });
   });

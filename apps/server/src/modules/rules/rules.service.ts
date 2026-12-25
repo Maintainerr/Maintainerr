@@ -43,6 +43,7 @@ import { Collection } from '../collections/entities/collection.entities';
 import {
   CollectionMedia,
   hasCollectionMediaRuleMembership,
+  isCollectionMediaAutomatic,
 } from '../collections/entities/collection_media.entities';
 import {
   AlterableMediaContext,
@@ -679,18 +680,27 @@ export class RulesService {
         if (collectionType !== storedType || lib.id !== group.libraryId) {
           this.assertTypeFitsLibrary(collectionType, lib);
         }
-        assertSupportedArrAction({
-          ...params,
-          type: collectionType,
-          arrAction: params.arrAction ?? ServarrAction.DELETE,
-        });
-
         const dbCollection = group.collectionId
           ? await this.collectionService.getCollection(group.collectionId)
           : null;
+        // A failed read, not a missing collection: what it saved is unknown.
+        if (dbCollection === undefined) {
+          throw new InternalServerErrorException(
+            'The collection of the rule group could not be read',
+          );
+        }
+        // Left out, the action stays as saved, like the days below: read as
+        // Delete, it would delete members that are already due.
+        const arrAction =
+          params.arrAction ?? dbCollection?.arrAction ?? ServarrAction.DELETE;
+        assertSupportedArrAction({
+          ...params,
+          type: collectionType,
+          arrAction,
+        });
         const additionalArrSettingsIds =
           await this.resolveAdditionalArrSettingsIds(
-            params,
+            { ...params, arrAction },
             collectionType,
             dbCollection?.additionalArrSettingsIds,
           );
@@ -715,9 +725,6 @@ export class RulesService {
               dbCollection.manualCollectionName ||
             params.libraryId !== dbCollection.libraryId)
         ) {
-          this.logger.log(
-            `A crucial setting of Rulegroup '${params.name}' was changed. Removed all media & specific exclusions`,
-          );
           if (dbCollection.tagInArr) {
             preDeleteMembers =
               (await this.collectionService.getCollectionMedia(
@@ -758,6 +765,9 @@ export class RulesService {
           );
 
           await this.exclusionRepo.delete({ ruleGroupId: params.id });
+          this.logger.log(
+            `A crucial setting of Rulegroup '${params.name}' was changed. Removed all media & specific exclusions`,
+          );
         }
 
         // update or create the collection
@@ -766,7 +776,7 @@ export class RulesService {
           type: collectionType,
           title: params.name,
           description: params.description,
-          arrAction: params.arrAction ? params.arrAction : 0,
+          arrAction,
           isActive: params.isActive,
           listExclusions: params.listExclusions ? params.listExclusions : false,
           // Only persist the leftover-folder cleanup opt-in for an action that
@@ -774,8 +784,8 @@ export class RulesService {
           // this drops a value left behind by switching action after ticking
           // it - a destructive option must never end up enabled unseen.
           cleanupLeftoverFolders:
-            leftoverCleanupScope(collectionType, params.arrAction ?? 0) !==
-              undefined && params.cleanupLeftoverFolders
+            leftoverCleanupScope(collectionType, arrAction) !== undefined &&
+            params.cleanupLeftoverFolders
               ? true
               : false,
           // Force Seerr is unsupported for episode rules (Seerr has no
@@ -987,6 +997,7 @@ export class RulesService {
           saved,
           (await members())
             .filter(hasCollectionMediaRuleMembership)
+            .filter((m) => !isCollectionMediaAutomatic(m))
             .map((m) => this.toArrTagItem(m)),
           [],
         );

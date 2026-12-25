@@ -4,7 +4,10 @@ import { MediaServerFactory } from '../api/media-server/media-server.factory';
 import { OmbiApiService } from '../api/ombi-api/ombi-api.service';
 import { SeerrApiService } from '../api/seerr-api/seerr-api.service';
 import { CollectionsService } from '../collections/collections.service';
-import { CollectionMedia } from '../collections/entities/collection_media.entities';
+import {
+  CollectionMedia,
+  hasCollectionMediaOwnMembership,
+} from '../collections/entities/collection_media.entities';
 import { NotificationMediaItem } from '../events/events.dto';
 import { MaintainerrLogger } from '../logging/logs.service';
 import { TaskBase } from '../tasks/task.base';
@@ -88,7 +91,8 @@ export class NotificationTimerService extends TaskBase {
 
               return (
                 collectionMedia
-                  ?.filter((media) => {
+                  ?.filter(hasCollectionMediaOwnMembership)
+                  .filter((media) => {
                     const mediaDate = new Date(media.addDate);
                     return (
                       getDayStart(mediaDate).getTime() ===

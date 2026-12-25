@@ -275,15 +275,23 @@ describe('EmbyAdapterService', () => {
       },
     );
 
-    it('getChildrenMetadata names the file sizes show and season sizes sum (#3997)', async () => {
-      http.get.mockResolvedValue({ data: { Items: [] } });
+    // Show and season sizes sum the file sizes (#3997), "Last episode aired at"
+    // reads the air dates.
+    it.each([
+      [undefined, 'MediaSources'],
+      ['episode', 'PremiereDate'],
+    ] as const)(
+      'getChildrenMetadata of type %s names %s',
+      async (childType, field) => {
+        http.get.mockResolvedValue({
+          data: { Items: [], TotalRecordCount: 0 },
+        });
 
-      await service.getChildrenMetadata('show-1');
+        await service.getChildrenMetadata('show-1', childType);
 
-      expect(fieldsOf(http.get.mock.calls[0]).split(',')).toContain(
-        'MediaSources',
-      );
-    });
+        expect(fieldsOf(http.get.mock.calls[0]).split(',')).toContain(field);
+      },
+    );
 
     // The keys the list route answers without being asked, verified on 4.9.5
     // for a movie and an episode. Everything else the mapper consumes must be
@@ -554,6 +562,21 @@ describe('EmbyAdapterService', () => {
   // Mirrors the Jellyfin adapter's collection cache so the cross-library
   // manual-collection lookup stays cheap on repeated rule runs, while
   // create/rename/delete stay immediately visible.
+  it('keeps the metadata of other items when one item is reset', () => {
+    const others = ['emby:metadata:12', 'emby:metadata-batch:12'];
+    const rest = ['emby:metadata:1', 'emby:metadata-batch:1', 'emby:users'];
+    embyCacheMocks.data.keys.mockReturnValue([...others, ...rest]);
+
+    service.resetMetadataCache('1');
+    expect(embyCacheMocks.data.del).toHaveBeenLastCalledWith(rest);
+
+    service.resetMetadataCache();
+    expect(embyCacheMocks.data.del).toHaveBeenLastCalledWith([
+      ...others,
+      ...rest,
+    ]);
+  });
+
   describe('collection caching', () => {
     it('does not cache an empty getCollections result', async () => {
       http.get.mockResolvedValueOnce({ data: { Items: [] } });
@@ -843,8 +866,9 @@ describe('EmbyAdapterService', () => {
       expect([params.SortBy, params.UserId]).toEqual([by, user]);
     });
 
-    // A rule run identifies an episode by its file in Sonarr (#3896).
-    it('requests each item path', async () => {
+    // A rule run identifies an episode by its file in Sonarr (#3896), and an
+    // item without a year gets one from the end of its title (#4379).
+    it('requests each item path and year', async () => {
       http.get
         .mockResolvedValueOnce({ data: { Items: [], TotalRecordCount: 0 } })
         .mockResolvedValueOnce({ data: { Items: [], TotalRecordCount: 0 } });
@@ -856,7 +880,7 @@ describe('EmbyAdapterService', () => {
         (itemsCall?.[1] as { params: { Fields: string } }).params.Fields.split(
           ',',
         ),
-      ).toContain('Path');
+      ).toEqual(expect.arrayContaining(['Path', 'ProductionYear']));
     });
 
     it('re-throws page read failures so callers never mistake a failed read for an empty library', async () => {

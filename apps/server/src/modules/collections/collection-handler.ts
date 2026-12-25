@@ -9,6 +9,7 @@ import { SeerrApiService } from '../api/seerr-api/seerr-api.service';
 import { MaintainerrLogger } from '../logging/logs.service';
 import { MetadataService } from '../metadata/metadata.service';
 import { SettingsDataService } from '../settings/settings-data.service';
+import { actsThroughSportarr } from './arr-action-support';
 import { CollectionsService } from './collections.service';
 import { ArrLookupCache } from '../rules/helpers/arr-lookup-cache';
 import { Collection } from './entities/collection.entities';
@@ -66,6 +67,31 @@ export class CollectionHandler {
    */
   private async getMediaServer(): Promise<IMediaServerService> {
     return this.mediaServerFactory.getService();
+  }
+
+  /**
+   * A league is found by the show's current match. So before members of a
+   * sports collection are handled, their cached metadata and that of their
+   * shows goes. That of all other items stays.
+   */
+  public async forgetFormerMatches(
+    collection: Collection,
+    media: CollectionMedia[],
+  ): Promise<void> {
+    if (!actsThroughSportarr(collection)) {
+      return;
+    }
+
+    const mediaServer = await this.getMediaServer();
+    const ids = media.map((member) => member.mediaServerId);
+    ids.forEach((id) => mediaServer.resetMetadataCache(id));
+
+    for (const item of await mediaServer.getMetadataBatch(ids)) {
+      const showId = item.grandparentId ?? item.parentId;
+      if (showId && (item.type === 'season' || item.type === 'episode')) {
+        mediaServer.resetMetadataCache(showId);
+      }
+    }
   }
 
   public async handleMedia(
@@ -350,7 +376,10 @@ export class CollectionHandler {
       media.mediaServerId,
       service,
     );
-    const tmdbId = (ids?.tmdb as number | undefined) ?? media.tmdbId;
+    // A league has no TMDB id: one stored with the member names a former match.
+    const tmdbId =
+      (ids?.tmdb as number | undefined) ??
+      (actsThroughSportarr(collection) ? undefined : media.tmdbId);
 
     if (!tmdbId) {
       this.logger.warn(
