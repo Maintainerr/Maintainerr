@@ -272,7 +272,7 @@ export class CollectionWorkerService extends TaskBase {
 
       // loop over all active collections
       const collections = await this.collectionRepo.find({
-        where: { isActive: true, ...(only && { id: only.id }) },
+        where: { isActive: true },
       });
 
       const collectionsToHandle = collections.filter((collection) => {
@@ -335,19 +335,18 @@ export class CollectionWorkerService extends TaskBase {
               !media.ruleEvaluationFailed),
         );
 
-        // Always for one collection: no sports collection that shares a member
-        // is read before it.
-        await this.collectionHandler.forgetFormerMatches(
-          collection,
-          dueMedia,
-          !!only,
-        );
+        await this.collectionHandler.forgetFormerMatches(collection, dueMedia);
 
         const eligibleMedia = await this.dropExcludedMedia(
           mediaServer,
           exclusionsFor(collection.id),
           dueMedia,
         );
+
+        // Not earlier: each exclusion check goes by what those before it read.
+        if (only && collection.id !== only.id) {
+          continue;
+        }
 
         // Defer any eligible media that is currently being streamed; it stays
         // eligible and is picked up on the next run.

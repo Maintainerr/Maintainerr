@@ -134,11 +134,18 @@ const openCollection = (path: string, answer: (path: string) => unknown) => {
 it('handles the collection, and starts its list over only after a run that took an item off it', async () => {
   let members = ['1', '2']
   let title = 'First answer'
-  openCollection('/collections/1', (path) =>
-    path === '/collections/media?collectionId=1'
-      ? members.map((mediaServerId) => ({ mediaServerId }))
-      : page(path, { mediaServerId: '1', mediaData: { id: '1', title } }),
-  )
+  let list: Promise<unknown> | undefined
+  const firstPage = () =>
+    page('/content/1?', { mediaServerId: '1', mediaData: { id: '1', title } })
+  openCollection('/collections/1', (path) => {
+    if (path === '/collections/media?collectionId=1') {
+      return members.map((mediaServerId) => ({ mediaServerId }))
+    }
+    const answer =
+      list ?? (path.includes('/content/1?') ? firstPage() : page(path, {}))
+    list = undefined
+    return answer
+  })
   await screen.findByText('First answer')
 
   fireEvent.click(screen.getByRole('button', { name: 'Handle Collection' }))
@@ -156,27 +163,58 @@ it('handles the collection, and starts its list over only after a run that took 
   expect(screen.getByRole('button', { name: 'Done selecting' })).toBeTruthy()
 
   members = ['2']
+  list = Promise.reject(new Error('No answer'))
+  await endRun()
+  expect(screen.getByText('First answer')).toBeTruthy()
+
   await endRun()
   await screen.findByText('Second answer')
   expect(screen.getByRole('button', { name: 'Select items' })).toBeTruthy()
-  expect(GetApiHandler).toHaveBeenLastCalledWith(
-    expect.stringContaining('sort=title&sortOrder=desc'),
-  )
+  const lists = vi
+    .mocked(GetApiHandler)
+    .mock.calls.filter(([path]) => path.includes('/content/'))
+  expect(lists.at(-1)?.[0]).toContain('sort=title&sortOrder=desc')
+
+  // A page asked for before the end of the run arrives after it.
+  let arrive = (_page: object) => {}
+  list = new Promise((resolve) => (arrive = resolve))
+  fireEvent.change(screen.getByLabelText('Sort collection items'), {
+    target: { value: 'title.asc' },
+  })
+  const late = firstPage()
+  title = 'Third answer'
+  await endRun()
+  await act(async () => arrive(late))
+  await screen.findByText('Third answer')
+  expect(screen.queryByText('Second answer')).toBeNull()
 })
 
-it('reads the log again after a run, and stays when the collection cannot be read', async () => {
-  let message = 'Before the run'
-  openCollection('/collections/1/info', (path) =>
-    page(path, { type: ECollectionLogType.MEDIA, timestamp: 0, message }),
-  )
+it('shows new lines of the log after a run, and stays when nothing can be read', async () => {
+  const log = ['Before the run']
+  openCollection('/collections/1/info', (path) => ({
+    totalSize: log.length,
+    items: path.includes('/content/1?')
+      ? log.map((message) => ({
+          type: ECollectionLogType.MEDIA,
+          timestamp: 0,
+          message,
+        }))
+      : [],
+  }))
   await screen.findByText('Before the run')
 
-  message = 'After the run'
+  log.push('After the run')
   await endRun()
   await screen.findByText('After the run')
+
+  // No line more: whoever reads further down stays there.
+  log[0] = 'Read again'
+  await endRun()
+  expect(screen.getByText('Before the run')).toBeTruthy()
 
   vi.mocked(GetApiHandler).mockRejectedValue(new Error('No answer'))
   await endRun()
   await waitFor(() => expect(logClientError).toHaveBeenCalled())
   expect(screen.getByRole('heading', { name: 'Collection 1' })).toBeTruthy()
+  expect(screen.getByText('After the run')).toBeTruthy()
 })

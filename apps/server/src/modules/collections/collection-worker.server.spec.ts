@@ -105,7 +105,31 @@ describe('CollectionWorkerService', () => {
     expect(finishedEvents).toHaveLength(1);
   });
 
-  it('drops former matches before it checks any exclusion and handles', async () => {
+  // A run for one collection takes the same steps up to the handling: a member
+  // can be in another collection too, and the checks share what they read.
+  it.each([
+    [
+      'all collections',
+      [
+        'forget sports',
+        'check sports',
+        'forget other',
+        'check other',
+        'handle sports',
+        'handle other',
+      ],
+    ],
+    [
+      'one collection',
+      [
+        'forget sports',
+        'check sports',
+        'forget other',
+        'check other',
+        'handle other',
+      ],
+    ],
+  ])('drops former matches before it handles %s', async (scope, expected) => {
     const other = createCollection({ type: 'show', sonarrSettingsId: 1 });
     const sports = createCollection({ type: 'show', sportarrSettingsId: 1 });
     const steps: string[] = [];
@@ -141,16 +165,11 @@ describe('CollectionWorkerService', () => {
       return 'handled';
     });
 
-    await collectionWorkerService.execute();
+    await (scope === 'one collection'
+      ? collectionWorkerService.executeForCollection(other)
+      : collectionWorkerService.execute());
 
-    expect(steps).toEqual([
-      'forget sports',
-      'check sports',
-      'forget other',
-      'check other',
-      'handle sports',
-      'handle other',
-    ]);
+    expect(steps).toEqual(expected);
   });
 
   it('should not handle media for Do Nothing collections', async () => {
@@ -741,11 +760,10 @@ describe('CollectionWorkerService', () => {
     ]);
     const due = members[2];
     collectionRepository.find.mockImplementation(async (options) => {
-      const { id, isActive } = options!.where as Partial<Collection>;
+      const { isActive } = options!.where as Partial<Collection>;
       return collections.filter(
         (collection) =>
-          (id === undefined || collection.id === id) &&
-          (isActive === undefined || collection.isActive === isActive),
+          isActive === undefined || collection.isActive === isActive,
       );
     });
     collectionMediaRepository.find.mockImplementation(async (options) => {
@@ -772,9 +790,5 @@ describe('CollectionWorkerService', () => {
     await collectionWorkerService.executeForCollection(inactive);
 
     expect(handled).toEqual([[due.mediaServerId, true]]);
-    // Its exclusions go by what the media server says now.
-    expect(collectionHandler.forgetFormerMatches.mock.calls).toEqual([
-      [asked, [due], true],
-    ]);
   });
 });

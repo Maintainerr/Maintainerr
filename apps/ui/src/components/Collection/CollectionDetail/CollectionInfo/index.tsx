@@ -7,18 +7,15 @@ import {
 import { plural } from '@lingui/core/macro'
 import { Trans, useLingui } from '@lingui/react/macro'
 import {
-  CollectionHandlerFinishedEventDto,
   CollectionLogMetaMediaAddedByRule,
   CollectionLogMetaMediaRemovedByRule,
   ECollectionLogType,
-  MaintainerrEvent,
 } from '@maintainerr/contracts'
 import { useState } from 'react'
 import YAML from 'yaml'
 import { ICollection } from '../..'
 import { collectionLogTypeLabels } from './collectionLogLabels'
 import CollectionLogsTable from './CollectionLogsTable'
-import { useEvent } from '../../../../contexts/events-context'
 import useDebouncedState from '../../../..//hooks/useDebouncedState'
 import Alert from '../../../Common/Alert'
 import LazyMonacoEditor from '../../../Common/LazyMonacoEditor'
@@ -39,9 +36,6 @@ const CollectionInfo = (props: ICollectionInfo) => {
     -1,
   )
   const [showMeta, setShowMeta] = useState<Pick<LogMetaModalProps, 'meta'>>()
-  const lastRun = useEvent<CollectionHandlerFinishedEventDto>(
-    MaintainerrEvent.CollectionHandler_Finished,
-  )
 
   return (
     <>
@@ -180,7 +174,7 @@ const CollectionInfo = (props: ICollectionInfo) => {
 
           {/* data */}
           <CollectionLogsTable
-            key={`${props.collection.id}:${lastRun?.time}:${currentSort}:${currentFilter}:${debouncedSearchFilter}`}
+            key={`${props.collection.id}:${currentSort}:${currentFilter}:${debouncedSearchFilter}`}
             collection={props.collection}
             searchFilter={debouncedSearchFilter}
             currentSort={currentSort}

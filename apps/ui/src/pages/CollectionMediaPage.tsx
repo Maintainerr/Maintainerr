@@ -119,6 +119,7 @@ const CollectionMediaPage = () => {
     hasMoreData,
     isLoading,
     isLoadingExtra,
+    refresh,
     resetAndLoad,
     updateData,
   } = useInfinitePaginatedList<ICollectionMedia, MediaItem>({
@@ -134,17 +135,23 @@ const CollectionMediaPage = () => {
   // position and open dialogs have to stay.
   const [listResets, setListResets] = useState(0)
   useEvent(MaintainerrEvent.CollectionHandler_Finished, async () => {
-    const members = await GetApiHandler<ICollectionMedia[]>(
-      `/collections/media?collectionId=${id}`,
-    ).catch(() => null)
-    const memberIds = new Set(members?.map((item) => item.mediaServerId))
-    if (
-      members &&
-      mediaRef.current.some((item) => !memberIds.has(item.mediaServerId))
-    ) {
-      resetSelection()
-      resetAndLoad()
-      setListResets((resets) => resets + 1)
+    // A page still under way can have been answered before the run took items.
+    const isPageUnderWay = isLoading || isLoadingExtra
+    try {
+      const members = await GetApiHandler<ICollectionMedia[]>(
+        `/collections/media?collectionId=${id}`,
+      )
+      const memberIds = new Set(members.map((item) => item.mediaServerId))
+      if (
+        isPageUnderWay ||
+        mediaRef.current.some((item) => !memberIds.has(item.mediaServerId))
+      ) {
+        await refresh()
+        resetSelection()
+        setListResets((resets) => resets + 1)
+      }
+    } catch {
+      // The list stays as it is.
     }
   })
 

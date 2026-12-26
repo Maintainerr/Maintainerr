@@ -1,6 +1,7 @@
 import { t as globalT } from '@lingui/core/macro'
 import { useLingui } from '@lingui/react/macro'
 import { MaintainerrEvent } from '@maintainerr/contracts'
+import { useQueryClient } from '@tanstack/react-query'
 import { lazy, useEffect, useState } from 'react'
 import { Outlet, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { toast } from 'react-toastify'
@@ -27,6 +28,7 @@ export interface CollectionDetailOutletContext {
 const CollectionDetailPage = () => {
   const { t } = useLingui()
   const navigate = useNavigate()
+  const queryClient = useQueryClient()
   const location = useLocation()
   const { id } = useParams<{ id: string }>()
   const [mediaTestModalOpen, setMediaTestModalOpen] = useState<boolean>(false)
@@ -51,7 +53,13 @@ const CollectionDetailPage = () => {
     refetch,
   } = useCollection(id)
 
-  useEvent(MaintainerrEvent.CollectionHandler_Finished, () => refetch())
+  useEvent(MaintainerrEvent.CollectionHandler_Finished, async () => {
+    // refetch() alone would wait for a first answer that is still under way.
+    await queryClient.cancelQueries({
+      queryKey: ['collections', 'detail', id],
+    })
+    await refetch()
+  })
 
   useEffect(() => {
     if (!collectionError) {
