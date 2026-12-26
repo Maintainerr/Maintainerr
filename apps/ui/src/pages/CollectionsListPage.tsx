@@ -1,14 +1,12 @@
 import { useLingui } from '@lingui/react/macro'
-import { AxiosError } from 'axios'
 import { useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from 'react-router-dom'
-import { toast } from 'react-toastify'
 import { fetchCollections, useCollections } from '../api/collections'
 import { ICollection } from '../components/Collection'
 import CollectionOverview from '../components/Collection/CollectionOverview'
 import useLibrarySelection from '../hooks/useLibrarySelection'
-import { PostApiHandler } from '../utils/ApiHandler'
+import { handleCollections } from '../utils/handleCollections'
 
 const CollectionsListPage = () => {
   const { t } = useLingui()
@@ -51,23 +49,6 @@ const CollectionsListPage = () => {
     }
   }
 
-  const doActions = async () => {
-    try {
-      await PostApiHandler(`/collections/handle`, {})
-
-      toast.success(t`Initiated collection handling in the background.`)
-    } catch (error) {
-      if (error instanceof AxiosError) {
-        if (error.response?.status === 409) {
-          toast.error(t`Collection handling is already running.`)
-          return
-        }
-      }
-
-      toast.error(t`Failed to initiate collection handling.`)
-    }
-  }
-
   const openDetail = (collection: ICollection) => {
     navigate(`/collections/${collection.id}`)
   }
@@ -81,7 +62,7 @@ const CollectionsListPage = () => {
           selectedLibraryId={selectedLibrary}
           isLoading={isLoading || isSwitchingLibrary}
           collections={collections}
-          doActions={doActions}
+          doActions={() => void handleCollections()}
           openDetail={openDetail}
         />
       </div>

@@ -5,6 +5,7 @@ import { TestBed } from '@suites/unit';
 import {
   createCollection,
   createCollectionMediaWithMetadata,
+  createMediaItem,
   createSonarrEpisode,
   createSonarrEpisodeFile,
   createSonarrSeries,
@@ -1094,6 +1095,30 @@ describe('SonarrActionHandler', () => {
       true,
       undefined,
     );
+  });
+
+  it('goes by the item and show that were checked', async () => {
+    const collection = createCollection({
+      arrAction: ServarrAction.DELETE,
+      sonarrSettingsId: 1,
+      type: 'episode',
+    });
+    const media = createCollectionMediaWithMetadata(collection);
+    const item = { ...media.mediaData, parentIndex: 1, index: 2 };
+    const show = createMediaItem({ type: 'show' });
+    mockMediaServerMetadata(media.mediaData);
+    const sonarr = mockSonarrApi(servarrService, logger);
+    const series = createSonarrSeries();
+    jest.spyOn(sonarr, 'getSeriesByTvdbId').mockResolvedValue(series);
+    const lookup = metadataService.resolveLookupCandidatesForService;
+    lookup.mockResolvedValue([{ providerKey: 'tvdb', id: 1 }]);
+
+    const both = { item, show };
+    await sonarrActionHandler.handleAction(collection, media, undefined, both);
+
+    expect(lookup.mock.lastCall?.[0]).toBe(show);
+    const unmonitor = jest.mocked(sonarr.UnmonitorDeleteEpisodes).mock;
+    expect(unmonitor.lastCall?.slice(1, 3)).toEqual([1, [2]]);
   });
 
   it('should fall back to episode air date when episode index is undefined', async () => {

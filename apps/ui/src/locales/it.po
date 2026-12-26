@@ -287,9 +287,17 @@ msgstr "{templateName} - Editor sovrapposizioni - Maintainerr"
 msgid "{templateName} (default)"
 msgstr "{templateName} (predefinito)"
 
+#: src/components/Common/MediaCard/MediaModal/StreamystatsStatsPanel/index.tsx
+msgid "{totalEpisodes, plural, one {{watchedEpisodes}/# episode played} other {{watchedEpisodes}/# episodes played}}"
+msgstr ""
+
 #: src/components/Calendar/index.tsx
 msgid "{totalScheduledCount, plural, one {# scheduled} other {# scheduled}}"
 msgstr "{totalScheduledCount, plural, one {# programmato} other {# programmati}}"
+
+#: src/components/Common/MediaCard/MediaModal/StreamystatsStatsPanel/index.tsx
+msgid "{totalSeasons, plural, one {{watchedSeasons}/# season started} other {{watchedSeasons}/# seasons started}}"
+msgstr ""
 
 #: src/components/Rules/RuleGroup/AddModal/ArrAction/index.tsx
 msgid "{type} server *"
@@ -303,17 +311,13 @@ msgstr "{usedSize} utilizzati"
 msgid "{usedSize} used of {totalSize}"
 msgstr "{usedSize} utilizzati su {totalSize}"
 
+#: src/components/Common/MediaCard/MediaModal/WatchStatsPanel/index.tsx
+msgid "{userCount, plural, other {Show all # users}}"
+msgstr ""
+
 #: src/components/Settings/About/Releases/index.tsx
 msgid "{version} Changelog"
 msgstr "Registro modifiche di {version}"
-
-#: src/components/Common/MediaCard/MediaModal/StreamystatsStatsPanel/index.tsx
-msgid "{watchedEpisodes}/{totalEpisodes} episodes watched"
-msgstr "{watchedEpisodes}/{totalEpisodes} episodi guardati"
-
-#: src/components/Common/MediaCard/MediaModal/StreamystatsStatsPanel/index.tsx
-msgid "{watchedSeasons}/{totalSeasons} seasons complete"
-msgstr "{watchedSeasons}/{totalSeasons} stagioni completate"
 
 #: src/components/OverlayEditor/PropertiesPanel.tsx
 msgid "+ Text"
@@ -565,6 +569,10 @@ msgstr "Gli elementi grafici omessi verranno ripristinati alla prossima applicaz
 msgid "Ascending"
 msgstr "Crescente"
 
+#: src/components/Common/MediaCard/MediaModal/MediaStoragePanel.tsx
+msgid "At least {amount}"
+msgstr ""
+
 #: src/components/Login/Plex/index.tsx
 msgid "Authenticate with Plex"
 msgstr "Autenticati con Plex"
@@ -622,6 +630,10 @@ msgstr "Raccolte automatiche"
 msgid "Automatically sort items inside the collection on {mediaServerName}. Disabling later does not restore the default order - change it in {mediaServerName} if needed."
 msgstr "Ordina automaticamente gli elementi della raccolta su {mediaServerName}. Disabilitare questa opzione in seguito non ripristina l'ordine predefinito: se necessario, modificalo su {mediaServerName}."
 
+#: src/components/Common/MediaCard/MediaModal/WatchStatsPanel/index.tsx
+msgid "Avg. completion"
+msgstr ""
+
 #: src/components/OverlayEditor/PropertiesPanel.tsx
 msgid "Background"
 msgstr "Sfondo"
@@ -670,6 +682,10 @@ msgstr "Booleano"
 #: src/components/OverlayEditor/PropertiesPanel.tsx
 msgid "bottom"
 msgstr "in basso"
+
+#: src/components/Common/MediaCard/MediaModal/MediaStoragePanel.tsx
+msgid "Calculate"
+msgstr ""
 
 #: src/components/Layout/NavBar/index.tsx
 msgid "Calendar"
@@ -820,7 +836,7 @@ msgstr "Raccolta {collectionId}"
 msgid "Collection Handler"
 msgstr "Gestione raccolte"
 
-#: src/pages/CollectionsListPage.tsx
+#: src/utils/handleCollections.ts
 msgid "Collection handling is already running."
 msgstr "L'elaborazione delle raccolte è già in corso."
 
@@ -868,10 +884,6 @@ msgstr "Regole della community"
 #: src/components/Rules/Rule/RuleCreator/CommunityRuleUpload/index.tsx
 msgid "Community Short Name *"
 msgstr "Nome breve della regola nella community *"
-
-#: src/components/Common/MediaCard/MediaModal/WatchStatsPanel/index.tsx
-msgid "Completion"
-msgstr "Completamento"
 
 #: src/components/StorageMetrics/index.tsx
 msgid "Compute library sizes"
@@ -953,10 +965,13 @@ msgstr "Contiene (corrispondenza esatta dell'elenco)"
 msgid "Contains (Partial list match)"
 msgstr "Contiene (corrispondenza parziale dell'elenco)"
 
-#: src/components/Collection/CollectionDetail/TestMediaItem/index.tsx
-#: src/components/Common/YamlImporterModal/index.tsx
+#: src/utils/copyToClipboard.ts
 msgid "Copied to clipboard"
 msgstr "Copiato negli appunti"
+
+#: src/components/Common/MediaCard/MediaModal/MediaStoragePanel.tsx
+msgid "Copy path to clipboard"
+msgstr ""
 
 #: src/components/Collection/CollectionDetail/TestMediaItem/index.tsx
 msgid "Copy to clipboard"
@@ -1632,8 +1647,7 @@ msgstr "Connessione a Tracearr non riuscita. Verifica URL e chiave API."
 msgid "Failed to connect to TVDB. Verify the API key."
 msgstr "Connessione a TVDB non riuscita. Verifica la chiave API."
 
-#: src/components/Collection/CollectionDetail/TestMediaItem/index.tsx
-#: src/components/Common/YamlImporterModal/index.tsx
+#: src/utils/copyToClipboard.ts
 msgid "Failed to copy to clipboard"
 msgstr "Impossibile copiare negli appunti"
 
@@ -1673,7 +1687,7 @@ msgstr "Impossibile inviare la notifica."
 msgid "Failed to import template"
 msgstr "Impossibile importare il modello"
 
-#: src/pages/CollectionsListPage.tsx
+#: src/utils/handleCollections.ts
 msgid "Failed to initiate collection handling."
 msgstr "Impossibile avviare l'elaborazione delle raccolte."
 
@@ -1789,6 +1803,10 @@ msgstr "Impossibile caricare il carattere"
 msgid "Failed to upload image"
 msgstr "Impossibile caricare l'immagine"
 
+#: src/components/Common/MediaCard/MediaModal/MediaStoragePanel.tsx
+msgid "Failed, try again"
+msgstr ""
+
 #: src/components/Settings/DownloadClient/index.tsx
 msgid "Fallback seeding ratio"
 msgstr "Rapporto di condivisione di riserva"
@@ -1812,6 +1830,14 @@ msgstr "Il file supera {maxSize}"
 #: src/components/Settings/Main/DatabaseBackupModal.tsx
 msgid "File name"
 msgstr "Nome file"
+
+#: src/components/Common/MediaCard/MediaModal/MediaStoragePanel.tsx
+msgid "Files"
+msgstr ""
+
+#: src/components/Common/MediaCard/MediaModal/MediaStoragePanel.tsx
+msgid "Files and Storage"
+msgstr ""
 
 #: src/components/OverlayEditor/PropertiesPanel.tsx
 msgid "Fill"
@@ -1934,6 +1960,10 @@ msgstr "Vai alla panoramica"
 msgid "Got it"
 msgstr "Ho capito"
 
+#: src/components/Collection/CollectionDetail/HandleCollectionButton.tsx
+msgid "Handle Collection"
+msgstr ""
+
 #: src/components/Collection/CollectionOverview/index.tsx
 msgid "Handle Collections"
 msgstr "Elabora raccolte"
@@ -2036,7 +2066,7 @@ msgstr "Inattivo"
 msgid "Info"
 msgstr "Info"
 
-#: src/pages/CollectionsListPage.tsx
+#: src/utils/handleCollections.ts
 msgid "Initiated collection handling in the background."
 msgstr "Elaborazione delle raccolte avviata in background."
 
@@ -2155,8 +2185,8 @@ msgid "Last duration"
 msgstr "Ultima durata"
 
 #: src/components/Common/MediaCard/MediaModal/WatchStatsPanel/index.tsx
-msgid "Last watched"
-msgstr "Ultima visualizzazione"
+msgid "Last played"
+msgstr ""
 
 #: src/components/Settings/About/Releases/index.tsx
 msgid "Latest"
@@ -3371,6 +3401,10 @@ msgstr "Esegui l'azione della raccolta"
 msgid "Running"
 msgstr "In esecuzione"
 
+#: src/components/Collection/CollectionDetail/HandleCollectionButton.tsx
+msgid "Runs the collection action on the items in this collection whose countdown has ended."
+msgstr ""
+
 #: src/components/Rules/RuleGroup/AddModal/index.tsx
 msgid "Save"
 msgstr "Salva"
@@ -3688,6 +3722,10 @@ msgstr "Serie e stagioni"
 msgid "Show + seasons + episodes"
 msgstr "Serie, stagioni ed episodi"
 
+#: src/components/Common/MediaCard/MediaModal/WatchStatsPanel/index.tsx
+msgid "Show fewer users"
+msgstr ""
+
 #: src/components/Settings/MediaServerSelector/index.tsx
 msgid "Show incompatible rules ({skippedRules})"
 msgstr "Mostra regole incompatibili ({skippedRules})"
@@ -3743,6 +3781,7 @@ msgid "Signing in…"
 msgstr "Accesso in corso…"
 
 #: src/components/Collection/CollectionItem/index.tsx
+#: src/components/Common/MediaCard/MediaModal/MediaStoragePanel.tsx
 #: src/components/OverlayEditor/PropertiesPanel.tsx
 #: src/components/Settings/Logs/index.tsx
 #: src/components/StorageMetrics/index.tsx
@@ -4355,6 +4394,7 @@ msgid "Unexpected error"
 msgstr "Errore imprevisto"
 
 #: src/components/Calendar/index.tsx
+#: src/components/Common/MediaCard/MediaModal/MediaStoragePanel.tsx
 msgid "Unknown"
 msgstr "Sconosciuto"
 

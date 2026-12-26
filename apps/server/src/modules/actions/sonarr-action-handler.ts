@@ -21,7 +21,10 @@ import {
 import { ServarrService } from '../api/servarr-api/servarr.service';
 import { Collection } from '../collections/entities/collection.entities';
 import { CollectionMedia } from '../collections/entities/collection_media.entities';
-import { ServarrAction } from '../collections/interfaces/collection.interface';
+import {
+  CheckedItem,
+  ServarrAction,
+} from '../collections/interfaces/collection.interface';
 import { MaintainerrLogger } from '../logging/logs.service';
 import {
   findMetadataLookupMatch,
@@ -64,6 +67,7 @@ export class SonarrActionHandler {
     collection: Collection,
     media: CollectionMedia,
     libraryReads?: ArrLookupCache,
+    checked?: CheckedItem,
   ): Promise<boolean> {
     const mediaServer = await this.mediaServerFactory.getService();
     const sonarrApiClient = await this.servarrApi.getSonarrApiClient(
@@ -73,7 +77,9 @@ export class SonarrActionHandler {
     let mediaData: MediaItem | undefined = undefined;
 
     if (['season', 'episode'].includes(collection.type)) {
-      mediaData = await mediaServer.getMetadata(media.mediaServerId);
+      mediaData = checked
+        ? checked.item
+        : await mediaServer.getMetadata(media.mediaServerId);
     }
 
     // Every season-scoped Sonarr call has to be limited to this one number, and
@@ -98,7 +104,7 @@ export class SonarrActionHandler {
 
     const lookupCandidates =
       await this.metadataService.resolveLookupCandidatesForService(
-        media.mediaServerId,
+        checked ? checked.show : media.mediaServerId,
         'sonarr',
         {
           tvdb: media.tvdbId,

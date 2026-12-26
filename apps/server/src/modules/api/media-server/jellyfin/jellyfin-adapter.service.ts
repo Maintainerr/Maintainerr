@@ -79,6 +79,7 @@ import { onlyRequestedItemKinds } from '../item-kinds.util';
 import { supportsFeature } from '../media-server.constants';
 import type {
   IMediaServerService,
+  MediaServerReadOptions,
   MediaWatchState,
   CollectionMutationOutcome,
 } from '../media-server.interface';
@@ -1000,8 +1001,12 @@ export class JellyfinAdapterService implements IMediaServerService {
    * the library page's own item rather than this - see how PlexGetterService
    * passes `libItem.viewCount` into getWatchState (#2570), not `metadata`.
    */
-  async getMetadata(itemId: string): Promise<MediaItem | undefined> {
+  async getMetadata(
+    itemId: string,
+    { fresh }: MediaServerReadOptions = {},
+  ): Promise<MediaItem | undefined> {
     if (!this.api) return undefined;
+    if (fresh) return this.fetchMetadata(itemId);
 
     const cacheKey = `${JELLYFIN_CACHE_KEYS.METADATA}:${itemId}`;
     // Read once rather than has()-then-get(): an entry expiring between the two
@@ -1022,7 +1027,7 @@ export class JellyfinAdapterService implements IMediaServerService {
 
   private async fetchMetadata(
     itemId: string,
-    cacheKey: string,
+    cacheKey?: string,
   ): Promise<MediaItem | undefined> {
     try {
       const userId = await this.getUserId();
@@ -1043,7 +1048,9 @@ export class JellyfinAdapterService implements IMediaServerService {
       // a missing item and a failed read, so persisting that would turn a
       // transient blip into "item is gone" for the whole TTL (#3307).
       const mediaItem = JellyfinMapper.toMediaItem(item);
-      this.cache.data.set(cacheKey, mediaItem, JELLYFIN_CACHE_TTL.METADATA);
+      if (cacheKey) {
+        this.cache.data.set(cacheKey, mediaItem, JELLYFIN_CACHE_TTL.METADATA);
+      }
       return mediaItem;
     } catch (error) {
       this.logger.warn(`Failed to get metadata for ${itemId}`);

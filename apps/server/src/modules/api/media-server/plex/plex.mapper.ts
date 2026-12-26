@@ -12,6 +12,7 @@ import {
   MediaUser,
   WatchRecord,
   isValidMediaItemType,
+  toLocalMediaPath,
 } from '@maintainerr/contracts';
 import { EPlexDataType } from '../../plex-api/enums/plex-data-type-enum';
 import { PlexCollection } from '../../plex-api/interfaces/collection.interface';
@@ -231,7 +232,7 @@ export class PlexMapper {
         title: plex.librarySectionTitle,
       },
       summary: plex.summary,
-      viewCount: plex.viewCount,
+      viewCount: plex.viewCount ?? 0,
       skipCount: plex.skipCount,
       lastViewedAt: plex.lastViewedAt
         ? new Date(plex.lastViewedAt * 1000)
@@ -285,7 +286,7 @@ export class PlexMapper {
         title: plex.librarySectionTitle ?? '',
       },
       summary: plex.summary,
-      viewCount: plex.viewCount,
+      viewCount: plex.viewCount ?? 0,
       skipCount: undefined,
       lastViewedAt: plex.lastViewedAt
         ? new Date(plex.lastViewedAt * 1000)
@@ -402,6 +403,10 @@ export class PlexMapper {
       container: m.container,
       sizeBytes:
         m.Part?.reduce((sum, p) => sum + (p.size || 0), 0) || undefined,
+      files: m.Part?.map((part) => ({
+        path: toLocalMediaPath(part.file),
+        sizeBytes: part.size,
+      })),
     }));
   }
 
