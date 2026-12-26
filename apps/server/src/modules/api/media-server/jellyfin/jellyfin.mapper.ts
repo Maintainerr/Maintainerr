@@ -18,6 +18,7 @@ import {
   type MediaSource,
   type MediaUser,
   type WatchRecord,
+  toLocalMediaPath,
 } from '@maintainerr/contracts';
 import { addProviderId, emptyProviderIds } from '../media-provider-ids.utils';
 import { JELLYFIN_TICKS_PER_MS } from './jellyfin.constants';
@@ -174,6 +175,7 @@ export class JellyfinMapper {
         : undefined,
       providerIds: JellyfinMapper.extractProviderIds(item.ProviderIds),
       mediaSources: JellyfinMapper.toMediaSources(item.MediaSources),
+      partCount: item.PartCount ?? undefined,
       path: item.Path || undefined,
       library: {
         id: item.ParentId || '',
@@ -364,6 +366,12 @@ export class JellyfinMapper {
           : undefined,
         container: source.Container || undefined,
         sizeBytes: source.Size || undefined,
+        files: [
+          {
+            path: toLocalMediaPath(source.Path),
+            sizeBytes: source.Size ?? undefined,
+          },
+        ],
       };
     });
   }

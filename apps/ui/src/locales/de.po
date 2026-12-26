@@ -565,6 +565,10 @@ msgstr ""
 msgid "Ascending"
 msgstr "Aufsteigend"
 
+#: src/components/Common/MediaCard/MediaModal/MediaStoragePanel.tsx
+msgid "At least {amount}"
+msgstr ""
+
 #: src/components/Login/Plex/index.tsx
 msgid "Authenticate with Plex"
 msgstr "Mit Plex authentifizieren"
@@ -670,6 +674,10 @@ msgstr "Boolesch"
 #: src/components/OverlayEditor/PropertiesPanel.tsx
 msgid "bottom"
 msgstr "unten"
+
+#: src/components/Common/MediaCard/MediaModal/MediaStoragePanel.tsx
+msgid "Calculate"
+msgstr ""
 
 #: src/components/Layout/NavBar/index.tsx
 msgid "Calendar"
@@ -956,6 +964,10 @@ msgstr "Enthält (teilweise Listenübereinstimmung)"
 #: src/utils/copyToClipboard.ts
 msgid "Copied to clipboard"
 msgstr "In die Zwischenablage kopiert"
+
+#: src/components/Common/MediaCard/MediaModal/MediaStoragePanel.tsx
+msgid "Copy path to clipboard"
+msgstr ""
 
 #: src/components/Collection/CollectionDetail/TestMediaItem/index.tsx
 msgid "Copy to clipboard"
@@ -1787,6 +1799,10 @@ msgstr "Schriftart konnte nicht hochgeladen werden"
 msgid "Failed to upload image"
 msgstr "Bild konnte nicht hochgeladen werden"
 
+#: src/components/Common/MediaCard/MediaModal/MediaStoragePanel.tsx
+msgid "Failed, try again"
+msgstr ""
+
 #: src/components/Settings/DownloadClient/index.tsx
 msgid "Fallback seeding ratio"
 msgstr "Fallback-Seeding-Verhältnis"
@@ -1810,6 +1826,14 @@ msgstr "Datei ist größer als {maxSize}"
 #: src/components/Settings/Main/DatabaseBackupModal.tsx
 msgid "File name"
 msgstr "Dateiname"
+
+#: src/components/Common/MediaCard/MediaModal/MediaStoragePanel.tsx
+msgid "Files"
+msgstr ""
+
+#: src/components/Common/MediaCard/MediaModal/MediaStoragePanel.tsx
+msgid "Files and Storage"
+msgstr ""
 
 #: src/components/OverlayEditor/PropertiesPanel.tsx
 msgid "Fill"
@@ -3749,6 +3773,7 @@ msgid "Signing in…"
 msgstr "Anmeldung…"
 
 #: src/components/Collection/CollectionItem/index.tsx
+#: src/components/Common/MediaCard/MediaModal/MediaStoragePanel.tsx
 #: src/components/OverlayEditor/PropertiesPanel.tsx
 #: src/components/Settings/Logs/index.tsx
 #: src/components/StorageMetrics/index.tsx
@@ -4361,6 +4386,7 @@ msgid "Unexpected error"
 msgstr "Unerwarteter Fehler"
 
 #: src/components/Calendar/index.tsx
+#: src/components/Common/MediaCard/MediaModal/MediaStoragePanel.tsx
 msgid "Unknown"
 msgstr "Unbekannt"
 

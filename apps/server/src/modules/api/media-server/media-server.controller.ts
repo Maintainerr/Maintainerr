@@ -15,8 +15,10 @@ import {
   MediaServerStatus,
   MediaSortOrder,
   mediaSortOrders,
+  MediaStorageSummary,
   MediaUser,
   PagedResult,
+  summarizeMediaStorage,
   UpdateCollectionParams,
   WatchRecord,
   type MediaLibraryStatusSortField,
@@ -27,6 +29,7 @@ import {
   Controller,
   Delete,
   Get,
+  NotFoundException,
   Param,
   ParseIntPipe,
   Post,
@@ -42,6 +45,7 @@ import { MediaServerSetupGuard } from './guards';
 import { MediaItemEnrichmentService } from './media-item-enrichment.service';
 import { MediaServerFactory } from './media-server.factory';
 import { IMediaServerService } from './media-server.interface';
+import { getItemsWithFiles } from './media-storage.util';
 
 const mediaLibrarySortQuerySchema = z.enum(mediaLibrarySortFields).optional();
 const mediaSortOrderQuerySchema = z.enum(mediaSortOrders).optional();
@@ -379,6 +383,19 @@ export class MediaServerController {
   async getMetadata(@Param('id') id: string): Promise<MediaItem | undefined> {
     const mediaServer = await this.mediaServerFactory.getService();
     return mediaServer.getMetadata(id);
+  }
+
+  @Get('meta/:id/storage')
+  async getStorageSummary(
+    @Param('id') id: string,
+  ): Promise<MediaStorageSummary> {
+    const mediaServer = await this.mediaServerFactory.getService();
+    const item = await mediaServer.getMetadata(id);
+    // Undefined for a failed read too, so never a total of nothing.
+    if (!item) {
+      throw new NotFoundException(`Media item ${id} could not be read`);
+    }
+    return summarizeMediaStorage(await getItemsWithFiles(mediaServer, item));
   }
 
   @Get('meta/:id/maintainerr-status')

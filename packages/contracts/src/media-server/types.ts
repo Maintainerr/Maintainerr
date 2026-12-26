@@ -28,6 +28,8 @@ export interface MediaSource {
   videoResolution?: string
   container?: string
   sizeBytes?: number
+  /** The files of this version. Without a path when the server gave a URL. */
+  files?: { path?: string; sizeBytes?: number }[]
 }
 
 /**
@@ -76,6 +78,12 @@ export interface MediaItem {
   updatedAt?: Date
   providerIds: MediaProviderIds
   mediaSources: MediaSource[]
+  /**
+   * How many files a video split into parts has. Jellyfin and Emby list only
+   * the first of them, and count them for the first version alone. Plex lists
+   * them all and does not set this.
+   */
+  partCount?: number
   /**
    * Where the item lives on the server's own filesystem: the media file for
    * movies and episodes, the folder for shows and seasons. Single-item reads

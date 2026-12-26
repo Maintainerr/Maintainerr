@@ -324,10 +324,11 @@ describe('EmbyAdapterService', () => {
       },
     );
 
-    // Show and season sizes sum the file sizes (#3997), "Last episode aired at"
-    // reads the air dates.
+    // Show and season sizes sum the file sizes (#3997) and have to know of the
+    // parts of a split episode, "Last episode aired at" reads the air dates.
     it.each([
       [undefined, 'MediaSources'],
+      ['episode', 'PartCount'],
       ['episode', 'PremiereDate'],
     ] as const)(
       'getChildrenMetadata of type %s names %s',

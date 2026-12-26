@@ -559,6 +559,10 @@ msgstr ""
 msgid "Ascending"
 msgstr ""
 
+#: src/components/Common/MediaCard/MediaModal/MediaStoragePanel.tsx
+msgid "At least {amount}"
+msgstr ""
+
 #: src/components/Login/Plex/index.tsx
 msgid "Authenticate with Plex"
 msgstr ""
@@ -663,6 +667,10 @@ msgstr ""
 
 #: src/components/OverlayEditor/PropertiesPanel.tsx
 msgid "bottom"
+msgstr ""
+
+#: src/components/Common/MediaCard/MediaModal/MediaStoragePanel.tsx
+msgid "Calculate"
 msgstr ""
 
 #: src/components/Layout/NavBar/index.tsx
@@ -949,6 +957,10 @@ msgstr ""
 
 #: src/utils/copyToClipboard.ts
 msgid "Copied to clipboard"
+msgstr ""
+
+#: src/components/Common/MediaCard/MediaModal/MediaStoragePanel.tsx
+msgid "Copy path to clipboard"
 msgstr ""
 
 #: src/components/Collection/CollectionDetail/TestMediaItem/index.tsx
@@ -1781,6 +1793,10 @@ msgstr ""
 msgid "Failed to upload image"
 msgstr ""
 
+#: src/components/Common/MediaCard/MediaModal/MediaStoragePanel.tsx
+msgid "Failed, try again"
+msgstr ""
+
 #: src/components/Settings/DownloadClient/index.tsx
 msgid "Fallback seeding ratio"
 msgstr ""
@@ -1803,6 +1819,14 @@ msgstr ""
 
 #: src/components/Settings/Main/DatabaseBackupModal.tsx
 msgid "File name"
+msgstr ""
+
+#: src/components/Common/MediaCard/MediaModal/MediaStoragePanel.tsx
+msgid "Files"
+msgstr ""
+
+#: src/components/Common/MediaCard/MediaModal/MediaStoragePanel.tsx
+msgid "Files and Storage"
 msgstr ""
 
 #: src/components/OverlayEditor/PropertiesPanel.tsx
@@ -3743,6 +3767,7 @@ msgid "Signing in…"
 msgstr ""
 
 #: src/components/Collection/CollectionItem/index.tsx
+#: src/components/Common/MediaCard/MediaModal/MediaStoragePanel.tsx
 #: src/components/OverlayEditor/PropertiesPanel.tsx
 #: src/components/Settings/Logs/index.tsx
 #: src/components/StorageMetrics/index.tsx
@@ -4355,6 +4380,7 @@ msgid "Unexpected error"
 msgstr ""
 
 #: src/components/Calendar/index.tsx
+#: src/components/Common/MediaCard/MediaModal/MediaStoragePanel.tsx
 msgid "Unknown"
 msgstr ""
 

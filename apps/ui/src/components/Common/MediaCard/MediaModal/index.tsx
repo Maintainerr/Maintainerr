@@ -26,6 +26,7 @@ import {
 } from '../../../../utils/mediaTypeUtils'
 import Button from '../../Button'
 import LoadingSpinner from '../../LoadingSpinner'
+import MediaStoragePanel from './MediaStoragePanel'
 import StreamystatsStatsPanel from './StreamystatsStatsPanel'
 import WatchStatsPanel from './WatchStatsPanel'
 import {
@@ -946,6 +947,8 @@ const MediaModalContent: React.FC<ModalContentProps> = memo(
                 toView={asWatchStatsView}
               />
             ) : null}
+
+            <MediaStoragePanel item={metadata} />
 
             {showMaintainerrDetails ? (
               <div
