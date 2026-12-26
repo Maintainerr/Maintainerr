@@ -3,7 +3,7 @@ import { QueryClientProvider } from '@tanstack/react-query'
 import { AxiosError, type AxiosResponse } from 'axios'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { createTestQueryClient } from '../../../../../test-utils/queryClient'
-import { render, screen } from '../../../../../test-utils/render'
+import { fireEvent, render, screen } from '../../../../../test-utils/render'
 import WatchStatsPanel from './'
 
 const getApiHandler = vi.fn()
@@ -47,7 +47,34 @@ describe('WatchStatsPanel', () => {
       screen.getByRole('link', { name: /open on tautulli/i }),
     ).toHaveProperty('href', stats.url)
     // No user carries a date, so the table has no column of dashes.
-    expect(screen.getAllByText('Last watched')).toHaveLength(1)
+    expect(screen.getAllByText('Last played')).toHaveLength(1)
+  })
+
+  it.each([
+    [5, false],
+    [7, true],
+  ])('lists %i users, behind a toggle: %s', async (count, toggle) => {
+    const names = Array.from({ length: count }, (_, i) => `u${i + 1}`)
+    const listed = () =>
+      screen.getAllByText(/^u\d$/).map((cell) => cell.textContent)
+    const [user] = stats.users
+    getApiHandler.mockResolvedValue({
+      ...stats,
+      users: names.map((name) => ({ ...user, name })),
+    })
+
+    renderPanel()
+
+    await screen.findByText('u1')
+    expect(listed()).toEqual(names.slice(0, 5))
+    expect(screen.queryAllByRole('button')).toHaveLength(toggle ? 1 : 0)
+    if (!toggle) return
+
+    fireEvent.click(screen.getByRole('button', { name: 'Show all 7 users' }))
+    expect(listed()).toEqual(names)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Show fewer users' }))
+    expect(listed()).toEqual(names.slice(0, 5))
   })
 
   it('reads a 404 as an item nobody watched, not as a failure', async () => {

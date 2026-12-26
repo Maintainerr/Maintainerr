@@ -83,12 +83,12 @@ import type {
 // CommunityRating and ProductionYear are sort keys). The parity spec derives
 // this list from the mapper, so a newly consumed field fails a test instead of
 // silently losing its value on batched rows. Naming fields cannot close every
-// list-route gap, though: it stubs UserData (PlayCount 0, no LastPlayedDate,
-// EnableUserData or not) and answers a BoxSet id only with IncludeItemTypes -
-// which is why batch rows are cached apart from the direct-route rows
-// getMetadata serves.
+// list-route gap, though: it stubs UserData (no LastPlayedDate, EnableUserData
+// or not, and PlayCount 0 unless UserDataPlayCount is named, seen on 4.10.3)
+// and answers a BoxSet id only with IncludeItemTypes - which is why batch rows
+// are cached apart from the direct-route rows getMetadata serves.
 export const EMBY_METADATA_FIELDS =
-  'ProviderIds,DateCreated,Overview,Tags,MediaSources,Path,Genres,People,Studios,ParentId,ChildCount,PremiereDate,CommunityRating,OfficialRating,ProductionYear,IndexNumberEnd,CriticRating,DateLastSaved,PartCount';
+  'ProviderIds,DateCreated,Overview,Tags,MediaSources,Path,Genres,People,Studios,ParentId,ChildCount,PremiereDate,CommunityRating,OfficialRating,ProductionYear,IndexNumberEnd,CriticRating,DateLastSaved,PartCount,UserDataPlayCount';
 
 /** Every playlist by id, with its items. Read once per rule run. */
 type EmbyPlaylistSnapshot = Map<
@@ -396,7 +396,8 @@ export class EmbyAdapterService implements IMediaServerService {
           // Path lets a rule run identify an episode by its file in Sonarr,
           // as the action does from a single read (#3896). Without the year,
           // a number that ends the title is taken for it (#4379).
-          Fields: 'ProviderIds,DateCreated,Overview,Tags,Path,ProductionYear',
+          Fields:
+            'ProviderIds,DateCreated,Overview,Tags,Path,ProductionYear,UserDataPlayCount',
           SortBy: this.toEmbySortBy(options?.sort),
           SortOrder: options?.sortOrder === 'desc' ? 'Descending' : 'Ascending',
           StartIndex: offset,
@@ -894,7 +895,7 @@ export class EmbyAdapterService implements IMediaServerService {
           params: {
             ParentId: libraryId,
             IncludeItemTypes: includeItemTypes,
-            Fields: 'ProviderIds,DateCreated,Overview',
+            Fields: 'ProviderIds,DateCreated,Overview,UserDataPlayCount',
             Limit: options?.limit ?? 20,
             ...this.libraryQueryDefaults(),
           },
@@ -1477,9 +1478,10 @@ export class EmbyAdapterService implements IMediaServerService {
             ...(userId ? { UserId: userId } : {}),
             ParentId: collectionId,
             // Collection grids are sorted Maintainerr-side, and Emby leaves out
-            // any field a list read does not name.
+            // any field a list read does not name: without UserDataPlayCount
+            // every item, a played one too, has PlayCount 0.
             Fields:
-              'ProviderIds,DateCreated,Overview,Studios,PremiereDate,CommunityRating,ProductionYear',
+              'ProviderIds,DateCreated,Overview,Studios,PremiereDate,CommunityRating,ProductionYear,UserDataPlayCount',
             Limit: EMBY_BATCH_SIZE.MAX_PAGE_SIZE,
             StartIndex: offset,
             EnableTotalRecordCount: true,

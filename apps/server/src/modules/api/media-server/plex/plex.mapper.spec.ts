@@ -328,6 +328,28 @@ describe('PlexMapper', () => {
     });
   });
 
+  // Plex leaves viewCount out for an item nobody played. Read as unknown, the
+  // unplayed items sort after the played ones by watch count.
+  it.each([
+    [undefined, 0],
+    [2, 2],
+  ])('maps a viewCount of %s to %i plays', (viewCount, plays) => {
+    const plex = {
+      ratingKey: '1',
+      type: 'movie',
+      addedAt: 0,
+      Guid: [],
+      viewCount,
+    };
+
+    expect(
+      PlexMapper.toMediaItem(plex as unknown as PlexLibraryItem).viewCount,
+    ).toBe(plays);
+    expect(
+      PlexMapper.metadataToMediaItem(plex as unknown as PlexMetadata).viewCount,
+    ).toBe(plays);
+  });
+
   // With "Empty trash automatically after every scan" off, Plex keeps a
   // deleted file's item, and marks its show and season deleted too.
   it.each([
