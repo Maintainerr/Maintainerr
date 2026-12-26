@@ -13,6 +13,7 @@ import { SeerrApiService } from '../api/seerr-api/seerr-api.service';
 import {
   findEpisodeForMediaItem,
   hasSonarrEpisodeIdentity,
+  hasSonarrSeriesIdentity,
 } from '../api/servarr-api/helpers/sonarr.helper';
 import {
   SonarrEpisode,
@@ -98,6 +99,18 @@ export class SonarrActionHandler {
     if (collection.type === 'season' && seasonNumber == null) {
       this.logger.warn(
         `[Sonarr] Couldn't determine the season number for media server item ${media.mediaServerId}. No action was taken.`,
+      );
+      return false;
+    }
+
+    // Matched to a league with Sportarr's own id alone, or to nothing, a show is
+    // not the one whose ids were stored when the item joined.
+    if (
+      checked?.show?.type === 'show' &&
+      !hasSonarrSeriesIdentity(checked.show)
+    ) {
+      this.logger.log(
+        `The show of media server item ${media.mediaServerId} has no TVDB, TMDB or IMDb ID. No action was taken. Please check this show manually.`,
       );
       return false;
     }
