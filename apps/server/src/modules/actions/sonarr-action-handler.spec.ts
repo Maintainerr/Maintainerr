@@ -1121,6 +1121,54 @@ describe('SonarrActionHandler', () => {
     expect(unmonitor.lastCall?.slice(1, 3)).toEqual([1, [2]]);
   });
 
+  // Once its show names no id, those stored with an item are of a former match.
+  const placeholders = {
+    tvdb: ['0', '1.5'],
+    tmdb: ['-1', ' '],
+    imdb: ['tt0000000', 'tt1e3', 'nm1'],
+  };
+  it.each<[MediaItemType, string, MediaItem['providerIds'], boolean]>([
+    ['show', 'a Sportarr id', { sportarr: ['lg-1'] }, false],
+    ['season', 'a Sportarr id', { sportarr: ['lg-1'] }, false],
+    ['episode', 'no id', {}, false],
+    ['season', 'placeholders', placeholders, false],
+    ['season', 'a TVDB id', { tvdb: ['0', '101 '] }, true],
+    ['season', 'a TMDB id', { tmdb: ['-1', '111'] }, true],
+    ['season', 'an IMDb id', { imdb: ['tt0', ' TT1'] }, true],
+    ['season', 'no show known', undefined, true],
+  ])(
+    'goes by the id stored with a %s only while its show can be that one (%s)',
+    async (type, _, providerIds, acts) => {
+      const collection = createCollection({
+        arrAction:
+          type === 'season' ? ServarrAction.DELETE : ServarrAction.UNMONITOR,
+        sonarrSettingsId: 1,
+        type,
+      });
+      const media = createCollectionMediaWithMetadata(collection, {
+        tvdbId: 101,
+      });
+      // An id of its own says nothing about its show.
+      const own = providerIds && { tvdb: ['102'] };
+      const item = createMediaItem({ type, index: 1, providerIds: own });
+      const show = providerIds
+        ? createMediaItem({ type: 'show', providerIds })
+        : item;
+      const sonarr = mockSonarrApi(servarrService, logger);
+      const series = createSonarrSeries();
+      jest.spyOn(sonarr, 'getSeriesByTvdbId').mockResolvedValue(series);
+      jest.spyOn(sonarr, 'unmonitorSeasons').mockResolvedValue(series);
+
+      const both = { item, show };
+      await expect(
+        sonarrActionHandler.handleAction(collection, media, undefined, both),
+      ).resolves.toBe(acts);
+
+      const lookup = metadataService.resolveLookupCandidatesForService;
+      expect(lookup).toHaveBeenCalledTimes(acts ? 1 : 0);
+    },
+  );
+
   it('should fall back to episode air date when episode index is undefined', async () => {
     const collection = createCollection({
       arrAction: ServarrAction.DELETE,
