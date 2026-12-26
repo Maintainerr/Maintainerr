@@ -3,6 +3,7 @@ import {
   MediaItem,
   MediaLibrary,
   MediaServerStatus,
+  MediaStorageSummary,
   MediaUser,
 } from '@maintainerr/contracts'
 import { useQuery, UseQueryOptions } from '@tanstack/react-query'
@@ -25,6 +26,8 @@ export const mediaServerKeys = {
     [...mediaServerKeys.metadata(id), 'children'] as const,
   watchHistory: (id: string) =>
     [...mediaServerKeys.metadata(id), 'seen'] as const,
+  storage: (id: string) =>
+    [...mediaServerKeys.metadata(id), 'storage'] as const,
   collection: (id: string) =>
     [...mediaServerKeys.all, 'collection', id] as const,
   collectionChildren: (id: string) =>
@@ -247,6 +250,23 @@ export const useMediaServerMetadataChildren = (
     enabled: queryEnabled,
   })
 }
+
+/**
+ * The size and number of files of a show or season. It reads every season, so
+ * nothing is read until `refetch`, and a popup opened again starts over.
+ */
+export const useMediaStorageSummary = (itemId: string) =>
+  useQuery<MediaStorageSummary>({
+    queryKey: mediaServerKeys.storage(itemId),
+    queryFn: ({ signal }) =>
+      GetApiHandler<MediaStorageSummary>(
+        `/media-server/meta/${itemId}/storage`,
+        signal,
+      ),
+    enabled: false,
+    gcTime: 0,
+    retry: false,
+  })
 
 type UseMediaServerSearchQueryKey = ReturnType<typeof mediaServerKeys.search>
 type UseMediaServerSearchOptions = Omit<

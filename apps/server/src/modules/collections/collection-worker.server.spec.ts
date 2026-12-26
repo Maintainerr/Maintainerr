@@ -11,12 +11,14 @@ import {
 import {
   createCollection,
   createCollectionMedia,
+  createMediaItem,
 } from '../../../test/utils/data';
 import { MediaServerFactory } from '../api/media-server/media-server.factory';
 import { SeerrApiService } from '../api/seerr-api/seerr-api.service';
 import { MaintainerrLogger } from '../logging/logs.service';
 import { SettingsDataService } from '../settings/settings-data.service';
 import { ExecutionLockService } from '../tasks/execution-lock.service';
+import { TasksService } from '../tasks/tasks.service';
 import { ArrLookupCache } from '../rules/helpers/arr-lookup-cache';
 import { CollectionHandler } from './collection-handler';
 import { CollectionWorkerService } from './collection-worker.service';
@@ -41,6 +43,7 @@ describe('CollectionWorkerService', () => {
   let seerrApi: Mocked<SeerrApiService>;
   let collectionHandler: Mocked<CollectionHandler>;
   let executionLock: Mocked<ExecutionLockService>;
+  let tasksService: Mocked<TasksService>;
   let eventEmitter: Mocked<EventEmitter2>;
   let logger: Mocked<MaintainerrLogger>;
   let mediaServerFactory: Mocked<MediaServerFactory>;
@@ -64,6 +67,7 @@ describe('CollectionWorkerService', () => {
     seerrApi = unitRef.get(SeerrApiService);
     collectionHandler = unitRef.get(CollectionHandler);
     executionLock = unitRef.get(ExecutionLockService);
+    tasksService = unitRef.get(TasksService);
     eventEmitter = unitRef.get(EventEmitter2);
     logger = unitRef.get(MaintainerrLogger);
     mediaServerFactory = unitRef.get(MediaServerFactory);
@@ -102,7 +106,31 @@ describe('CollectionWorkerService', () => {
     expect(finishedEvents).toHaveLength(1);
   });
 
-  it('drops former matches before it checks any exclusion and handles', async () => {
+  // A run for one collection takes the same steps up to the handling: a member
+  // can be in another collection too, and the checks share what they read.
+  it.each([
+    [
+      'all collections',
+      [
+        'forget sports',
+        'check sports',
+        'forget other',
+        'check other',
+        'handle sports',
+        'handle other',
+      ],
+    ],
+    [
+      'one collection',
+      [
+        'forget sports',
+        'check sports',
+        'forget other',
+        'check other',
+        'handle other',
+      ],
+    ],
+  ])('drops former matches before it handles %s', async (scope, expected) => {
     const other = createCollection({ type: 'show', sonarrSettingsId: 1 });
     const sports = createCollection({ type: 'show', sportarrSettingsId: 1 });
     const steps: string[] = [];
@@ -138,16 +166,11 @@ describe('CollectionWorkerService', () => {
       return 'handled';
     });
 
-    await collectionWorkerService.execute();
+    await (scope === 'one collection'
+      ? collectionWorkerService.executeForCollection(other)
+      : collectionWorkerService.execute());
 
-    expect(steps).toEqual([
-      'forget sports',
-      'check sports',
-      'forget other',
-      'check other',
-      'handle sports',
-      'handle other',
-    ]);
+    expect(steps).toEqual(expected);
   });
 
   it('should not handle media for Do Nothing collections', async () => {
@@ -316,6 +339,21 @@ describe('CollectionWorkerService', () => {
       expect(collectionHandler.handleMedia).not.toHaveBeenCalled();
     });
 
+    // It can be under an excluded show by the time its action finds it.
+    it('tells the action which items are excluded', async () => {
+      const under = (id: string) => createMediaItem({ grandparentId: id });
+      arrangeDueMember([
+        { mediaServerId: 'show-1', ruleGroupId: null, type: 'show' },
+      ]);
+      getMetadataBatch.mockResolvedValue([{ id: 'episode-1' }]);
+
+      await collectionWorkerService.execute();
+
+      const isExcluded = collectionHandler.handleMedia.mock.calls[0][3]!;
+      expect(isExcluded(under('show-1'))).toBe(true);
+      expect(isExcluded(under('show-2'))).toBe(false);
+    });
+
     // A batch read omits what it could not resolve, so an unread hierarchy
     // cannot show the member sits outside the cascade.
     it.each([
@@ -413,6 +451,7 @@ describe('CollectionWorkerService', () => {
       collection,
       flaggedManualMedia,
       expect.any(ArrLookupCache),
+      expect.any(Function),
     );
     expect(collectionHandler.handleMedia).not.toHaveBeenCalledWith(
       collection,
@@ -622,6 +661,7 @@ describe('CollectionWorkerService', () => {
       collection,
       idleMedia,
       expect.any(ArrLookupCache),
+      expect.any(Function),
     );
     expect(collectionHandler.handleMedia).not.toHaveBeenCalledWith(
       collection,
@@ -725,5 +765,48 @@ describe('CollectionWorkerService', () => {
         identifier: { type: 'collection', value: collection.id },
       }),
     );
+  });
+
+  it('handles what is due in the collection it is asked for, if active, and counts as running', async () => {
+    const asked = createCollection();
+    const inactive = createCollection({ isActive: false });
+    const collections = [createCollection(), asked, inactive];
+    const daysAgo = (days: number) => new Date(Date.now() - days * 86_400_000);
+    const members = collections.flatMap((collection) => [
+      createCollectionMedia(collection, { addDate: daysAgo(31) }),
+      createCollectionMedia(collection, { addDate: daysAgo(29) }),
+    ]);
+    const due = members[2];
+    collectionRepository.find.mockImplementation(async (options) => {
+      const { isActive } = options!.where as Partial<Collection>;
+      return collections.filter(
+        (collection) =>
+          isActive === undefined || collection.isActive === isActive,
+      );
+    });
+    collectionMediaRepository.find.mockImplementation(async (options) => {
+      const { collectionId, addDate } = options!.where as {
+        collectionId: number;
+        addDate?: { value: Date };
+      };
+      return members.filter(
+        (member) =>
+          member.collectionId === collectionId &&
+          (!addDate || member.addDate <= addDate.value),
+      );
+    });
+    let running = false;
+    tasksService.setRunning.mockImplementation(() => void (running = true));
+    tasksService.clearRunning.mockImplementation(() => void (running = false));
+    const handled: [string, boolean][] = [];
+    collectionHandler.handleMedia.mockImplementation(async (_, media) => {
+      handled.push([media.mediaServerId, running]);
+      return 'handled';
+    });
+
+    await collectionWorkerService.executeForCollection(asked);
+    await collectionWorkerService.executeForCollection(inactive);
+
+    expect(handled).toEqual([[due.mediaServerId, true]]);
   });
 });

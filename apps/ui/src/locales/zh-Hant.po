@@ -285,9 +285,17 @@ msgstr "{templateName} - 覆蓋圖層編輯器 - Maintainerr"
 msgid "{templateName} (default)"
 msgstr "{templateName}（預設）"
 
+#: src/components/Common/MediaCard/MediaModal/StreamystatsStatsPanel/index.tsx
+msgid "{totalEpisodes, plural, one {{watchedEpisodes}/# episode played} other {{watchedEpisodes}/# episodes played}}"
+msgstr ""
+
 #: src/components/Calendar/index.tsx
 msgid "{totalScheduledCount, plural, one {# scheduled} other {# scheduled}}"
 msgstr "{totalScheduledCount, plural, other {已排程 # 個}}"
+
+#: src/components/Common/MediaCard/MediaModal/StreamystatsStatsPanel/index.tsx
+msgid "{totalSeasons, plural, one {{watchedSeasons}/# season started} other {{watchedSeasons}/# seasons started}}"
+msgstr ""
 
 #: src/components/Rules/RuleGroup/AddModal/ArrAction/index.tsx
 msgid "{type} server *"
@@ -301,17 +309,13 @@ msgstr "已使用 {usedSize}"
 msgid "{usedSize} used of {totalSize}"
 msgstr "總共 {totalSize}，已使用 {usedSize}"
 
+#: src/components/Common/MediaCard/MediaModal/WatchStatsPanel/index.tsx
+msgid "{userCount, plural, other {Show all # users}}"
+msgstr ""
+
 #: src/components/Settings/About/Releases/index.tsx
 msgid "{version} Changelog"
 msgstr "{version} 更新紀錄"
-
-#: src/components/Common/MediaCard/MediaModal/StreamystatsStatsPanel/index.tsx
-msgid "{watchedEpisodes}/{totalEpisodes} episodes watched"
-msgstr "已觀看 {watchedEpisodes}/{totalEpisodes} 集"
-
-#: src/components/Common/MediaCard/MediaModal/StreamystatsStatsPanel/index.tsx
-msgid "{watchedSeasons}/{totalSeasons} seasons complete"
-msgstr "已看完 {watchedSeasons}/{totalSeasons} 季"
 
 #: src/components/OverlayEditor/PropertiesPanel.tsx
 msgid "+ Text"
@@ -563,6 +567,10 @@ msgstr ""
 msgid "Ascending"
 msgstr "遞增"
 
+#: src/components/Common/MediaCard/MediaModal/MediaStoragePanel.tsx
+msgid "At least {amount}"
+msgstr ""
+
 #: src/components/Login/Plex/index.tsx
 msgid "Authenticate with Plex"
 msgstr "使用 Plex 驗證身分"
@@ -620,6 +628,10 @@ msgstr "自動收藏集"
 msgid "Automatically sort items inside the collection on {mediaServerName}. Disabling later does not restore the default order - change it in {mediaServerName} if needed."
 msgstr "自動排序 {mediaServerName} 中收藏集的項目。日後停用不會還原預設順序，如有需要，請在 {mediaServerName} 中調整。"
 
+#: src/components/Common/MediaCard/MediaModal/WatchStatsPanel/index.tsx
+msgid "Avg. completion"
+msgstr ""
+
 #: src/components/OverlayEditor/PropertiesPanel.tsx
 msgid "Background"
 msgstr "背景"
@@ -668,6 +680,10 @@ msgstr "布林值"
 #: src/components/OverlayEditor/PropertiesPanel.tsx
 msgid "bottom"
 msgstr "底部"
+
+#: src/components/Common/MediaCard/MediaModal/MediaStoragePanel.tsx
+msgid "Calculate"
+msgstr ""
 
 #: src/components/Layout/NavBar/index.tsx
 msgid "Calendar"
@@ -818,7 +834,7 @@ msgstr "收藏集 {collectionId}"
 msgid "Collection Handler"
 msgstr "收藏集處理程式"
 
-#: src/pages/CollectionsListPage.tsx
+#: src/utils/handleCollections.ts
 msgid "Collection handling is already running."
 msgstr "收藏集處理作業已在執行中。"
 
@@ -866,10 +882,6 @@ msgstr "社群規則"
 #: src/components/Rules/Rule/RuleCreator/CommunityRuleUpload/index.tsx
 msgid "Community Short Name *"
 msgstr "社群簡稱 *"
-
-#: src/components/Common/MediaCard/MediaModal/WatchStatsPanel/index.tsx
-msgid "Completion"
-msgstr "完成進度"
 
 #: src/components/StorageMetrics/index.tsx
 msgid "Compute library sizes"
@@ -951,10 +963,13 @@ msgstr "包含（清單完全相符）"
 msgid "Contains (Partial list match)"
 msgstr "包含（清單部分相符）"
 
-#: src/components/Collection/CollectionDetail/TestMediaItem/index.tsx
-#: src/components/Common/YamlImporterModal/index.tsx
+#: src/utils/copyToClipboard.ts
 msgid "Copied to clipboard"
 msgstr "已複製到剪貼簿"
+
+#: src/components/Common/MediaCard/MediaModal/MediaStoragePanel.tsx
+msgid "Copy path to clipboard"
+msgstr ""
 
 #: src/components/Collection/CollectionDetail/TestMediaItem/index.tsx
 msgid "Copy to clipboard"
@@ -1630,8 +1645,7 @@ msgstr "無法連接 Tracearr，請確認 URL 與 API 金鑰。"
 msgid "Failed to connect to TVDB. Verify the API key."
 msgstr "無法連接 TVDB，請確認 API 金鑰。"
 
-#: src/components/Collection/CollectionDetail/TestMediaItem/index.tsx
-#: src/components/Common/YamlImporterModal/index.tsx
+#: src/utils/copyToClipboard.ts
 msgid "Failed to copy to clipboard"
 msgstr "複製到剪貼簿失敗"
 
@@ -1671,7 +1685,7 @@ msgstr "發送通知失敗。"
 msgid "Failed to import template"
 msgstr "匯入範本失敗"
 
-#: src/pages/CollectionsListPage.tsx
+#: src/utils/handleCollections.ts
 msgid "Failed to initiate collection handling."
 msgstr "無法啟動收藏集處理作業。"
 
@@ -1787,6 +1801,10 @@ msgstr "上傳字型失敗"
 msgid "Failed to upload image"
 msgstr "上傳圖片失敗"
 
+#: src/components/Common/MediaCard/MediaModal/MediaStoragePanel.tsx
+msgid "Failed, try again"
+msgstr ""
+
 #: src/components/Settings/DownloadClient/index.tsx
 msgid "Fallback seeding ratio"
 msgstr "備用做種比率"
@@ -1810,6 +1828,14 @@ msgstr "檔案大小超過 {maxSize}"
 #: src/components/Settings/Main/DatabaseBackupModal.tsx
 msgid "File name"
 msgstr "檔案名稱"
+
+#: src/components/Common/MediaCard/MediaModal/MediaStoragePanel.tsx
+msgid "Files"
+msgstr ""
+
+#: src/components/Common/MediaCard/MediaModal/MediaStoragePanel.tsx
+msgid "Files and Storage"
+msgstr ""
 
 #: src/components/OverlayEditor/PropertiesPanel.tsx
 msgid "Fill"
@@ -1932,6 +1958,10 @@ msgstr "前往總覽"
 msgid "Got it"
 msgstr "知道了"
 
+#: src/components/Collection/CollectionDetail/HandleCollectionButton.tsx
+msgid "Handle Collection"
+msgstr ""
+
 #: src/components/Collection/CollectionOverview/index.tsx
 msgid "Handle Collections"
 msgstr "處理收藏集"
@@ -2034,7 +2064,7 @@ msgstr "未啟用"
 msgid "Info"
 msgstr "資訊"
 
-#: src/pages/CollectionsListPage.tsx
+#: src/utils/handleCollections.ts
 msgid "Initiated collection handling in the background."
 msgstr "已在背景啟動收藏集處理作業。"
 
@@ -2153,8 +2183,8 @@ msgid "Last duration"
 msgstr "上次執行時間"
 
 #: src/components/Common/MediaCard/MediaModal/WatchStatsPanel/index.tsx
-msgid "Last watched"
-msgstr "上次觀看時間"
+msgid "Last played"
+msgstr ""
 
 #: src/components/Settings/About/Releases/index.tsx
 msgid "Latest"
@@ -3369,6 +3399,10 @@ msgstr "執行收藏集動作"
 msgid "Running"
 msgstr "執行中"
 
+#: src/components/Collection/CollectionDetail/HandleCollectionButton.tsx
+msgid "Runs the collection action on the items in this collection whose countdown has ended."
+msgstr ""
+
 #: src/components/Rules/RuleGroup/AddModal/index.tsx
 msgid "Save"
 msgstr "儲存"
@@ -3686,6 +3720,10 @@ msgstr ""
 msgid "Show + seasons + episodes"
 msgstr ""
 
+#: src/components/Common/MediaCard/MediaModal/WatchStatsPanel/index.tsx
+msgid "Show fewer users"
+msgstr ""
+
 #: src/components/Settings/MediaServerSelector/index.tsx
 msgid "Show incompatible rules ({skippedRules})"
 msgstr "顯示不相容規則（{skippedRules}）"
@@ -3741,6 +3779,7 @@ msgid "Signing in…"
 msgstr "正在登入…"
 
 #: src/components/Collection/CollectionItem/index.tsx
+#: src/components/Common/MediaCard/MediaModal/MediaStoragePanel.tsx
 #: src/components/OverlayEditor/PropertiesPanel.tsx
 #: src/components/Settings/Logs/index.tsx
 #: src/components/StorageMetrics/index.tsx
@@ -4353,6 +4392,7 @@ msgid "Unexpected error"
 msgstr "未預期的錯誤"
 
 #: src/components/Calendar/index.tsx
+#: src/components/Common/MediaCard/MediaModal/MediaStoragePanel.tsx
 msgid "Unknown"
 msgstr "未知"
 

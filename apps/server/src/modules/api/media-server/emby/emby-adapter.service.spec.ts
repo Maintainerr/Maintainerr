@@ -208,6 +208,18 @@ describe('EmbyAdapterService', () => {
       await expect(service.getMetadata('item-1')).resolves.toBeUndefined();
       expect(embyCacheMocks.data.set).not.toHaveBeenCalled();
     });
+
+    it('reads past the cache and leaves it as it is when asked for a fresh copy', async () => {
+      embyCacheMocks.data.get.mockReturnValue({ id: 'series-1', title: 'Was' });
+      http.get.mockResolvedValue({
+        data: { Id: 'series-1', Type: 'Series', Name: 'As it is' },
+      });
+
+      await expect(
+        service.getMetadata('series-1', { fresh: true }),
+      ).resolves.toMatchObject({ title: 'As it is' });
+      expect(embyCacheMocks.data.set).not.toHaveBeenCalled();
+    });
   });
 
   describe('getMetadataBatch', () => {
@@ -324,10 +336,32 @@ describe('EmbyAdapterService', () => {
       },
     );
 
-    // Show and season sizes sum the file sizes (#3997), "Last episode aired at"
-    // reads the air dates.
+    // Every list read for a user answers PlayCount 0 for a played item too,
+    // unless it asks for the count.
+    it.each([
+      ['getMetadataBatch', () => service.getMetadataBatch(['movie-1'])],
+      ['getCollectionChildren', () => service.getCollectionChildren('box-1')],
+      ['getRecentlyAdded', () => service.getRecentlyAdded('library-1')],
+      [
+        'getLibraryContents by watch count',
+        () => service.getLibraryContents('library-1', { sort: 'watchCount' }),
+      ],
+    ])('%s asks for the play count', async (_read, read) => {
+      http.get.mockResolvedValue({ data: { Items: [], TotalRecordCount: 0 } });
+
+      await read();
+
+      const call = http.get.mock.calls.find(([, config]) =>
+        Boolean(config?.params?.Fields),
+      );
+      expect(fieldsOf(call).split(',')).toContain('UserDataPlayCount');
+    });
+
+    // Show and season sizes sum the file sizes (#3997) and have to know of the
+    // parts of a split episode, "Last episode aired at" reads the air dates.
     it.each([
       [undefined, 'MediaSources'],
+      ['episode', 'PartCount'],
       ['episode', 'PremiereDate'],
     ] as const)(
       'getChildrenMetadata of type %s names %s',
@@ -361,8 +395,9 @@ describe('EmbyAdapterService', () => {
       'SeriesName',
       'ServerId',
       'Type',
-      // Answered as a stub (PlayCount 0, no LastPlayedDate), which is why the
-      // batch caches apart from getMetadata rather than asking for it.
+      // Answered as a stub (no LastPlayedDate, PlayCount only when
+      // UserDataPlayCount is named), which is why the batch caches apart from
+      // getMetadata.
       'UserData',
       // Read only to classify library folders, which no metadata batch holds.
       'CollectionType',

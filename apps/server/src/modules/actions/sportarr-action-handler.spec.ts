@@ -322,6 +322,30 @@ describe('SportarrActionHandler', () => {
     },
   );
 
+  it('goes by the item and show that were checked, or by the stored league', async () => {
+    const collection = createCollection({
+      arrAction: ServarrAction.DELETE,
+      type: 'episode',
+      sportarrSettingsId: 1,
+    });
+    const media = createCollectionMediaWithMetadata(collection, {
+      tvdbId: F1_ALIAS,
+    });
+    const item = createMediaItem({ type: 'episode', parentIndex: 1, index: 2 });
+    const providerIds = { sportarr: ['lg-000030'] };
+    const show = createMediaItem({ type: 'show', providerIds });
+    mockClient.getLeagueEvents.mockResolvedValue([
+      { id: 30, seasonNumber: 1, episodeNumber: 2 },
+    ]);
+
+    await handler.handleAction(collection, media, { item, show });
+    await handler.handleAction(collection, media, {}); // it is gone
+
+    const leagues = mockClient.getLeagueByExternalId.mock.calls;
+    expect(leagues).toEqual([['lg-000030'], [F1_EXTERNAL_ID]]);
+    expect(mockClient.deleteEventFiles.mock.calls).toEqual([[30]]);
+  });
+
   it('fails closed when the league lookup errors transiently', async () => {
     const { collection, media } = showCollectionMedia();
     mockClient.getLeagueByExternalId.mockResolvedValue(undefined);

@@ -139,6 +139,30 @@ describe('JellyfinMapper', () => {
         ).toBe('/media/series/Show A/Season 1/Show A - S01E01.mkv');
       });
 
+      it('carries how many files a split movie has', () => {
+        expect(
+          JellyfinMapper.toMediaItem({ ...episodeItem, PartCount: 2 })
+            .partCount,
+        ).toBe(2);
+      });
+
+      // A remote or .strm source reports its stream URL as the path, and that
+      // URL can carry credentials.
+      it('lists each source file with its size, but never a stream URL', () => {
+        const result = JellyfinMapper.toMediaItem({
+          ...episodeItem,
+          MediaSources: [
+            { Id: 'local', Path: '/media/series/Show A/E01.mkv', Size: 0 },
+            { Id: 'remote', Path: 'https://user:secret@host/stream' },
+          ],
+        });
+
+        expect(result.mediaSources.map((source) => source.files)).toEqual([
+          [{ path: '/media/series/Show A/E01.mkv', sizeBytes: 0 }],
+          [{ path: undefined, sizeBytes: undefined }],
+        ]);
+      });
+
       it('should convert timestamps to Date objects', () => {
         const result = JellyfinMapper.toMediaItem(episodeItem);
 
@@ -202,6 +226,18 @@ describe('JellyfinMapper', () => {
         expect(result.index).toBe(0);
         expect(result.indexEnd).toBe(1);
         expect(result.parentIndex).toBe(0);
+      });
+
+      // Zero plays is a known count: reading it as unknown sorts unplayed
+      // items among the ones the server reported nothing for.
+      it.each([
+        [{ Key: 'episode123', PlayCount: 0 }, 0],
+        [{ Key: 'episode123', PlayCount: 2 }, 2],
+        [undefined, undefined],
+      ])('reads the plays of %o as %s', (UserData, plays) => {
+        expect(
+          JellyfinMapper.toMediaItem({ ...episodeItem, UserData }).viewCount,
+        ).toBe(plays);
       });
 
       it('should convert ratings correctly', () => {
