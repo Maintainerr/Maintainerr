@@ -540,6 +540,107 @@ describe('CollectionHandler', () => {
     },
   );
 
+  // A show is matched, or an episode numbered or moved, anew while the former
+  // answer is cached: on a mix of both an action could reach another file.
+  const show = createMediaItem({ id: 'show', type: 'show' });
+  const rematched = { ...show, providerIds: { tvdb: ['another'] } };
+  const stranger = { ...show, id: 'another' };
+  const episode = createMediaItem({
+    id: 'episode',
+    type: 'episode',
+    parentId: 'season',
+    grandparentId: 'show',
+  });
+  const season: MediaItem = { ...episode, id: 'season', type: 'season' };
+  const renumbered = { ...episode, index: -1 };
+  const reseasoned = { ...episode, parentIndex: -1 };
+  const moved = { ...episode, grandparentId: 'another' };
+  type Arr = 'sonarr' | 'sportarr' | 'none';
+  type Answers = [item?: MediaItem, parent?: MediaItem];
+  const pair: Answers = [episode, show];
+  const unnamed: Answers = [{ ...episode, grandparentId: undefined }, season];
+  it.each<[string, Arr, Answers, Answers, unknown?]>([
+    // The last column is what the action goes by; without it the item waits.
+    ['unchanged', 'sonarr', pair, pair, pair],
+    ['unchanged', 'sportarr', pair, pair, pair],
+    ['a season', 'sonarr', [season, show], [season, show], [season, show]],
+    ['a show', 'sportarr', [show], [show], [show, show]],
+    ['show unnamed', 'sonarr', unnamed, unnamed, [unnamed[0], unnamed[0]]],
+    ['gone', 'sonarr', pair, [], 'nothing'],
+    ['gone', 'sportarr', [show], [], []],
+    ['gone', 'sonarr', [show], [], [show, show]],
+    ['no Sportarr connection', 'sonarr', [show], [rematched], 'the cache'],
+    ['unreadable', 'sportarr', [show], []],
+    ['excluded', 'sonarr', pair, pair],
+    ['rematched, no library listed', 'none', [show], [rematched]],
+    ['show rematched', 'sonarr', pair, [episode, rematched]],
+    ['show rematched', 'sportarr', pair, [episode, rematched]],
+    ['renumbered', 'sonarr', pair, [renumbered, show]],
+    ['another season', 'sonarr', pair, [reseasoned, show]],
+    ['moved', 'sonarr', pair, [moved, show]],
+    ['show unreadable', 'sonarr', [episode], [episode]],
+    ['show unreadable', 'sportarr', [episode], [episode]],
+    ['show unnamed', 'sportarr', unnamed, unnamed],
+    ['another show', 'sportarr', [episode, stranger], [episode, stranger]],
+  ])(
+    'checks an item with the media server before its action: %s (%s)',
+    // Jest hands a `done` over for a fifth parameter without a default.
+    async (what, arr, cached, now, goesBy = undefined) => {
+      const { id, type } = cached[0]!;
+      const collection = createCollection({
+        arrAction: ServarrAction.DELETE,
+        type,
+        forceSeerr: true,
+        ...(arr !== 'none' && { [`${arr}SettingsId`]: 1 }),
+      });
+      const library = { id: `${collection.libraryId}`, type: 'show' as const };
+      mediaServer.getLibraries.mockResolvedValue(
+        what.includes('no library') ? [] : createMediaLibraries(library),
+      );
+      settings.seerrConfigured.mockReturnValue(true);
+      settings.getSportarrSettingsCount.mockResolvedValue(
+        goesBy === 'the cache' ? 0 : 1,
+      );
+      const ids = { type: 'tv' as const, tmdb: 7 };
+      metadataService.resolveIdsForService.mockResolvedValue(ids);
+      mediaServer.itemExists.mockResolvedValue(what !== 'gone');
+      let compared = false;
+      mediaServer.getMetadata.mockImplementation(async (asked, options) => {
+        const answer = (options?.fresh ? now : cached)[asked === id ? 0 : 1];
+        // What is read once it was compared can be another answer again.
+        if (compared) return { ...show, index: -7 };
+        compared = !!options?.fresh && asked === id;
+        return answer;
+      });
+      const action = jest.fn().mockResolvedValue(true);
+      sonarrActionHandler.handleAction.mockImplementation(action);
+      sportarrActionHandler.handleAction.mockImplementation(action);
+      mediaServer.deleteFromDisk.mockImplementation(action);
+
+      const outcome = await collectionHandler.handleMedia(
+        collection,
+        createCollectionMedia(collection, { mediaServerId: id }),
+        undefined,
+        () => what === 'excluded',
+      );
+
+      const acts = goesBy && goesBy !== 'nothing';
+      const waits = goesBy ? 'removed-missing' : 'failed';
+      expect(outcome).toBe(acts ? 'handled' : waits);
+      expect(action).toHaveBeenCalledTimes(acts ? 1 : 0);
+      const [item, itsShow] = Array.isArray(goesBy) ? goesBy : [];
+      expect(action.mock.lastCall?.at(-1)).toEqual(
+        Array.isArray(goesBy) ? { item, show: itsShow } : undefined,
+      );
+      expect(metadataService.resolveIdsForService.mock.lastCall?.[0]).toEqual(
+        goesBy === 'the cache' ? id : itsShow,
+      );
+      expect(seerrApi.removeSeasonRequest.mock.calls).toEqual(
+        what === 'a season' ? [[7, season.index]] : [],
+      );
+    },
+  );
+
   it('leaves the requests of a former match alone after a Sportarr action', async () => {
     const collection = createCollection({
       arrAction: ServarrAction.DELETE,
@@ -713,6 +814,7 @@ describe('CollectionHandler', () => {
     expect(sonarrActionHandler.handleAction).toHaveBeenCalledWith(
       collection,
       collectionMedia,
+      undefined,
       undefined,
     );
     expect(seerrApi.removeSeasonRequest).not.toHaveBeenCalled();

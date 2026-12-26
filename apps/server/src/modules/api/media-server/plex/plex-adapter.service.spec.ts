@@ -1132,6 +1132,18 @@ describe('PlexAdapterService', () => {
       expect(requested).toHaveLength(1);
     });
 
+    it('is not needed to read past the cache and leave it as it is', async () => {
+      const { plex } = realPlex((request) =>
+        movie('11', { title: `answer ${request}` }),
+      );
+      const titles: (string | undefined)[] = [];
+      for (const options of [{}, { fresh: true }, {}]) {
+        titles.push((await plex.getMetadata('11', options))?.title);
+      }
+
+      expect(titles).toEqual(['answer 1', 'answer 2', 'answer 1']);
+    });
+
     // Test Media empties an item's cache while its episodes are read, and a
     // browse caches it again: that copy is newer than the one read before.
     it('keeps a copy cached while its episodes are read', async () => {
