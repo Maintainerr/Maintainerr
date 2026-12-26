@@ -961,8 +961,6 @@ msgstr ""
 msgid "Contains (Partial list match)"
 msgstr ""
 
-#: src/components/Collection/CollectionDetail/TestMediaItem/index.tsx
-#: src/components/Common/YamlImporterModal/index.tsx
 #: src/utils/copyToClipboard.ts
 msgid "Copied to clipboard"
 msgstr ""
@@ -1645,8 +1643,6 @@ msgstr ""
 msgid "Failed to connect to TVDB. Verify the API key."
 msgstr ""
 
-#: src/components/Collection/CollectionDetail/TestMediaItem/index.tsx
-#: src/components/Common/YamlImporterModal/index.tsx
 #: src/utils/copyToClipboard.ts
 msgid "Failed to copy to clipboard"
 msgstr ""

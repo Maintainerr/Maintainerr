@@ -6,6 +6,9 @@ const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }))
 vi.mock('react-toastify', () => ({ toast }))
 
 const text = '/media/movie.mkv'
+const denied = {
+  clipboard: { writeText: () => Promise.reject(new Error('denied')) },
+}
 
 describe('copyToClipboard', () => {
   const execCommand = vi.fn()
@@ -43,15 +46,12 @@ describe('copyToClipboard', () => {
 
   it.each([
     ['Maintainerr is on plain HTTP', {}],
-    [
-      'the browser denies navigator.clipboard',
-      { clipboard: { writeText: () => Promise.reject(new Error('denied')) } },
-    ],
+    ['the browser denies navigator.clipboard', denied],
   ])('copies through a textarea when %s', async (_case, navigator) => {
     vi.stubGlobal('navigator', navigator)
     let copied: string | undefined
-    execCommand.mockImplementation(() => {
-      copied = selectedText()
+    execCommand.mockImplementation((command: string) => {
+      copied = command === 'copy' ? selectedText() : undefined
       return true
     })
 
@@ -63,20 +63,26 @@ describe('copyToClipboard', () => {
   })
 
   it.each([
-    ['refuses', () => false],
-    [
-      'no longer knows execCommand',
-      () => {
-        throw new TypeError('not a function')
-      },
-    ],
-  ])('reports a failed copy when the browser %s', async (_case, answer) => {
-    vi.stubGlobal('navigator', {})
-    execCommand.mockImplementation(answer)
+    ['refuses', {}, 1],
+    ['denies navigator.clipboard and refuses', denied, 1],
+    ['no longer knows execCommand', {}, 0],
+  ])(
+    'reports a failed copy when the browser %s',
+    async (_case, navigator, attempts) => {
+      vi.stubGlobal('navigator', navigator)
+      execCommand.mockReturnValue(false)
+      if (attempts === 0) {
+        Object.defineProperty(document, 'execCommand', { value: undefined })
+      }
 
-    await copyToClipboard(text)
+      await copyToClipboard(text)
 
-    expect(toast.error).toHaveBeenCalled()
-    expect(toast.success).not.toHaveBeenCalled()
-  })
+      expect(toast.error).toHaveBeenCalled()
+      expect(toast.success).not.toHaveBeenCalled()
+      // A second attempt would freeze the page again with a long text, and a
+      // textarea left behind would keep the keyboard focus.
+      expect(execCommand).toHaveBeenCalledTimes(attempts)
+      expect(document.querySelector('textarea')).toBeNull()
+    },
+  )
 })

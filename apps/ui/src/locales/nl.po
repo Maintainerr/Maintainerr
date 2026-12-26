@@ -961,8 +961,6 @@ msgstr "Bevat (Exacte lijst-match)"
 msgid "Contains (Partial list match)"
 msgstr "Bevat (Gedeeltelijke lijst-match)"
 
-#: src/components/Collection/CollectionDetail/TestMediaItem/index.tsx
-#: src/components/Common/YamlImporterModal/index.tsx
 #: src/utils/copyToClipboard.ts
 msgid "Copied to clipboard"
 msgstr "Gekopieerd naar klembord"
@@ -1645,8 +1643,6 @@ msgstr "Verbinden met Tracearr mislukt. Controleer de URL en API-sleutel."
 msgid "Failed to connect to TVDB. Verify the API key."
 msgstr "Kan geen verbinding maken met TVDB. Controleer de API-sleutel."
 
-#: src/components/Collection/CollectionDetail/TestMediaItem/index.tsx
-#: src/components/Common/YamlImporterModal/index.tsx
 #: src/utils/copyToClipboard.ts
 msgid "Failed to copy to clipboard"
 msgstr "Kopiëren naar klembord mislukt"

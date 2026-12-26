@@ -961,8 +961,6 @@ msgstr "Contiene (coincidencia de lista exacta)"
 msgid "Contains (Partial list match)"
 msgstr "Contiene (coincidencia de lista parcial)"
 
-#: src/components/Collection/CollectionDetail/TestMediaItem/index.tsx
-#: src/components/Common/YamlImporterModal/index.tsx
 #: src/utils/copyToClipboard.ts
 msgid "Copied to clipboard"
 msgstr "Copiado al portapapeles"
@@ -1645,8 +1643,6 @@ msgstr "No se pudo conectar con Tracearr. Verifique la URL y la clave API."
 msgid "Failed to connect to TVDB. Verify the API key."
 msgstr "No se pudo conectar con TVDB. Verifica la clave API."
 
-#: src/components/Collection/CollectionDetail/TestMediaItem/index.tsx
-#: src/components/Common/YamlImporterModal/index.tsx
 #: src/utils/copyToClipboard.ts
 msgid "Failed to copy to clipboard"
 msgstr "No se pudo copiar al portapapeles"
