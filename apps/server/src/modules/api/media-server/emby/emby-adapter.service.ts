@@ -35,6 +35,7 @@ import { onlyRequestedItemKinds } from '../item-kinds.util';
 import { supportsFeature } from '../media-server.constants';
 import type {
   IMediaServerService,
+  MediaServerReadOptions,
   MediaWatchState,
   CollectionMutationOutcome,
 } from '../media-server.interface';
@@ -498,8 +499,12 @@ export class EmbyAdapterService implements IMediaServerService {
    * stored, and why a MediaItem's UserData-derived fields must not feed a
    * watch or deletion decision.
    */
-  async getMetadata(itemId: string): Promise<MediaItem | undefined> {
+  async getMetadata(
+    itemId: string,
+    { fresh }: MediaServerReadOptions = {},
+  ): Promise<MediaItem | undefined> {
     if (!this.http) return undefined;
+    if (fresh) return this.fetchMetadata(itemId);
 
     const cacheKey = `${EMBY_CACHE_KEYS.METADATA}:${itemId}`;
     const cached = this.cache.data.get<MediaItem>(cacheKey);
@@ -572,7 +577,7 @@ export class EmbyAdapterService implements IMediaServerService {
 
   private async fetchMetadata(
     itemId: string,
-    cacheKey: string,
+    cacheKey?: string,
   ): Promise<MediaItem | undefined> {
     try {
       const data = await this.fetchItem(itemId, EMBY_METADATA_FIELDS);
@@ -582,7 +587,9 @@ export class EmbyAdapterService implements IMediaServerService {
       }
 
       const mediaItem = EmbyMapper.toMediaItem(data);
-      this.cache.data.set(cacheKey, mediaItem, EMBY_CACHE_TTL.METADATA);
+      if (cacheKey) {
+        this.cache.data.set(cacheKey, mediaItem, EMBY_CACHE_TTL.METADATA);
+      }
       return mediaItem;
     } catch (error) {
       this.logger.debug(

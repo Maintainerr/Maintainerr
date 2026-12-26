@@ -428,6 +428,7 @@ export class CollectionWorkerService extends TaskBase {
         // Memoizes only the full-library listings the id fallback reads; every
         // identity lookup and post-deletion read stays fresh.
         const libraryReads = new ArrLookupCache();
+        const cascade = buildExclusionCascadeSets(exclusionsFor(collection.id));
         let heldInTrash = 0;
         const countProcessed = () => {
           if (progressedEvent) {
@@ -480,6 +481,7 @@ export class CollectionWorkerService extends TaskBase {
               collection,
               media,
               libraryReads,
+              (item) => isMediaItemExcluded(cascade, item),
             );
           } catch (error) {
             handlingError = error;

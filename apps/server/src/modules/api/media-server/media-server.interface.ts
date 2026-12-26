@@ -62,6 +62,8 @@ export interface MediaServerReadOptions {
   // With trashState: leave a checked answer for the cached reads of the same
   // item that act on the decision, as the collection handler's do.
   reuseMetadata?: boolean;
+  // Read past the cache and leave it as it is.
+  fresh?: boolean;
 }
 
 export interface IMediaServerService {

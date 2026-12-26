@@ -208,6 +208,18 @@ describe('EmbyAdapterService', () => {
       await expect(service.getMetadata('item-1')).resolves.toBeUndefined();
       expect(embyCacheMocks.data.set).not.toHaveBeenCalled();
     });
+
+    it('reads past the cache and leaves it as it is when asked for a fresh copy', async () => {
+      embyCacheMocks.data.get.mockReturnValue({ id: 'series-1', title: 'Was' });
+      http.get.mockResolvedValue({
+        data: { Id: 'series-1', Type: 'Series', Name: 'As it is' },
+      });
+
+      await expect(
+        service.getMetadata('series-1', { fresh: true }),
+      ).resolves.toMatchObject({ title: 'As it is' });
+      expect(embyCacheMocks.data.set).not.toHaveBeenCalled();
+    });
   });
 
   describe('getMetadataBatch', () => {

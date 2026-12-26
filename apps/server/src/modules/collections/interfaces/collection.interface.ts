@@ -1,4 +1,5 @@
 import {
+  MediaItem,
   MediaItemType,
   MediaServerCollectionSort,
   MediaServerType,
@@ -8,6 +9,13 @@ import {
 import { CollectionMedia } from '../entities/collection_media.entities';
 
 export { ServarrAction };
+
+/** What an action goes by once checked with the media server; gone: nothing. */
+export interface CheckedItem {
+  item?: MediaItem;
+  /** The show of a season or episode, else the item itself. */
+  show?: MediaItem;
+}
 
 export interface ICollection {
   id?: number;

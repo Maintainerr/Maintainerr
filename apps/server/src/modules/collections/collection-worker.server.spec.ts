@@ -11,6 +11,7 @@ import {
 import {
   createCollection,
   createCollectionMedia,
+  createMediaItem,
 } from '../../../test/utils/data';
 import { MediaServerFactory } from '../api/media-server/media-server.factory';
 import { SeerrApiService } from '../api/seerr-api/seerr-api.service';
@@ -338,6 +339,21 @@ describe('CollectionWorkerService', () => {
       expect(collectionHandler.handleMedia).not.toHaveBeenCalled();
     });
 
+    // It can be under an excluded show by the time its action finds it.
+    it('tells the action which items are excluded', async () => {
+      const under = (id: string) => createMediaItem({ grandparentId: id });
+      arrangeDueMember([
+        { mediaServerId: 'show-1', ruleGroupId: null, type: 'show' },
+      ]);
+      getMetadataBatch.mockResolvedValue([{ id: 'episode-1' }]);
+
+      await collectionWorkerService.execute();
+
+      const isExcluded = collectionHandler.handleMedia.mock.calls[0][3]!;
+      expect(isExcluded(under('show-1'))).toBe(true);
+      expect(isExcluded(under('show-2'))).toBe(false);
+    });
+
     // A batch read omits what it could not resolve, so an unread hierarchy
     // cannot show the member sits outside the cascade.
     it.each([
@@ -435,6 +451,7 @@ describe('CollectionWorkerService', () => {
       collection,
       flaggedManualMedia,
       expect.any(ArrLookupCache),
+      expect.any(Function),
     );
     expect(collectionHandler.handleMedia).not.toHaveBeenCalledWith(
       collection,
@@ -644,6 +661,7 @@ describe('CollectionWorkerService', () => {
       collection,
       idleMedia,
       expect.any(ArrLookupCache),
+      expect.any(Function),
     );
     expect(collectionHandler.handleMedia).not.toHaveBeenCalledWith(
       collection,
