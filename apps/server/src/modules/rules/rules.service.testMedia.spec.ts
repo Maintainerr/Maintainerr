@@ -2,6 +2,7 @@ import {
   createMockLogger,
   createMockServarrTagService,
 } from '../../../test/utils/data';
+import cacheManager from '../api/lib/cache';
 import { TracearrApiService } from '../api/tracearr-api/tracearr-api.service';
 import { Application, RulePossibility } from './constants/rules.constants';
 import { Rules } from './entities/rules.entities';
@@ -90,6 +91,18 @@ describe('RulesService Test Media Tracearr freshness', () => {
       undefined,
       expect.any(ArrLookupCache),
     );
+  });
+
+  // An action takes the series from the show: a former match that outlives the
+  // test names another show's file.
+  it('leaves nothing cached of Emby from before the test', async () => {
+    const { service } = createService([Application.EMBY, 0]);
+    const emby = cacheManager.getCache('emby').data;
+    emby.set('emby:metadata:show-1', { id: 'show-1' });
+
+    await service.testRuleGroupWithData(1, 'episode-1');
+
+    expect(emby.keys()).toEqual([]);
   });
 
   it('reports a trashed item as unavailable instead of evaluating it', async () => {
