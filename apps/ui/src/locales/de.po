@@ -957,8 +957,7 @@ msgstr "Enthält (exakte Listenübereinstimmung)"
 msgid "Contains (Partial list match)"
 msgstr "Enthält (teilweise Listenübereinstimmung)"
 
-#: src/components/Collection/CollectionDetail/TestMediaItem/index.tsx
-#: src/components/Common/YamlImporterModal/index.tsx
+#: src/utils/copyToClipboard.ts
 msgid "Copied to clipboard"
 msgstr "In die Zwischenablage kopiert"
 
@@ -1636,8 +1635,7 @@ msgstr "Verbindung zu Tracearr konnte nicht hergestellt werden. Überprüfe die 
 msgid "Failed to connect to TVDB. Verify the API key."
 msgstr "Verbindung zu TVDB konnte nicht hergestellt werden. Überprüfe den API-Schlüssel."
 
-#: src/components/Collection/CollectionDetail/TestMediaItem/index.tsx
-#: src/components/Common/YamlImporterModal/index.tsx
+#: src/utils/copyToClipboard.ts
 msgid "Failed to copy to clipboard"
 msgstr "Kopieren in die Zwischenablage fehlgeschlagen"
 

@@ -957,8 +957,7 @@ msgstr "Содержит (точное совпадение списка)"
 msgid "Contains (Partial list match)"
 msgstr "Содержит (частичное совпадение списка)"
 
-#: src/components/Collection/CollectionDetail/TestMediaItem/index.tsx
-#: src/components/Common/YamlImporterModal/index.tsx
+#: src/utils/copyToClipboard.ts
 msgid "Copied to clipboard"
 msgstr "Скопировано в буфер обмена"
 
@@ -1636,8 +1635,7 @@ msgstr "Не удалось подключиться к Tracearr. Проверь
 msgid "Failed to connect to TVDB. Verify the API key."
 msgstr "Не удалось подключиться к TVDB. Проверьте API-ключ."
 
-#: src/components/Collection/CollectionDetail/TestMediaItem/index.tsx
-#: src/components/Common/YamlImporterModal/index.tsx
+#: src/utils/copyToClipboard.ts
 msgid "Failed to copy to clipboard"
 msgstr "Не удалось скопировать в буфер обмена"
 

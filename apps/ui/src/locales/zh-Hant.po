@@ -955,8 +955,7 @@ msgstr "包含（清單完全相符）"
 msgid "Contains (Partial list match)"
 msgstr "包含（清單部分相符）"
 
-#: src/components/Collection/CollectionDetail/TestMediaItem/index.tsx
-#: src/components/Common/YamlImporterModal/index.tsx
+#: src/utils/copyToClipboard.ts
 msgid "Copied to clipboard"
 msgstr "已複製到剪貼簿"
 
@@ -1634,8 +1633,7 @@ msgstr "無法連接 Tracearr，請確認 URL 與 API 金鑰。"
 msgid "Failed to connect to TVDB. Verify the API key."
 msgstr "無法連接 TVDB，請確認 API 金鑰。"
 
-#: src/components/Collection/CollectionDetail/TestMediaItem/index.tsx
-#: src/components/Common/YamlImporterModal/index.tsx
+#: src/utils/copyToClipboard.ts
 msgid "Failed to copy to clipboard"
 msgstr "複製到剪貼簿失敗"
 
