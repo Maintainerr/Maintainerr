@@ -826,7 +826,7 @@ msgstr "收藏集 {collectionId}"
 msgid "Collection Handler"
 msgstr "收藏集處理程式"
 
-#: src/pages/CollectionsListPage.tsx
+#: src/utils/handleCollections.ts
 msgid "Collection handling is already running."
 msgstr "收藏集處理作業已在執行中。"
 
@@ -1681,7 +1681,7 @@ msgstr "發送通知失敗。"
 msgid "Failed to import template"
 msgstr "匯入範本失敗"
 
-#: src/pages/CollectionsListPage.tsx
+#: src/utils/handleCollections.ts
 msgid "Failed to initiate collection handling."
 msgstr "無法啟動收藏集處理作業。"
 
@@ -1954,6 +1954,10 @@ msgstr "前往總覽"
 msgid "Got it"
 msgstr "知道了"
 
+#: src/components/Collection/CollectionDetail/HandleCollectionButton.tsx
+msgid "Handle Collection"
+msgstr ""
+
 #: src/components/Collection/CollectionOverview/index.tsx
 msgid "Handle Collections"
 msgstr "處理收藏集"
@@ -2056,7 +2060,7 @@ msgstr "未啟用"
 msgid "Info"
 msgstr "資訊"
 
-#: src/pages/CollectionsListPage.tsx
+#: src/utils/handleCollections.ts
 msgid "Initiated collection handling in the background."
 msgstr "已在背景啟動收藏集處理作業。"
 
@@ -3390,6 +3394,10 @@ msgstr "執行收藏集動作"
 #: src/components/Settings/Overlays/index.tsx
 msgid "Running"
 msgstr "執行中"
+
+#: src/components/Collection/CollectionDetail/HandleCollectionButton.tsx
+msgid "Runs the collection action on the items in this collection whose countdown has ended."
+msgstr ""
 
 #: src/components/Rules/RuleGroup/AddModal/index.tsx
 msgid "Save"

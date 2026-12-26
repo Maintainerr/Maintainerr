@@ -828,7 +828,7 @@ msgstr "Samling {collectionId}"
 msgid "Collection Handler"
 msgstr "Samlingshanteraren"
 
-#: src/pages/CollectionsListPage.tsx
+#: src/utils/handleCollections.ts
 msgid "Collection handling is already running."
 msgstr "Samlingshantering körs redan."
 
@@ -1683,7 +1683,7 @@ msgstr "Aviseringen kunde inte skickas."
 msgid "Failed to import template"
 msgstr "Mallen kunde inte importeras"
 
-#: src/pages/CollectionsListPage.tsx
+#: src/utils/handleCollections.ts
 msgid "Failed to initiate collection handling."
 msgstr "Samlingshanteringen kunde inte startas."
 
@@ -1956,6 +1956,10 @@ msgstr "Gå till Översikt"
 msgid "Got it"
 msgstr "Uppfattat"
 
+#: src/components/Collection/CollectionDetail/HandleCollectionButton.tsx
+msgid "Handle Collection"
+msgstr ""
+
 #: src/components/Collection/CollectionOverview/index.tsx
 msgid "Handle Collections"
 msgstr "Hantera Samlingar"
@@ -2058,7 +2062,7 @@ msgstr "Inaktiv"
 msgid "Info"
 msgstr "Info"
 
-#: src/pages/CollectionsListPage.tsx
+#: src/utils/handleCollections.ts
 msgid "Initiated collection handling in the background."
 msgstr "Samlingshantering startad i bakgrunden."
 
@@ -3392,6 +3396,10 @@ msgstr "Kör samlingsåtgärden"
 #: src/components/Settings/Overlays/index.tsx
 msgid "Running"
 msgstr "Körs"
+
+#: src/components/Collection/CollectionDetail/HandleCollectionButton.tsx
+msgid "Runs the collection action on the items in this collection whose countdown has ended."
+msgstr ""
 
 #: src/components/Rules/RuleGroup/AddModal/index.tsx
 msgid "Save"

@@ -828,7 +828,7 @@ msgstr "Collection {collectionId}"
 msgid "Collection Handler"
 msgstr "Gestionnaire de collections"
 
-#: src/pages/CollectionsListPage.tsx
+#: src/utils/handleCollections.ts
 msgid "Collection handling is already running."
 msgstr "La gestion des collections est déjà en cours."
 
@@ -1683,7 +1683,7 @@ msgstr "Échec du déclenchement de la notification."
 msgid "Failed to import template"
 msgstr "Échec de l'importation du modèle"
 
-#: src/pages/CollectionsListPage.tsx
+#: src/utils/handleCollections.ts
 msgid "Failed to initiate collection handling."
 msgstr "Échec du démarrage de la gestion des collections."
 
@@ -1956,6 +1956,10 @@ msgstr "Aller à l'aperçu"
 msgid "Got it"
 msgstr "Compris"
 
+#: src/components/Collection/CollectionDetail/HandleCollectionButton.tsx
+msgid "Handle Collection"
+msgstr ""
+
 #: src/components/Collection/CollectionOverview/index.tsx
 msgid "Handle Collections"
 msgstr "Gérer les collections"
@@ -2058,7 +2062,7 @@ msgstr "Inactif"
 msgid "Info"
 msgstr "Info"
 
-#: src/pages/CollectionsListPage.tsx
+#: src/utils/handleCollections.ts
 msgid "Initiated collection handling in the background."
 msgstr "Gestion des collections initiée en arrière-plan."
 
@@ -3392,6 +3396,10 @@ msgstr "Exécuter l'action de collection"
 #: src/components/Settings/Overlays/index.tsx
 msgid "Running"
 msgstr "En cours"
+
+#: src/components/Collection/CollectionDetail/HandleCollectionButton.tsx
+msgid "Runs the collection action on the items in this collection whose countdown has ended."
+msgstr ""
 
 #: src/components/Rules/RuleGroup/AddModal/index.tsx
 msgid "Save"

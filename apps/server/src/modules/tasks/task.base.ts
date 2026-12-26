@@ -70,7 +70,10 @@ export abstract class TaskBase
   // implement this on subclasses to do things in onApplicationBootstrap
   protected onBootstrapHook() {}
 
-  public async execute(abortController?: AbortController) {
+  public async execute(
+    abortController?: AbortController,
+    task = (abortSignal: AbortSignal) => this.executeTask(abortSignal),
+  ) {
     if (this.isRunning()) {
       this.logger.log(
         `Another instance of the ${this.name} task is currently running. Skipping this execution`,
@@ -83,7 +86,7 @@ export abstract class TaskBase
 
     try {
       abortController?.signal.throwIfAborted();
-      await this.executeTask(this.abortController.signal);
+      await task(this.abortController.signal);
     } finally {
       this.abortController = undefined;
       this.taskService.clearRunning(this.name);

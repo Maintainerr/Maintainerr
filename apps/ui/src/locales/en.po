@@ -828,7 +828,7 @@ msgstr "Collection {collectionId}"
 msgid "Collection Handler"
 msgstr "Collection Handler"
 
-#: src/pages/CollectionsListPage.tsx
+#: src/utils/handleCollections.ts
 msgid "Collection handling is already running."
 msgstr "Collection handling is already running."
 
@@ -1683,7 +1683,7 @@ msgstr "Failed to fire the notification."
 msgid "Failed to import template"
 msgstr "Failed to import template"
 
-#: src/pages/CollectionsListPage.tsx
+#: src/utils/handleCollections.ts
 msgid "Failed to initiate collection handling."
 msgstr "Failed to initiate collection handling."
 
@@ -1956,6 +1956,10 @@ msgstr "Go To Overview"
 msgid "Got it"
 msgstr "Got it"
 
+#: src/components/Collection/CollectionDetail/HandleCollectionButton.tsx
+msgid "Handle Collection"
+msgstr "Handle Collection"
+
 #: src/components/Collection/CollectionOverview/index.tsx
 msgid "Handle Collections"
 msgstr "Handle Collections"
@@ -2058,7 +2062,7 @@ msgstr "Inactive"
 msgid "Info"
 msgstr "Info"
 
-#: src/pages/CollectionsListPage.tsx
+#: src/utils/handleCollections.ts
 msgid "Initiated collection handling in the background."
 msgstr "Initiated collection handling in the background."
 
@@ -3392,6 +3396,10 @@ msgstr "Run the collection action"
 #: src/components/Settings/Overlays/index.tsx
 msgid "Running"
 msgstr "Running"
+
+#: src/components/Collection/CollectionDetail/HandleCollectionButton.tsx
+msgid "Runs the collection action on the items in this collection whose countdown has ended."
+msgstr "Runs the collection action on the items in this collection whose countdown has ended."
 
 #: src/components/Rules/RuleGroup/AddModal/index.tsx
 msgid "Save"

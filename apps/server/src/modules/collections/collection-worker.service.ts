@@ -214,12 +214,20 @@ export class CollectionWorkerService extends TaskBase {
     }
   }
 
-  protected async executeTask() {
+  protected executeTask(): Promise<void> {
+    return this.handleCollections();
+  }
+
+  /** The scheduled run, for one collection. */
+  public executeForCollection(only: Collection): Promise<void> {
+    return this.execute(undefined, () => this.handleCollections(only));
+  }
+
+  private async handleCollections(only?: Collection): Promise<void> {
+    const target = only ? `collection '${only.title}'` : 'all collections';
     this.eventEmitter.emit(
       MaintainerrEvent.CollectionHandler_Started,
-      new CollectionHandlerStartedEventDto(
-        'Started handling of all collections',
-      ),
+      new CollectionHandlerStartedEventDto(`Started handling of ${target}`),
     );
 
     // Acquire shared lock to avoid overlap with rule execution
@@ -254,7 +262,7 @@ export class CollectionWorkerService extends TaskBase {
       // a failed lookup) simply means "handle as usual".
       const playingItemIds = await mediaServer.getActiveSessions();
 
-      this.logger.log('Started handling of all collections');
+      this.logger.log(`Started handling of ${target}`);
       let handledCollectionMedia = 0;
       let removedMissingMedia = 0;
       let collectionHandlingFailed = false;
@@ -334,6 +342,11 @@ export class CollectionWorkerService extends TaskBase {
           exclusionsFor(collection.id),
           dueMedia,
         );
+
+        // Not earlier: each exclusion check goes by what those before it read.
+        if (only && collection.id !== only.id) {
+          continue;
+        }
 
         // Defer any eligible media that is currently being streamed; it stays
         // eligible and is picked up on the next run.
@@ -573,7 +586,7 @@ export class CollectionWorkerService extends TaskBase {
               );
 
               this.logger.log(
-                `All collections handled. Triggered Seerr's availability-sync because media was altered`,
+                `Finished handling of ${target}. Triggered Seerr's availability-sync because media was altered`,
               );
             } catch (error) {
               this.logger.error(`Failed to trigger Seerr's availability-sync`);
@@ -582,12 +595,12 @@ export class CollectionWorkerService extends TaskBase {
           });
         }
       } else {
-        this.logger.log(`All collections handled. No data was altered`);
+        this.logger.log(`Finished handling of ${target}. No data was altered`);
       }
 
-      // Update cached total size for all collections
+      // Update cached total size for the collections of this run
       this.logger.log('Updating collection size cache...');
-      const allCollections = await this.collectionRepo.find();
+      const allCollections = only ? [only] : await this.collectionRepo.find();
       for (const collection of allCollections) {
         try {
           await this.collectionsService.updateCollectionTotalSize(
