@@ -74,33 +74,35 @@ describe('MediaStoragePanel', () => {
     expect(getApiHandler).not.toHaveBeenCalled()
   })
 
-  // Jellyfin lists only the first file of a split movie, with its size alone.
-  it('never shows the size of a split movie as exact', () => {
-    renderPanel(
-      item({
-        partCount: 2,
-        mediaSources: [
-          source({
-            files: [{ path: '/movies/Sample - part1.mp4', sizeBytes: GB }],
-          }),
-        ],
-      }),
-    )
+  const version = (name: string) =>
+    source({ files: [{ path: `/movies/${name}.mp4`, sizeBytes: GB }] })
 
-    expect(valueOf('Size')).toBe('At least 1.00 GB')
-    expect(valueOf('Files')).toBe('2')
-  })
+  // Jellyfin and Emby list only the first file of a split movie.
+  it.each<[string, Partial<MediaItem>, string, string]>([
+    [
+      'split into two parts, beside a second version',
+      { partCount: 2, mediaSources: [version('part1'), version('4K')] },
+      'At least 2.00 GB',
+      '3',
+    ],
+    [
+      'with a version that came without its files',
+      { mediaSources: [version('HD'), source({})] },
+      'At least 1.00 GB',
+      'At least 1',
+    ],
+    ['without any file', {}, 'Unknown', 'Unknown'],
+  ])('shows no exact number for a movie %s', (_case, movie, size, files) => {
+    renderPanel(item(movie))
 
-  it('reads an unreadable file list as unknown, not as no files', () => {
-    renderPanel(item())
-
-    expect(valueOf('Size')).toBe('Unknown')
-    expect(valueOf('Files')).toBe('Unknown')
+    expect(valueOf('Size')).toBe(size)
+    expect(valueOf('Files')).toBe(files)
   })
 
   it('reads a show only once asked to', async () => {
     getApiHandler.mockResolvedValue({
       complete: true,
+      allFilesListed: true,
       sizeBytes: 3 * GB,
       fileCount: 12,
     })
@@ -128,6 +130,7 @@ describe('MediaStoragePanel', () => {
     })
     getApiHandler.mockResolvedValue({
       complete: true,
+      allFilesListed: true,
       sizeBytes: GB,
       fileCount: 1,
     })

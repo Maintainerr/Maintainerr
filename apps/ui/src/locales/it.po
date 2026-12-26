@@ -566,7 +566,7 @@ msgid "Ascending"
 msgstr "Crescente"
 
 #: src/components/Common/MediaCard/MediaModal/MediaStoragePanel.tsx
-msgid "At least {size}"
+msgid "At least {amount}"
 msgstr ""
 
 #: src/components/Login/Plex/index.tsx

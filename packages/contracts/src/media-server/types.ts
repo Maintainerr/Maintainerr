@@ -80,7 +80,8 @@ export interface MediaItem {
   mediaSources: MediaSource[]
   /**
    * How many files a video split into parts has. Jellyfin and Emby list only
-   * the first of them; Plex lists them all and does not set this.
+   * the first of them, and count them for the first version alone. Plex lists
+   * them all and does not set this.
    */
   partCount?: number
   /**

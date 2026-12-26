@@ -84,15 +84,16 @@ describe('MediaServerController', () => {
       }) as unknown as MediaItem;
 
     // A child list the media server does not have fails, as an adapter does:
-    // it throws when asked to, and otherwise answers an empty list.
+    // it throws when asked to, and otherwise answers an empty list. Only
+    // children of the kind that was asked for come back.
     const serve = (children: Record<string, MediaItem[] | undefined>) => {
       mockMediaServerService.getMetadata.mockResolvedValue(
         mediaItem('show', 'show'),
       );
       mockMediaServerService.getChildrenMetadata.mockImplementation(
-        async (id, _type, throwOnError) => {
+        async (id, type, throwOnError) => {
           if (!children[id] && throwOnError) throw new Error('unavailable');
-          return children[id] ?? [];
+          return (children[id] ?? []).filter((child) => child.type === type);
         },
       );
     };
@@ -110,6 +111,7 @@ describe('MediaServerController', () => {
 
       expect(await controller.getStorageSummary('show')).toEqual({
         complete: true,
+        allFilesListed: true,
         sizeBytes: 600,
         fileCount: 3,
       });
@@ -122,7 +124,20 @@ describe('MediaServerController', () => {
           mediaItem('e1', 'episode', file('/tv/e1.mkv', 100)),
           mediaItem('e2', 'episode', file('/tv/e2.mkv')),
         ],
-        { complete: false, sizeBytes: 100, fileCount: 2 },
+        {
+          complete: false,
+          allFilesListed: true,
+          sizeBytes: 100,
+          fileCount: 2,
+        },
+      ],
+      [
+        'only the first of two episodes that share a file has its size',
+        [
+          mediaItem('e1', 'episode', file('/tv/e1-e2.mkv', 100)),
+          mediaItem('e2', 'episode', file('/tv/e1-e2.mkv')),
+        ],
+        { complete: true, allFilesListed: true, sizeBytes: 100, fileCount: 1 },
       ],
       [
         'an episode has no files',
@@ -130,17 +145,27 @@ describe('MediaServerController', () => {
           mediaItem('e1', 'episode', file('/tv/e1.mkv', 100)),
           mediaItem('e2', 'episode'),
         ],
-        { complete: false, sizeBytes: 100, fileCount: 1 },
+        {
+          complete: false,
+          allFilesListed: false,
+          sizeBytes: 100,
+          fileCount: 1,
+        },
       ],
       [
         'no size is known',
         [mediaItem('e1', 'episode', file('/tv/e1.mkv'))],
-        { complete: false, sizeBytes: null, fileCount: 1 },
+        {
+          complete: false,
+          allFilesListed: true,
+          sizeBytes: null,
+          fileCount: 1,
+        },
       ],
       [
         'the show has no episodes',
         [],
-        { complete: true, sizeBytes: 0, fileCount: 0 },
+        { complete: true, allFilesListed: true, sizeBytes: 0, fileCount: 0 },
       ],
     ])('says what is known when %s', async (_case, episodes, expected) => {
       serve({ show: [mediaItem('s1', 'season')], s1: episodes });

@@ -27,13 +27,16 @@ const MediaStoragePanel = ({ item }: { item: MediaItem | null }) => {
         (source) => source.files?.map((file) => file.path) ?? [],
       )
 
-  const size = !summary
-    ? '-'
-    : summary.sizeBytes == null
+  const atLeast = (amount: string, exact: boolean) =>
+    exact ? amount : t`At least ${{ amount }}`
+  const size =
+    summary?.sizeBytes == null
       ? t`Unknown`
-      : summary.complete
-        ? formatBytes(summary.sizeBytes)
-        : t`At least ${{ size: formatBytes(summary.sizeBytes) }}`
+      : atLeast(formatBytes(summary.sizeBytes), summary.complete)
+  const fileCount =
+    summary && (summary.fileCount || summary.allFilesListed)
+      ? atLeast(String(summary.fileCount), summary.allFilesListed)
+      : t`Unknown`
 
   return (
     <div className="mt-4 min-h-30 rounded-xl bg-zinc-900/70 p-3 text-sm">
@@ -60,8 +63,10 @@ const MediaStoragePanel = ({ item }: { item: MediaItem | null }) => {
                   <Trans>Calculate</Trans>
                 )}
               </button>
-            ) : (
+            ) : summary ? (
               size
+            ) : (
+              '-'
             )}
           </dd>
         </div>
@@ -69,10 +74,7 @@ const MediaStoragePanel = ({ item }: { item: MediaItem | null }) => {
           <dt className={termClassName}>
             <Trans>Files</Trans>
           </dt>
-          <dd>
-            {/* No file found, but not all read: unknown, like the size. */}
-            {summary?.fileCount || (summary?.complete ? 0 : size)}
-          </dd>
+          <dd>{summary ? fileCount : '-'}</dd>
         </div>
       </dl>
       <div className="space-y-2">
