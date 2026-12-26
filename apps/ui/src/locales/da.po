@@ -569,6 +569,10 @@ msgstr ""
 msgid "Ascending"
 msgstr ""
 
+#: src/components/Common/MediaCard/MediaModal/MediaStoragePanel.tsx
+msgid "At least {amount}"
+msgstr ""
+
 #: src/components/Login/Plex/index.tsx
 msgid "Authenticate with Plex"
 msgstr ""
@@ -677,6 +681,10 @@ msgstr ""
 
 #: src/components/OverlayEditor/PropertiesPanel.tsx
 msgid "bottom"
+msgstr ""
+
+#: src/components/Common/MediaCard/MediaModal/MediaStoragePanel.tsx
+msgid "Calculate"
 msgstr ""
 
 #: src/components/Layout/NavBar/index.tsx
@@ -828,7 +836,7 @@ msgstr ""
 msgid "Collection Handler"
 msgstr ""
 
-#: src/pages/CollectionsListPage.tsx
+#: src/utils/handleCollections.ts
 msgid "Collection handling is already running."
 msgstr ""
 
@@ -959,6 +967,10 @@ msgstr ""
 
 #: src/utils/copyToClipboard.ts
 msgid "Copied to clipboard"
+msgstr ""
+
+#: src/components/Common/MediaCard/MediaModal/MediaStoragePanel.tsx
+msgid "Copy path to clipboard"
 msgstr ""
 
 #: src/components/Collection/CollectionDetail/TestMediaItem/index.tsx
@@ -1675,7 +1687,7 @@ msgstr ""
 msgid "Failed to import template"
 msgstr ""
 
-#: src/pages/CollectionsListPage.tsx
+#: src/utils/handleCollections.ts
 msgid "Failed to initiate collection handling."
 msgstr ""
 
@@ -1791,6 +1803,10 @@ msgstr ""
 msgid "Failed to upload image"
 msgstr ""
 
+#: src/components/Common/MediaCard/MediaModal/MediaStoragePanel.tsx
+msgid "Failed, try again"
+msgstr ""
+
 #: src/components/Settings/DownloadClient/index.tsx
 msgid "Fallback seeding ratio"
 msgstr ""
@@ -1813,6 +1829,14 @@ msgstr ""
 
 #: src/components/Settings/Main/DatabaseBackupModal.tsx
 msgid "File name"
+msgstr ""
+
+#: src/components/Common/MediaCard/MediaModal/MediaStoragePanel.tsx
+msgid "Files"
+msgstr ""
+
+#: src/components/Common/MediaCard/MediaModal/MediaStoragePanel.tsx
+msgid "Files and Storage"
 msgstr ""
 
 #: src/components/OverlayEditor/PropertiesPanel.tsx
@@ -1936,6 +1960,10 @@ msgstr ""
 msgid "Got it"
 msgstr ""
 
+#: src/components/Collection/CollectionDetail/HandleCollectionButton.tsx
+msgid "Handle Collection"
+msgstr ""
+
 #: src/components/Collection/CollectionOverview/index.tsx
 msgid "Handle Collections"
 msgstr ""
@@ -2038,7 +2066,7 @@ msgstr ""
 msgid "Info"
 msgstr ""
 
-#: src/pages/CollectionsListPage.tsx
+#: src/utils/handleCollections.ts
 msgid "Initiated collection handling in the background."
 msgstr ""
 
@@ -3373,6 +3401,10 @@ msgstr ""
 msgid "Running"
 msgstr ""
 
+#: src/components/Collection/CollectionDetail/HandleCollectionButton.tsx
+msgid "Runs the collection action on the items in this collection whose countdown has ended."
+msgstr ""
+
 #: src/components/Rules/RuleGroup/AddModal/index.tsx
 msgid "Save"
 msgstr ""
@@ -3749,6 +3781,7 @@ msgid "Signing in…"
 msgstr ""
 
 #: src/components/Collection/CollectionItem/index.tsx
+#: src/components/Common/MediaCard/MediaModal/MediaStoragePanel.tsx
 #: src/components/OverlayEditor/PropertiesPanel.tsx
 #: src/components/Settings/Logs/index.tsx
 #: src/components/StorageMetrics/index.tsx
@@ -4361,6 +4394,7 @@ msgid "Unexpected error"
 msgstr ""
 
 #: src/components/Calendar/index.tsx
+#: src/components/Common/MediaCard/MediaModal/MediaStoragePanel.tsx
 msgid "Unknown"
 msgstr ""
 

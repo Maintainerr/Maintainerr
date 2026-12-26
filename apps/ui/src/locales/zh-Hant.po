@@ -567,6 +567,10 @@ msgstr ""
 msgid "Ascending"
 msgstr "遞增"
 
+#: src/components/Common/MediaCard/MediaModal/MediaStoragePanel.tsx
+msgid "At least {amount}"
+msgstr ""
+
 #: src/components/Login/Plex/index.tsx
 msgid "Authenticate with Plex"
 msgstr "使用 Plex 驗證身分"
@@ -676,6 +680,10 @@ msgstr "布林值"
 #: src/components/OverlayEditor/PropertiesPanel.tsx
 msgid "bottom"
 msgstr "底部"
+
+#: src/components/Common/MediaCard/MediaModal/MediaStoragePanel.tsx
+msgid "Calculate"
+msgstr ""
 
 #: src/components/Layout/NavBar/index.tsx
 msgid "Calendar"
@@ -826,7 +834,7 @@ msgstr "收藏集 {collectionId}"
 msgid "Collection Handler"
 msgstr "收藏集處理程式"
 
-#: src/pages/CollectionsListPage.tsx
+#: src/utils/handleCollections.ts
 msgid "Collection handling is already running."
 msgstr "收藏集處理作業已在執行中。"
 
@@ -958,6 +966,10 @@ msgstr "包含（清單部分相符）"
 #: src/utils/copyToClipboard.ts
 msgid "Copied to clipboard"
 msgstr "已複製到剪貼簿"
+
+#: src/components/Common/MediaCard/MediaModal/MediaStoragePanel.tsx
+msgid "Copy path to clipboard"
+msgstr ""
 
 #: src/components/Collection/CollectionDetail/TestMediaItem/index.tsx
 msgid "Copy to clipboard"
@@ -1673,7 +1685,7 @@ msgstr "發送通知失敗。"
 msgid "Failed to import template"
 msgstr "匯入範本失敗"
 
-#: src/pages/CollectionsListPage.tsx
+#: src/utils/handleCollections.ts
 msgid "Failed to initiate collection handling."
 msgstr "無法啟動收藏集處理作業。"
 
@@ -1789,6 +1801,10 @@ msgstr "上傳字型失敗"
 msgid "Failed to upload image"
 msgstr "上傳圖片失敗"
 
+#: src/components/Common/MediaCard/MediaModal/MediaStoragePanel.tsx
+msgid "Failed, try again"
+msgstr ""
+
 #: src/components/Settings/DownloadClient/index.tsx
 msgid "Fallback seeding ratio"
 msgstr "備用做種比率"
@@ -1812,6 +1828,14 @@ msgstr "檔案大小超過 {maxSize}"
 #: src/components/Settings/Main/DatabaseBackupModal.tsx
 msgid "File name"
 msgstr "檔案名稱"
+
+#: src/components/Common/MediaCard/MediaModal/MediaStoragePanel.tsx
+msgid "Files"
+msgstr ""
+
+#: src/components/Common/MediaCard/MediaModal/MediaStoragePanel.tsx
+msgid "Files and Storage"
+msgstr ""
 
 #: src/components/OverlayEditor/PropertiesPanel.tsx
 msgid "Fill"
@@ -1934,6 +1958,10 @@ msgstr "前往總覽"
 msgid "Got it"
 msgstr "知道了"
 
+#: src/components/Collection/CollectionDetail/HandleCollectionButton.tsx
+msgid "Handle Collection"
+msgstr ""
+
 #: src/components/Collection/CollectionOverview/index.tsx
 msgid "Handle Collections"
 msgstr "處理收藏集"
@@ -2036,7 +2064,7 @@ msgstr "未啟用"
 msgid "Info"
 msgstr "資訊"
 
-#: src/pages/CollectionsListPage.tsx
+#: src/utils/handleCollections.ts
 msgid "Initiated collection handling in the background."
 msgstr "已在背景啟動收藏集處理作業。"
 
@@ -3371,6 +3399,10 @@ msgstr "執行收藏集動作"
 msgid "Running"
 msgstr "執行中"
 
+#: src/components/Collection/CollectionDetail/HandleCollectionButton.tsx
+msgid "Runs the collection action on the items in this collection whose countdown has ended."
+msgstr ""
+
 #: src/components/Rules/RuleGroup/AddModal/index.tsx
 msgid "Save"
 msgstr "儲存"
@@ -3747,6 +3779,7 @@ msgid "Signing in…"
 msgstr "正在登入…"
 
 #: src/components/Collection/CollectionItem/index.tsx
+#: src/components/Common/MediaCard/MediaModal/MediaStoragePanel.tsx
 #: src/components/OverlayEditor/PropertiesPanel.tsx
 #: src/components/Settings/Logs/index.tsx
 #: src/components/StorageMetrics/index.tsx
@@ -4359,6 +4392,7 @@ msgid "Unexpected error"
 msgstr "未預期的錯誤"
 
 #: src/components/Calendar/index.tsx
+#: src/components/Common/MediaCard/MediaModal/MediaStoragePanel.tsx
 msgid "Unknown"
 msgstr "未知"
 

@@ -178,6 +178,29 @@ describe('EmbyMapper', () => {
       ).toBe('/media/movies/Movie A (2021)/Movie A (2021).mkv');
     });
 
+    it('carries how many files a split movie has', () => {
+      expect(
+        EmbyMapper.toMediaItem({ ...baseItem, PartCount: 2 }).partCount,
+      ).toBe(2);
+    });
+
+    // A remote or .strm source reports its stream URL as the path, and that
+    // URL can carry credentials.
+    it('lists each source file with its size, but never a stream URL', () => {
+      const result = EmbyMapper.toMediaItem({
+        ...baseItem,
+        MediaSources: [
+          { Id: 'local', Path: '/media/movies/Movie A.mkv', Size: 0 },
+          { Id: 'remote', Path: 'https://user:secret@host/stream' },
+        ],
+      });
+
+      expect(result.mediaSources.map((source) => source.files)).toEqual([
+        [{ path: '/media/movies/Movie A.mkv', sizeBytes: 0 }],
+        [{ path: undefined, sizeBytes: undefined }],
+      ]);
+    });
+
     it('converts ISO timestamps to Date objects', () => {
       const result = EmbyMapper.toMediaItem(baseItem);
 

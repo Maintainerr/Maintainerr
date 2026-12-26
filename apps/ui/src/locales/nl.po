@@ -569,6 +569,10 @@ msgstr "Overgeslagen artwork wordt hersteld bij de volgende overlay-run"
 msgid "Ascending"
 msgstr "Oplopend"
 
+#: src/components/Common/MediaCard/MediaModal/MediaStoragePanel.tsx
+msgid "At least {amount}"
+msgstr ""
+
 #: src/components/Login/Plex/index.tsx
 msgid "Authenticate with Plex"
 msgstr "Inloggen met Plex"
@@ -678,6 +682,10 @@ msgstr "Boolean"
 #: src/components/OverlayEditor/PropertiesPanel.tsx
 msgid "bottom"
 msgstr "onderkant"
+
+#: src/components/Common/MediaCard/MediaModal/MediaStoragePanel.tsx
+msgid "Calculate"
+msgstr ""
 
 #: src/components/Layout/NavBar/index.tsx
 msgid "Calendar"
@@ -828,7 +836,7 @@ msgstr "Collectie {collectionId}"
 msgid "Collection Handler"
 msgstr "Collectie afhandeling"
 
-#: src/pages/CollectionsListPage.tsx
+#: src/utils/handleCollections.ts
 msgid "Collection handling is already running."
 msgstr "Collectieverwerking is al actief."
 
@@ -960,6 +968,10 @@ msgstr "Bevat (Gedeeltelijke lijst-match)"
 #: src/utils/copyToClipboard.ts
 msgid "Copied to clipboard"
 msgstr "Gekopieerd naar klembord"
+
+#: src/components/Common/MediaCard/MediaModal/MediaStoragePanel.tsx
+msgid "Copy path to clipboard"
+msgstr ""
 
 #: src/components/Collection/CollectionDetail/TestMediaItem/index.tsx
 msgid "Copy to clipboard"
@@ -1675,7 +1687,7 @@ msgstr "Verzenden van melding mislukt."
 msgid "Failed to import template"
 msgstr "Importeren van sjabloon mislukt"
 
-#: src/pages/CollectionsListPage.tsx
+#: src/utils/handleCollections.ts
 msgid "Failed to initiate collection handling."
 msgstr "Starten van collectieverwerking mislukt."
 
@@ -1791,6 +1803,10 @@ msgstr "Uploaden van lettertype mislukt"
 msgid "Failed to upload image"
 msgstr "Uploaden van afbeelding mislukt"
 
+#: src/components/Common/MediaCard/MediaModal/MediaStoragePanel.tsx
+msgid "Failed, try again"
+msgstr ""
+
 #: src/components/Settings/DownloadClient/index.tsx
 msgid "Fallback seeding ratio"
 msgstr "Terugval-seedingratio"
@@ -1814,6 +1830,14 @@ msgstr "Bestand is groter dan {maxSize}"
 #: src/components/Settings/Main/DatabaseBackupModal.tsx
 msgid "File name"
 msgstr "Bestandsnaam"
+
+#: src/components/Common/MediaCard/MediaModal/MediaStoragePanel.tsx
+msgid "Files"
+msgstr ""
+
+#: src/components/Common/MediaCard/MediaModal/MediaStoragePanel.tsx
+msgid "Files and Storage"
+msgstr ""
 
 #: src/components/OverlayEditor/PropertiesPanel.tsx
 msgid "Fill"
@@ -1936,6 +1960,10 @@ msgstr "Ga naar overzicht"
 msgid "Got it"
 msgstr "Begrepen"
 
+#: src/components/Collection/CollectionDetail/HandleCollectionButton.tsx
+msgid "Handle Collection"
+msgstr ""
+
 #: src/components/Collection/CollectionOverview/index.tsx
 msgid "Handle Collections"
 msgstr "Collecties verwerken"
@@ -2038,7 +2066,7 @@ msgstr "Inactief"
 msgid "Info"
 msgstr "Info"
 
-#: src/pages/CollectionsListPage.tsx
+#: src/utils/handleCollections.ts
 msgid "Initiated collection handling in the background."
 msgstr "Collectieverwerking op de achtergrond gestart."
 
@@ -3373,6 +3401,10 @@ msgstr "Voer de collectie-actie uit"
 msgid "Running"
 msgstr "Bezig met uitvoeren"
 
+#: src/components/Collection/CollectionDetail/HandleCollectionButton.tsx
+msgid "Runs the collection action on the items in this collection whose countdown has ended."
+msgstr ""
+
 #: src/components/Rules/RuleGroup/AddModal/index.tsx
 msgid "Save"
 msgstr "Opslaan"
@@ -3749,6 +3781,7 @@ msgid "Signing in…"
 msgstr "Bezig met aanmelden…"
 
 #: src/components/Collection/CollectionItem/index.tsx
+#: src/components/Common/MediaCard/MediaModal/MediaStoragePanel.tsx
 #: src/components/OverlayEditor/PropertiesPanel.tsx
 #: src/components/Settings/Logs/index.tsx
 #: src/components/StorageMetrics/index.tsx
@@ -4361,6 +4394,7 @@ msgid "Unexpected error"
 msgstr "Onverwachte fout"
 
 #: src/components/Calendar/index.tsx
+#: src/components/Common/MediaCard/MediaModal/MediaStoragePanel.tsx
 msgid "Unknown"
 msgstr "Onbekend"
 

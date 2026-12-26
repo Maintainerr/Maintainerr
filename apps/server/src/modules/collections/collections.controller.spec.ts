@@ -51,6 +51,7 @@ describe('CollectionsController', () => {
   const collectionWorkerService = {
     isRunning: jest.fn(),
     execute: jest.fn(),
+    executeForCollection: jest.fn(),
   } as unknown as jest.Mocked<CollectionWorkerService>;
 
   const executionLock = {
@@ -639,5 +640,27 @@ describe('CollectionsController', () => {
         collectionPosterService.refreshCollectionOnMediaServer,
       ).toHaveBeenCalledWith('remote-id');
     });
+  });
+
+  it('hands only that collection to the handler, and not while it runs', async () => {
+    const collection = createCollection({ id: 7 });
+    collectionsService.getCollectionRecord.mockImplementation(async (id) =>
+      id === 7 ? collection : null,
+    );
+    collectionWorkerService.executeForCollection.mockResolvedValue();
+
+    await controller.handleOneCollection(7);
+    await expect(controller.handleOneCollection(8)).rejects.toBeInstanceOf(
+      NotFoundException,
+    );
+    collectionWorkerService.isRunning.mockReturnValue(true);
+    await expect(controller.handleOneCollection(7)).rejects.toMatchObject({
+      status: 409,
+    });
+
+    expect(collectionWorkerService.executeForCollection.mock.calls).toEqual([
+      [collection],
+    ]);
+    expect(collectionWorkerService.execute).not.toHaveBeenCalled();
   });
 });

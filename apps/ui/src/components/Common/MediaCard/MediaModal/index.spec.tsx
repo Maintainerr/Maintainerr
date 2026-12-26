@@ -859,6 +859,24 @@ describe('MediaModal', () => {
     expect(await screen.findByText('alice')).toBeTruthy()
   })
 
+  it('shows the size and the file of the opened item', async () => {
+    const files = [{ path: '/movies/Sample.mkv', sizeBytes: 1024 ** 3 }]
+    getApiHandlerMock.mockImplementation((path: string) =>
+      Promise.resolve(
+        path === '/media-server/meta/94'
+          ? { type: 'movie', mediaSources: [{ id: 'a', duration: 0, files }] }
+          : {},
+      ),
+    )
+
+    render(
+      <MediaModal onClose={() => {}} id={94} mediaType="movie" title="Movie" />,
+    )
+
+    expect(await screen.findByText('/movies/Sample.mkv')).toBeTruthy()
+    expect(screen.getByText('1.00 GB')).toBeTruthy()
+  })
+
   it('cancels its pending reads when it closes', async () => {
     const pending = (path: string) =>
       path.startsWith('/seerr/') || path.startsWith('/tracearr/')
