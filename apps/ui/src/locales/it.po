@@ -820,7 +820,7 @@ msgstr "Raccolta {collectionId}"
 msgid "Collection Handler"
 msgstr "Gestione raccolte"
 
-#: src/pages/CollectionsListPage.tsx
+#: src/utils/handleCollections.ts
 msgid "Collection handling is already running."
 msgstr "L'elaborazione delle raccolte è già in corso."
 
@@ -1671,7 +1671,7 @@ msgstr "Impossibile inviare la notifica."
 msgid "Failed to import template"
 msgstr "Impossibile importare il modello"
 
-#: src/pages/CollectionsListPage.tsx
+#: src/utils/handleCollections.ts
 msgid "Failed to initiate collection handling."
 msgstr "Impossibile avviare l'elaborazione delle raccolte."
 
@@ -1932,6 +1932,10 @@ msgstr "Vai alla panoramica"
 msgid "Got it"
 msgstr "Ho capito"
 
+#: src/components/Collection/CollectionDetail/HandleCollectionButton.tsx
+msgid "Handle Collection"
+msgstr ""
+
 #: src/components/Collection/CollectionOverview/index.tsx
 msgid "Handle Collections"
 msgstr "Elabora raccolte"
@@ -2034,7 +2038,7 @@ msgstr "Inattivo"
 msgid "Info"
 msgstr "Info"
 
-#: src/pages/CollectionsListPage.tsx
+#: src/utils/handleCollections.ts
 msgid "Initiated collection handling in the background."
 msgstr "Elaborazione delle raccolte avviata in background."
 
@@ -3368,6 +3372,10 @@ msgstr "Esegui l'azione della raccolta"
 #: src/components/Settings/Overlays/index.tsx
 msgid "Running"
 msgstr "In esecuzione"
+
+#: src/components/Collection/CollectionDetail/HandleCollectionButton.tsx
+msgid "Runs the collection action on the items in this collection whose countdown has ended."
+msgstr ""
 
 #: src/components/Rules/RuleGroup/AddModal/index.tsx
 msgid "Save"

@@ -820,7 +820,7 @@ msgstr "Collectie {collectionId}"
 msgid "Collection Handler"
 msgstr "Collectie afhandeling"
 
-#: src/pages/CollectionsListPage.tsx
+#: src/utils/handleCollections.ts
 msgid "Collection handling is already running."
 msgstr "Collectieverwerking is al actief."
 
@@ -1671,7 +1671,7 @@ msgstr "Verzenden van melding mislukt."
 msgid "Failed to import template"
 msgstr "Importeren van sjabloon mislukt"
 
-#: src/pages/CollectionsListPage.tsx
+#: src/utils/handleCollections.ts
 msgid "Failed to initiate collection handling."
 msgstr "Starten van collectieverwerking mislukt."
 
@@ -1932,6 +1932,10 @@ msgstr "Ga naar overzicht"
 msgid "Got it"
 msgstr "Begrepen"
 
+#: src/components/Collection/CollectionDetail/HandleCollectionButton.tsx
+msgid "Handle Collection"
+msgstr ""
+
 #: src/components/Collection/CollectionOverview/index.tsx
 msgid "Handle Collections"
 msgstr "Collecties verwerken"
@@ -2034,7 +2038,7 @@ msgstr "Inactief"
 msgid "Info"
 msgstr "Info"
 
-#: src/pages/CollectionsListPage.tsx
+#: src/utils/handleCollections.ts
 msgid "Initiated collection handling in the background."
 msgstr "Collectieverwerking op de achtergrond gestart."
 
@@ -3368,6 +3372,10 @@ msgstr "Voer de collectie-actie uit"
 #: src/components/Settings/Overlays/index.tsx
 msgid "Running"
 msgstr "Bezig met uitvoeren"
+
+#: src/components/Collection/CollectionDetail/HandleCollectionButton.tsx
+msgid "Runs the collection action on the items in this collection whose countdown has ended."
+msgstr ""
 
 #: src/components/Rules/RuleGroup/AddModal/index.tsx
 msgid "Save"
