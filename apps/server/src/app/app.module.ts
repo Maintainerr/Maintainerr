@@ -37,6 +37,7 @@ import { SettingsDataService } from '../modules/settings/settings-data.service';
 import { StorageMetricsModule } from '../modules/storage-metrics/storage-metrics.module';
 import { TelemetryModule } from '../modules/telemetry/telemetry.module';
 import { VersionModule } from '../modules/version/version.module';
+import { WatchStatsSortModule } from '../modules/watch-stats/watch-stats-sort.module';
 import { AppController } from './app.controller';
 import { HealthController } from './health.controller';
 import { HealthService } from './health.service';
@@ -73,6 +74,7 @@ import { resolveUiRootPath } from './config/uiPath';
     StorageMetricsModule,
     TelemetryModule,
     VersionModule,
+    WatchStatsSortModule,
     ServeStaticModule.forRootAsync({
       useFactory: () => {
         if (process.env.NODE_ENV !== 'production') {

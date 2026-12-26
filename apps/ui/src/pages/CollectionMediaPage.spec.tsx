@@ -50,6 +50,12 @@ vi.mock('../hooks/useMediaServerType', () => ({
   useMediaServerType: vi.fn(),
 }))
 
+let tracearrUrl: string | undefined
+
+vi.mock('../api/settings', () => ({
+  useSettings: () => ({ data: { tracearr_url: tracearrUrl } }),
+}))
+
 vi.mock('react-toastify', () => ({
   toast: { success: vi.fn(), error: vi.fn() },
 }))
@@ -156,6 +162,7 @@ describe('CollectionMediaPage', () => {
     const getApiHandlerMock = vi.mocked(GetApiHandler)
 
     beforeEach(() => {
+      tracearrUrl = undefined
       getApiHandlerMock.mockReset()
       submittedOutcome = {
         action: 'exclusion-add',
@@ -211,6 +218,38 @@ describe('CollectionMediaPage', () => {
       fireEvent.change(sort, { target: { value: '' } })
 
       expect(await screen.findByText('Item latest')).toBeTruthy()
+    })
+
+    // Tracearr ranks the whole collection on the server; the page shows its
+    // order as it comes.
+    it('shows the collection in the order Tracearr ranks it', async () => {
+      tracearrUrl = 'http://tracearr:3000'
+      getApiHandlerMock.mockImplementation(async (path: string) => {
+        if (path === '/collections/media/42/content/1?size=30') {
+          return { totalSize: 3, items: ['a', 'b', 'c'].map(buildMediaItem) }
+        }
+        if (
+          path ===
+          '/watch-stats/collections/42/media/1?size=30&sort=tracearrPlays&sortOrder=desc'
+        ) {
+          return { totalSize: 3, items: ['c', 'a', 'b'].map(buildMediaItem) }
+        }
+        return { totalSize: 3, items: [] }
+      })
+      render(<CollectionMediaPage />)
+      await screen.findByText('Item a')
+
+      fireEvent.change(screen.getByRole('combobox'), {
+        target: { value: 'tracearrPlays.desc' },
+      })
+
+      await waitFor(() =>
+        expect(
+          [...screen.getByTestId('collection-media-items').children].map(
+            (row) => row.firstChild?.textContent,
+          ),
+        ).toEqual(['Item c', 'Item a', 'Item b']),
+      )
     })
 
     // The item leaves this collection, and the grid holds its own state, so

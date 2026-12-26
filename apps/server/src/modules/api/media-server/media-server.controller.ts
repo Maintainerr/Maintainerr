@@ -42,13 +42,10 @@ import { MediaServerSetupGuard } from './guards';
 import { MediaItemEnrichmentService } from './media-item-enrichment.service';
 import { MediaServerFactory } from './media-server.factory';
 import { IMediaServerService } from './media-server.interface';
+import { readWholeLibrary } from './library-contents.util';
 
 const mediaLibrarySortQuerySchema = z.enum(mediaLibrarySortFields).optional();
 const mediaSortOrderQuerySchema = z.enum(mediaSortOrders).optional();
-const maintainerrServerSortBatchSize = 250;
-const maintainerrServerSortWarnThreshold = 5000;
-// ~2KB per MediaItem in V8 heap. 15,000 items ≈ 60MB with sort copy overhead.
-const maintainerrServerSortHardCap = 15000;
 
 interface OverviewBootstrapResult {
   libraries: MediaLibrary[];
@@ -169,58 +166,13 @@ export class MediaServerController {
       };
     }
 
-    const allItems: MediaItem[] = [];
-    const seenIds = new Set<string>();
-    let nextOffset = 0;
-    let totalSize = 0;
-
-    while (nextOffset === 0 || allItems.length < totalSize) {
-      const result = await mediaServer.getLibraryContents(libraryId, {
-        offset: nextOffset,
-        limit: maintainerrServerSortBatchSize,
-        type,
-        sort: 'title',
-        sortOrder: 'asc',
-      });
-
-      totalSize = result.totalSize;
-
-      if (nextOffset === 0 && totalSize > maintainerrServerSortWarnThreshold) {
-        this.logger.warn(
-          `Status-sorted library request for ${libraryId} (${sort}.${sortOrder ?? 'asc'}) requires fetching ${totalSize} items before paging.`,
-        );
-      }
-
-      if (!result.items.length) {
-        // A grouped library can answer a whole window with rows of a kind the
-        // query did not ask for, which the adapter drops (#3550), so an empty
-        // page mid-library is not the end of it. Skip that window and keep
-        // walking; only a page at or past the end stops the loop.
-        if (nextOffset + maintainerrServerSortBatchSize >= totalSize) {
-          break;
-        }
-        nextOffset += maintainerrServerSortBatchSize;
-        continue;
-      }
-
-      // Adapters drop rows of a kind the query did not ask for (#3550), so a
-      // page can come back short. Resuming where the rows ended never skips
-      // items; the overlap that costs is dropped here.
-      for (const item of result.items) {
-        if (!seenIds.has(item.id)) {
-          seenIds.add(item.id);
-          allItems.push(item);
-        }
-      }
-      nextOffset += result.items.length;
-
-      if (allItems.length >= maintainerrServerSortHardCap) {
-        this.logger.warn(
-          `Status-sorted library request for ${libraryId} hit the ${maintainerrServerSortHardCap} item cap (library has ${totalSize} items). Results will be partial.`,
-        );
-        break;
-      }
-    }
+    const allItems = await readWholeLibrary(
+      mediaServer,
+      libraryId,
+      type,
+      `${sort}.${sortOrder ?? 'asc'}`,
+      this.logger,
+    );
 
     const enrichedItems = await this.enrichItems(allItems);
     const sortedItems = [...enrichedItems].sort((leftItem, rightItem) =>

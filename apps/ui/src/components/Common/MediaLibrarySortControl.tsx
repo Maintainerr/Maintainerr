@@ -8,6 +8,8 @@ import {
   type MediaLibrarySortKey,
   type MediaLibrarySortParams,
   type MediaSortOrder,
+  type WatchStatsSortField,
+  watchStatsSortFields,
 } from '@maintainerr/contracts'
 import { useState } from 'react'
 import { Select } from '../Forms/Select'
@@ -179,6 +181,51 @@ export const getCollectionSortConfig = (
         label: defaultLabel ?? globalT`Recently Excluded`,
       },
       ...getMediaLibrarySortOptions(libraryType, { includeStudioSort }),
+    ],
+  }
+}
+
+export interface WatchStatsSortParams {
+  sort: WatchStatsSortField
+  sortOrder: MediaSortOrder
+}
+
+export const isWatchStatsSort = (
+  sortParams: SortParams | undefined,
+): sortParams is WatchStatsSortParams =>
+  (watchStatsSortFields as readonly string[]).includes(sortParams?.sort ?? '')
+
+/**
+ * Appends the sorts by Tracearr's totals. Those listings come from the
+ * server's watch-stats endpoint instead.
+ */
+export const withWatchStatsSortOptions = <TSortParams extends SortParams>(
+  config: SortConfig<TSortParams>,
+  tracearr: boolean,
+): SortConfig<TSortParams | WatchStatsSortParams> => {
+  if (!tracearr) return config
+  // A product name is never translated, so it rides in as a placeholder.
+  const service = 'Tracearr'
+  return {
+    defaultValue: config.defaultValue,
+    options: [
+      ...config.options,
+      createSortOption<WatchStatsSortField>(
+        'tracearrPlays.desc',
+        globalT`Most Played (${service})`,
+      ),
+      createSortOption<WatchStatsSortField>(
+        'tracearrPlays.asc',
+        globalT`Least Played (${service})`,
+      ),
+      createSortOption<WatchStatsSortField>(
+        'tracearrWatchTime.desc',
+        globalT`Most Watch Time (${service})`,
+      ),
+      createSortOption<WatchStatsSortField>(
+        'tracearrWatchTime.asc',
+        globalT`Least Watch Time (${service})`,
+      ),
     ],
   }
 }

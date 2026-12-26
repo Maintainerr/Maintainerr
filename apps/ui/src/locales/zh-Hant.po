@@ -2164,6 +2164,14 @@ msgid "Layers"
 msgstr "圖層"
 
 #: src/components/Common/MediaLibrarySortControl.tsx
+msgid "Least Played ({service})"
+msgstr ""
+
+#: src/components/Common/MediaLibrarySortControl.tsx
+msgid "Least Watch Time ({service})"
+msgstr ""
+
+#: src/components/Common/MediaLibrarySortControl.tsx
 msgid "Least Watched"
 msgstr "觀看次數最少"
 
@@ -2477,6 +2485,14 @@ msgstr "缺少 Plex 用戶端識別碼，請重新整理頁面後重試。"
 #: src/components/Calendar/index.tsx
 msgid "Month"
 msgstr "月"
+
+#: src/components/Common/MediaLibrarySortControl.tsx
+msgid "Most Played ({service})"
+msgstr ""
+
+#: src/components/Common/MediaLibrarySortControl.tsx
+msgid "Most Watch Time ({service})"
+msgstr ""
 
 #: src/components/Common/MediaLibrarySortControl.tsx
 msgid "Most Watched"

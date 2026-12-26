@@ -112,7 +112,7 @@ const compareByDisplayHierarchy = (
 // end regardless of direction - sorting "oldest air date first" must not put
 // an item with no air date ahead of one from 1995; and (2) within-group ties
 // fall back to the show-aware title order so the listing stays stable A→Z.
-const compareNumericWithTitleFallback = (
+export const compareNumericWithTitleFallback = (
   leftItem: MediaItem,
   rightItem: MediaItem,
   getValue: (item: MediaItem) => number | undefined,
