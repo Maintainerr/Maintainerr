@@ -206,22 +206,75 @@ export class MetadataService {
   }
 
   public async resolveLookupCandidates(
-    mediaServerId: string,
+    source: string | MediaItem,
     lookupPolicy: MetadataLookupPolicy,
     fallbackIds: Partial<ProviderIds> = {},
   ): Promise<MetadataLookupCandidate[]> {
-    const resolvedIds = await this.resolveIdsWithLookupPolicy(
-      mediaServerId,
-      lookupPolicy,
-    );
+    const item = await this.readResolutionItem(source);
+    const resolvedIds = item
+      ? await this.resolveIdsFromMediaItemWithLookupPolicy(item, lookupPolicy)
+      : undefined;
 
     return this.buildLookupCandidatesWithPolicy(
       {
-        ...fallbackIds,
+        ...(resolvedIds || !item
+          ? fallbackIds
+          : this.withoutContradictedIds(item, fallbackIds)),
         ...resolvedIds,
       },
       lookupPolicy,
     );
+  }
+
+  /**
+   * The item an id lookup starts from: an episode's or season's show. `source`
+   * is the id of an item, or that starting item when its caller has read it.
+   */
+  private async readResolutionItem(
+    source: string | MediaItem,
+  ): Promise<MediaItem | undefined> {
+    if (typeof source !== 'string') return source;
+    const mediaServerId = source;
+    try {
+      const mediaServer = await this.mediaServerFactory.getService();
+      const mediaItem = await mediaServer.getMetadata(mediaServerId);
+
+      if (!mediaItem) {
+        this.logger.warn(
+          `Failed to fetch metadata for media server item: ${mediaServerId}`,
+        );
+        return undefined;
+      }
+
+      return await this.getHierarchyResolutionItem(mediaItem, mediaServerId);
+    } catch (error) {
+      this.logger.warn(`Failed to resolve IDs for ${mediaServerId}`);
+      this.logger.debug(error);
+      return undefined;
+    }
+  }
+
+  /**
+   * A member's cached ids are from when it joined its collection. An item
+   * matched to another title since names another id, and then a failed lookup
+   * may only use the cached ids it repeats. A season or episode read without
+   * its show cannot speak for the show's ids.
+   */
+  private withoutContradictedIds(
+    item: MediaItem,
+    cachedIds: Partial<ProviderIds>,
+  ): Partial<ProviderIds> {
+    if (item.type !== 'movie' && item.type !== 'show') {
+      return cachedIds;
+    }
+
+    const ownIds = this.extractDirectIds(item);
+    const named = Object.entries(cachedIds).filter(
+      ([key, id]) => id != null && ownIds[key] !== undefined,
+    );
+    return named.every(([key, id]) => ownIds[key] === id)
+      ? cachedIds
+      : Object.fromEntries(named.filter(([key, id]) => ownIds[key] === id));
   }
 
   public async resolveLookupCandidatesFromMediaItem(
@@ -244,13 +297,13 @@ export class MetadataService {
   }
 
   public async resolveLookupCandidatesForService(
-    mediaServerId: string,
+    source: string | MediaItem,
     service: string,
     fallbackIds: Partial<ProviderIds> = {},
     arrLibrary?: ArrLibrary,
   ): Promise<MetadataLookupCandidate[]> {
     return this.resolveLookupCandidates(
-      mediaServerId,
+      source,
       {
         ...this.getLookupPolicyForService(service),
         arr: arrLibrary && { library: arrLibrary, cachedIds: fallbackIds },
@@ -521,17 +574,17 @@ export class MetadataService {
   }
 
   async resolveIdsForService(
-    mediaServerId: string,
+    source: string | MediaItem,
     service: string,
   ): Promise<ResolvedMediaIds | undefined> {
     return this.resolveIdsWithLookupPolicy(
-      mediaServerId,
+      source,
       this.getLookupPolicyForService(service),
     );
   }
 
   public async resolveIdsWithLookupPolicy(
-    mediaServerId: string,
+    source: string | MediaItem,
     lookupPolicy: MetadataLookupPolicy,
   ): Promise<ResolvedMediaIds | undefined> {
     const { providerKeys, hasExplicitRestriction } =
@@ -541,29 +594,10 @@ export class MetadataService {
       return undefined;
     }
 
-    try {
-      const mediaServer = await this.mediaServerFactory.getService();
-      const mediaItem = await mediaServer.getMetadata(mediaServerId);
-
-      if (!mediaItem) {
-        this.logger.warn(
-          `Failed to fetch metadata for media server item: ${mediaServerId}`,
-        );
-        return undefined;
-      }
-
-      return this.resolveIdsFromHierarchyMediaItemInternal(
-        mediaItem,
-        providerKeys,
-        lookupPolicy.providerMatchMode ?? 'any',
-        mediaServerId,
-        lookupPolicy.arr,
-      );
-    } catch (error) {
-      this.logger.warn(`Failed to resolve IDs for ${mediaServerId}`);
-      this.logger.debug(error);
-      return undefined;
-    }
+    const item = await this.readResolutionItem(source);
+    return item
+      ? this.resolveIdsFromMediaItemWithLookupPolicy(item, lookupPolicy)
+      : undefined;
   }
 
   async resolveIdsFromHierarchyMediaItem(

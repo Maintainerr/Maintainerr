@@ -165,19 +165,22 @@ export class SettingsController {
   deletePlexApiAuth() {
     return this.settingsOperationsService.deletePlexApiAuth();
   }
+  // sent, the body before the schema tidies it, shows what GET gave unchanged.
   @Post()
   updateSettings(
     @Body(new ZodValidationPipe(settingsUpdateSchema))
     payload: SettingsUpdate,
+    @Body() sent: Record<string, unknown>,
   ) {
-    return this.settingsOperationsService.updateSettings(payload);
+    return this.settingsOperationsService.updateSettings(payload, sent);
   }
   @Patch()
   patchSettings(
     @Body(new ZodValidationPipe(settingsUpdateSchema))
     payload: SettingsUpdate,
+    @Body() sent: Record<string, unknown>,
   ) {
-    return this.settingsOperationsService.patchSettings(payload);
+    return this.settingsOperationsService.patchSettings(payload, sent);
   }
   @Post('/plex/token')
   updateAuthToken(

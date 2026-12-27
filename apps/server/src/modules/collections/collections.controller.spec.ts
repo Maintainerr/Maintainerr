@@ -51,6 +51,7 @@ describe('CollectionsController', () => {
   const collectionWorkerService = {
     isRunning: jest.fn(),
     execute: jest.fn(),
+    executeForCollection: jest.fn(),
   } as unknown as jest.Mocked<CollectionWorkerService>;
 
   const executionLock = {
@@ -60,6 +61,7 @@ describe('CollectionsController', () => {
   } as unknown as jest.Mocked<ExecutionLockService>;
 
   const collectionHandler = {
+    forgetFormerMatches: jest.fn(),
     handleMedia: jest.fn(),
   } as unknown as jest.Mocked<CollectionHandler>;
 
@@ -167,6 +169,40 @@ describe('CollectionsController', () => {
       expect(collectionsService[write]).not.toHaveBeenCalled();
     },
   );
+
+  it('answers 500 when the update fails', async () => {
+    collectionsService.getCollectionRecord.mockResolvedValue(
+      createCollection({ id: 42 }),
+    );
+    collectionsService.updateCollection.mockResolvedValueOnce(undefined);
+
+    await expect(
+      controller.updateCollection({
+        ...episodeCollection,
+        type: 'movie',
+        arrAction: ServarrAction.DO_NOTHING,
+        id: 42,
+      }),
+    ).rejects.toMatchObject({ status: 500 });
+  });
+
+  // No editor offers it, but API clients sent it before #4146 refused it, and
+  // Radarr's handler runs it as Delete. The check is shared by every save path.
+  it("saves Radarr's unmonitor and delete existing on a movie collection as sent", async () => {
+    await controller.createCollection({
+      collection: {
+        ...episodeCollection,
+        type: 'movie',
+        libraryId: '1',
+        title: 'Movies',
+        radarrSettingsId: 1,
+      },
+    });
+
+    expect(
+      collectionsService.createCollectionWithChildren.mock.calls[0][0],
+    ).toMatchObject({ arrAction: ServarrAction.UNMONITOR_DELETE_EXISTING });
+  });
 
   it('allows manual removal actions without a collection id', async () => {
     collectionsService.MediaCollectionActionWithContext.mockResolvedValue({
@@ -381,6 +417,27 @@ describe('CollectionsController', () => {
     );
   });
 
+  it('drops a former match before it handles a collection item', async () => {
+    const collection = createCollection();
+    const media = createCollectionMedia(collection);
+    collectionsService.getCollectionRecord.mockResolvedValue(collection);
+    collectionsService.getCollectionMediaRecord.mockResolvedValue(media);
+    collectionHandler.handleMedia.mockImplementation(async () => {
+      expect(collectionHandler.forgetFormerMatches).toHaveBeenCalledWith(
+        collection,
+        [media],
+      );
+      return 'handled';
+    });
+
+    await controller.handleCollectionMedia({
+      collectionId: collection.id,
+      mediaId: media.mediaServerId,
+    });
+
+    expect(collectionHandler.handleMedia).toHaveBeenCalled();
+  });
+
   it('rejects item handling when the shared execution lock is already held', async () => {
     const collection = createCollection();
     const media = createCollectionMedia(collection);
@@ -583,5 +640,27 @@ describe('CollectionsController', () => {
         collectionPosterService.refreshCollectionOnMediaServer,
       ).toHaveBeenCalledWith('remote-id');
     });
+  });
+
+  it('hands only that collection to the handler, and not while it runs', async () => {
+    const collection = createCollection({ id: 7 });
+    collectionsService.getCollectionRecord.mockImplementation(async (id) =>
+      id === 7 ? collection : null,
+    );
+    collectionWorkerService.executeForCollection.mockResolvedValue();
+
+    await controller.handleOneCollection(7);
+    await expect(controller.handleOneCollection(8)).rejects.toBeInstanceOf(
+      NotFoundException,
+    );
+    collectionWorkerService.isRunning.mockReturnValue(true);
+    await expect(controller.handleOneCollection(7)).rejects.toMatchObject({
+      status: 409,
+    });
+
+    expect(collectionWorkerService.executeForCollection.mock.calls).toEqual([
+      [collection],
+    ]);
+    expect(collectionWorkerService.execute).not.toHaveBeenCalled();
   });
 });

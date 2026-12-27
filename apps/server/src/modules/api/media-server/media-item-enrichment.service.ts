@@ -7,7 +7,10 @@ import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { chunk } from 'lodash';
 import { In, IsNull, Not, Repository } from 'typeorm';
-import { CollectionMedia } from '../../collections/entities/collection_media.entities';
+import {
+  CollectionMedia,
+  isCollectionMediaAddedByHand,
+} from '../../collections/entities/collection_media.entities';
 import { Exclusion } from '../../rules/entities/exclusion.entities';
 import { RuleGroup } from '../../rules/entities/rule-group.entities';
 
@@ -26,6 +29,33 @@ interface CollectionMembership {
 // each of them twice. 2048 leaves that widest read 8x of headroom, and measured
 // flat against 500 through 16000 - the sweep costs per row, not per query.
 export const ENRICHMENT_ID_CHUNK = 2048;
+
+const childrenOf = (id: string): string => `${id}/children`;
+
+/**
+ * Where an exclusion shows: on its item, on the item its request started
+ * from, and on the children the rule cascade passes it down to (#2858). A
+ * typed row's parent passes nothing down: that would mark every episode of a
+ * show when one of them is excluded through it.
+ */
+const showsOn = ({ mediaServerId, parent, type }: Exclusion): string[] => {
+  const cascadesFrom = type == null ? parent : mediaServerId;
+  return [
+    mediaServerId,
+    parent,
+    cascadesFrom && childrenOf(cascadesFrom),
+  ].filter((id): id is string => Boolean(id));
+};
+
+type RelatedItem = Pick<MediaItem, 'id' | 'parentId' | 'grandparentId'>;
+
+/** The ids under which an exclusion that shows on the item is found. */
+const exclusionIdsOf = (item: RelatedItem): string[] => [
+  item.id,
+  ...[item.parentId, item.grandparentId]
+    .filter((id): id is string => Boolean(id))
+    .map(childrenOf),
+];
 
 @Injectable()
 export class MediaItemEnrichmentService {
@@ -64,14 +94,11 @@ export class MediaItemEnrichmentService {
     ]);
 
     return items.map((item) => {
-      const itemRelationIds = [
-        item.id,
-        item.parentId,
-        item.grandparentId,
-      ].filter((id): id is string => Boolean(id));
-      const exclusion = itemRelationIds
+      const exclusions = exclusionIdsOf(item)
         .map((id) => exclusionMap.get(id))
-        .find((value): value is ExclusionState => value !== undefined);
+        .filter((value): value is ExclusionState => value !== undefined);
+      const exclusion =
+        exclusions.find(({ type }) => type === 'global') ?? exclusions[0];
       const isManuallyIncluded = membership.manuallyIncludedIds.has(item.id);
       const collections = membership.collectionTitles.get(item.id);
 
@@ -98,7 +125,7 @@ export class MediaItemEnrichmentService {
   }
 
   async getMaintainerrStatusDetails(
-    item: Pick<MediaItem, 'id' | 'parentId' | 'grandparentId'>,
+    item: RelatedItem,
   ): Promise<MaintainerrMediaStatusDetails> {
     const relationIds = Array.from(
       new Set(
@@ -132,8 +159,10 @@ export class MediaItemEnrichmentService {
     ]);
 
     return {
-      excludedFrom: await this.buildExcludedFromEntries(exclusions),
-      manuallyAddedTo: this.buildManualCollectionEntries(manualCollectionMedia),
+      excludedFrom: await this.buildExcludedFromEntries(exclusions, item),
+      manuallyAddedTo: this.buildManualCollectionEntries(
+        manualCollectionMedia.filter(isCollectionMediaAddedByHand),
+      ),
     };
   }
 
@@ -160,14 +189,12 @@ export class MediaItemEnrichmentService {
         type: exclusion.ruleGroupId == null ? 'global' : 'specific',
       };
 
-      [exclusion.mediaServerId, exclusion.parent]
-        .filter((id): id is string => Boolean(id))
-        .forEach((id) => {
-          const existingState = map.get(id);
-          if (!existingState || state.type === 'global') {
-            map.set(id, state);
-          }
-        });
+      showsOn(exclusion).forEach((id) => {
+        const existingState = map.get(id);
+        if (!existingState || state.type === 'global') {
+          map.set(id, state);
+        }
+      });
     });
 
     return map;
@@ -196,7 +223,7 @@ export class MediaItemEnrichmentService {
         return;
       }
 
-      if (item.manualMembershipSource != null) {
+      if (isCollectionMediaAddedByHand(item)) {
         manuallyIncludedIds.add(item.mediaServerId);
       }
 
@@ -223,10 +250,19 @@ export class MediaItemEnrichmentService {
 
   private async buildExcludedFromEntries(
     exclusions: Exclusion[],
+    item: RelatedItem,
   ): Promise<MaintainerrMediaStatusEntry[]> {
     const entries: MaintainerrMediaStatusEntry[] = [];
+    const itemIds = exclusionIdsOf(item);
+    const shownRuleGroupIds = new Set(
+      exclusions
+        .filter((exclusion) =>
+          showsOn(exclusion).some((id) => itemIds.includes(id)),
+        )
+        .map((exclusion) => exclusion.ruleGroupId ?? null),
+    );
 
-    if (exclusions.some((exclusion) => exclusion.ruleGroupId == null)) {
+    if (shownRuleGroupIds.has(null)) {
       entries.push({ label: 'Global' });
     }
 
@@ -263,6 +299,7 @@ export class MediaItemEnrichmentService {
           targetPath: collection?.id
             ? `/collections/${collection.id}/exclusions`
             : `/rules/edit/${ruleGroupId}`,
+          ...(shownRuleGroupIds.has(ruleGroupId) ? {} : { onOtherItem: true }),
         } satisfies MaintainerrMediaStatusEntry;
       })
       .sort((leftItem, rightItem) =>

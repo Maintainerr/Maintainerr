@@ -1,5 +1,5 @@
 import { Mocked, TestBed } from '@suites/unit';
-import { MediaItemType } from '@maintainerr/contracts';
+import { MediaItem, MediaItemType } from '@maintainerr/contracts';
 import {
   createCollection,
   createCollectionMediaWithMetadata,
@@ -250,6 +250,100 @@ describe('SportarrActionHandler', () => {
     await expect(handler.handleAction(collection, media)).resolves.toBe(false);
     expect(mockClient.getLeagueByExternalId).not.toHaveBeenCalled();
     expect(mockClient.deleteLeague).not.toHaveBeenCalled();
+  });
+
+  // Each member stored the F1 alias when it joined; its show was matched anew
+  // since.
+  it.each<[string, MediaItemType, Partial<MediaItem>, string[], unknown[]]>([
+    ['a show', 'show', {}, ['lg-000030'], ['league 4']],
+    ['a show without a league now', 'show', {}, [], []],
+    [
+      'a season',
+      'season',
+      { parentId: 'show-1', index: 1 },
+      ['lg-000030'],
+      [411, 412],
+    ],
+    [
+      'an episode',
+      'episode',
+      {
+        parentId: 'season-1',
+        grandparentId: 'show-1',
+        parentIndex: 1,
+        index: 2,
+      },
+      ['lg-000030'],
+      [412],
+    ],
+  ])(
+    'goes by the league the show is matched to now: %s',
+    async (_, type, item, sportarr, deleted) => {
+      const collection = createCollection({
+        arrAction: ServarrAction.DELETE,
+        type,
+        sportarrSettingsId: 1,
+      });
+      const media = createCollectionMediaWithMetadata(collection, {
+        tvdbId: F1_ALIAS,
+      });
+      const show = createMediaItem({ type: 'show', providerIds: { sportarr } });
+      mockMediaServer.getMetadata.mockImplementation(
+        async (id: string) =>
+          ({
+            'show-1': show,
+            'season-1': createMediaItem({ type: 'season' }),
+            [media.mediaServerId]:
+              type === 'show' ? show : createMediaItem({ type, ...item }),
+          })[id],
+      );
+      mockClient.getLeagueByExternalId.mockImplementation(
+        async (externalId: string) =>
+          externalId === 'lg-000030' ? { ...league, id: 4 } : league,
+      );
+      mockClient.getLeagueEvents.mockImplementation(async (leagueId: number) =>
+        [1, 2].map((number) => ({
+          id: leagueId * 100 + 10 + number,
+          seasonNumber: 1,
+          season: '2026',
+          episodeNumber: number,
+          title: 'An event',
+          hasFile: true,
+        })),
+      );
+
+      await expect(handler.handleAction(collection, media)).resolves.toBe(
+        deleted.length > 0,
+      );
+      expect([
+        ...mockClient.deleteLeague.mock.calls.map(([id]) => `league ${id}`),
+        ...mockClient.deleteEventFiles.mock.calls.map(([id]) => id),
+      ]).toEqual(deleted);
+    },
+  );
+
+  it('goes by the item and show that were checked, or by the stored league', async () => {
+    const collection = createCollection({
+      arrAction: ServarrAction.DELETE,
+      type: 'episode',
+      sportarrSettingsId: 1,
+    });
+    const media = createCollectionMediaWithMetadata(collection, {
+      tvdbId: F1_ALIAS,
+    });
+    const item = createMediaItem({ type: 'episode', parentIndex: 1, index: 2 });
+    const providerIds = { sportarr: ['lg-000030'] };
+    const show = createMediaItem({ type: 'show', providerIds });
+    mockClient.getLeagueEvents.mockResolvedValue([
+      { id: 30, seasonNumber: 1, episodeNumber: 2 },
+    ]);
+
+    await handler.handleAction(collection, media, { item, show });
+    await handler.handleAction(collection, media, {}); // it is gone
+
+    const leagues = mockClient.getLeagueByExternalId.mock.calls;
+    expect(leagues).toEqual([['lg-000030'], [F1_EXTERNAL_ID]]);
+    expect(mockClient.deleteEventFiles.mock.calls).toEqual([[30]]);
   });
 
   it('fails closed when the league lookup errors transiently', async () => {

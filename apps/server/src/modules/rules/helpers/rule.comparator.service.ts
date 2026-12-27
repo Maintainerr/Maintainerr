@@ -1,4 +1,5 @@
 import {
+  ARR_DISKSPACE_PROPERTIES,
   IComparisonStatistics,
   MediaServerType,
   IRuleComparisonResult,
@@ -315,7 +316,8 @@ export class RuleComparatorService {
         ? !firstValTransient
         : firstVal != null &&
           !secondValTransient &&
-          (secondVal != null || rule.lastVal != null);
+          (secondVal != null ||
+            (rule.lastVal != null && !this.isDiskspaceValue(rule.lastVal)));
 
       if (shouldCompare) {
         // do action
@@ -395,6 +397,15 @@ export class RuleComparatorService {
       );
     }
     return reasons;
+  }
+
+  // A disk figure answers null when the *arr cannot size a matched disk
+  // (#4049). Compared, null would count as 0, so it fails closed instead.
+  private isDiskspaceValue(location: [number, number]): boolean {
+    const name = this.ruleConstanstService
+      .getValueIdentifier(location)
+      ?.split('.')[1];
+    return name !== undefined && ARR_DISKSPACE_PROPERTIES.includes(name);
   }
 
   private isUnaryRuleAction(action: RulePossibility): boolean {

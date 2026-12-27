@@ -144,6 +144,7 @@ export class ValueGetterService {
           libItem,
           ruleGroup,
           currentRule,
+          arrLookupCache,
         );
       }
       default: {

@@ -1,6 +1,7 @@
 import {
   DISKSPACE_REMAINING_PERCENT_PROPERTY,
   DISKSPACE_REMAINING_PROPERTY,
+  DISKSPACE_TOTAL_PROPERTY,
 } from '@maintainerr/contracts';
 import { evaluateArrDiskspaceGiB } from './diskspace.utils';
 
@@ -90,6 +91,27 @@ describe('evaluateArrDiskspaceGiB', () => {
       ),
     ).resolves.toBeNull();
   });
+
+  // A mount the *arr cannot size reports a total of 0. Counted, its free space
+  // would raise the percentage and its total be missing from the sum (#4049).
+  it.each([DISKSPACE_REMAINING_PERCENT_PROPERTY, DISKSPACE_TOTAL_PROPERTY])(
+    'answers null for %s when a matched mount has no total',
+    async (property) => {
+      await expect(
+        evaluate(
+          {
+            getDiskspace: jest
+              .fn()
+              .mockResolvedValue([
+                mount('/full', 5 * GiB, 100 * GiB),
+                mount('/unsized', 1 * GiB, 0),
+              ]),
+          },
+          property,
+        ),
+      ).resolves.toBeNull();
+    },
+  );
 
   // A failed arr call read as a confirmed figure is the #3307 failure mode: the
   // rule compares against a number that was never measured, and the executor

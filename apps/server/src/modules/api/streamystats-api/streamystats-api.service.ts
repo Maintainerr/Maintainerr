@@ -179,6 +179,11 @@ export class StreamystatsApiService {
           { ...config, params: { format: 'ids' } },
           WATCHLIST_HTTP_TTL_S,
         );
+        // A failed read (undefined, as above) leaves the membership unknown:
+        // skip rather than read the list's items as on no list.
+        if (detail == null) {
+          return null;
+        }
         const detailParsed =
           streamystatsWatchlistItemIdsResponseSchema.safeParse(detail);
         if (!detailParsed.success) {

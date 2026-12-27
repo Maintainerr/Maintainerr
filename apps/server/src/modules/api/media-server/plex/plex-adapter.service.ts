@@ -1,12 +1,12 @@
 import {
   CollectionVisibilitySettings,
   CreateCollectionParams,
+  isSafeFilename,
   LibraryQueryOptions,
   MediaCollection,
   MediaItem,
   MediaItemType,
   MediaLibrary,
-  MediaPlaylist,
   MediaProviderIds,
   MediaServerFeature,
   MediaServerStatus,
@@ -218,17 +218,34 @@ export class PlexAdapterService implements IMediaServerService {
     itemId: string,
     readOptions: MediaServerReadOptions = {},
   ): Promise<MediaItem | undefined> {
-    const metadata = await (readOptions.trashState
+    const metadata = await (readOptions.trashState || readOptions.fresh
       ? this.plexApi.getMetadata(itemId, false)
       : this.plexApi.getMetadata(itemId));
     if (!metadata) return undefined;
-    const item = PlexMapper.metadataToMediaItem(metadata);
-    if (readOptions.trashState) {
+    if (!readOptions.trashState) {
+      return PlexMapper.metadataToMediaItem(metadata);
+    }
+    // A trash state it cannot read through, or another item's row, decides
+    // nothing, as a failed read. The item's own row can be left for the reads
+    // that act on it, before its episodes are read: a copy cached meanwhile is
+    // newer and stays.
+    try {
+      const item = PlexMapper.metadataToMediaItem(metadata);
+      if (String(item.id) !== itemId) {
+        throw new Error(`Plex sent item ${item.id} for ${itemId}`);
+      }
+      if (readOptions.reuseMetadata) {
+        this.plexApi.rememberMetadata(itemId, metadata);
+      }
       await this.flagTrashedShowsAndSeasons([metadata], [item], {
         abortSignal: readOptions.abortSignal,
       });
+      return item;
+    } catch (error) {
+      readOptions.abortSignal?.throwIfAborted();
+      this.logger.debug(error);
+      return undefined;
     }
-    return item;
   }
 
   async getMetadataBatch(itemIds: string[]): Promise<MediaItem[]> {
@@ -1033,26 +1050,12 @@ export class PlexAdapterService implements IMediaServerService {
     }
   }
 
-  async getWatchlistForUser(userId: string): Promise<string[]> {
-    // PlexApiService.getWatchlistIdsForUser requires both userId and username
-    // but returns PlexCommunityWatchList[] with id, key, title, type
-    // For now, we can't call this without username - log for debugging
-    this.logger.debug(
-      `getWatchlistForUser called for user ${userId}, but this method requires username which is not available`,
-    );
-    return [];
-  }
-
-  async getPlaylists(libraryId: string): Promise<MediaPlaylist[]> {
-    const playlists = await this.plexApi.getPlaylists(libraryId);
-    if (!playlists) return [];
-    return playlists.map(PlexMapper.toMediaPlaylist);
-  }
-
   async deleteFromDisk(itemId: string): Promise<void> {
-    if (!itemId || itemId.trim() === '') {
+    // One plain id, the rule poster backups use: a blank id, "." or ".."
+    // would resolve to a route other than this single-item delete.
+    if (!isSafeFilename(itemId)) {
       throw new Error(
-        'deleteFromDisk called with empty itemId - aborting to prevent unintended deletion',
+        `deleteFromDisk called with an unsafe itemId ${JSON.stringify(itemId)} - aborting to prevent unintended deletion`,
       );
     }
 

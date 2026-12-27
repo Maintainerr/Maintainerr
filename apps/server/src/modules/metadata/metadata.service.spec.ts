@@ -1058,7 +1058,7 @@ describe('MetadataService', () => {
     it.each<{
       title: string;
       arr?: string;
-      type?: 'movie' | 'show';
+      type?: 'movie' | 'show' | 'season';
       providerIds: Record<string, string[]>;
       year?: number | null;
       tmdbYear?: number;
@@ -1151,6 +1151,31 @@ describe('MetadataService', () => {
         expected: [tmdb(111)],
       },
       {
+        title: 'drops a cached id the item now names differently',
+        providerIds: { tmdb: ['771'] },
+        cached: { tmdb: 111 },
+        library: [],
+        expected: [],
+      },
+      {
+        title: 'drops the cached ids of a title the item no longer is',
+        arr: 'sonarr',
+        type: 'show',
+        providerIds: { tmdb: ['222'] },
+        cached: { tmdb: 111, tvdb: 101 },
+        library: [],
+        expected: [],
+      },
+      {
+        title: 'keeps the show ids cached for a season read without its show',
+        arr: 'sonarr',
+        type: 'season',
+        providerIds: { tvdb: ['999'] },
+        cached: { tvdb: 101 },
+        library: [],
+        expected: [{ providerKey: 'tvdb', id: 101 }],
+      },
+      {
         title: 'fails closed when the library cannot be read',
         providerIds: { imdb: ['tt0000002'] },
         library: undefined,
@@ -1189,7 +1214,8 @@ describe('MetadataService', () => {
         });
         const kind = type === 'show' ? 'tv' : 'movie';
         const { service } = createService({
-          mediaServer: { getMetadata: jest.fn().mockResolvedValue(item) },
+          // One read: a second could disagree with what the lookup saw.
+          mediaServer: { getMetadata: jest.fn().mockResolvedValueOnce(item) },
           tmdbDetails: tmdbYear
             ? { year: tmdbYear, externalIds: { tmdb: 771, type: kind } }
             : undefined,

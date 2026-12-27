@@ -394,8 +394,9 @@ export class MediaServerSwitchService {
       throw new Error('Settings not found');
     }
 
+    // Only these columns, as SettingsDataService.saveSettings writes them.
     const updatedSettings: Partial<Settings> = {
-      ...settingsDb,
+      id: settingsDb.id,
       media_server_type: targetServerType,
     };
 

@@ -1,4 +1,10 @@
-import { MediaServerType, TracearrSetting } from '@maintainerr/contracts';
+import {
+  DownloadClientType,
+  maskSecret,
+  MediaServerType,
+  settingsUpdateSchema,
+  TracearrSetting,
+} from '@maintainerr/contracts';
 import { TestBed, type Mocked } from '@suites/unit';
 import { Repository } from 'typeorm';
 import { InternalApiService } from '../api/internal-api/internal-api.service';
@@ -14,8 +20,9 @@ import { MaintainerrLogger } from '../logging/logs.service';
 import { Settings } from './entities/settings.entities';
 import { RadarrSettings } from './entities/radarr_settings.entities';
 import { SonarrSettings } from './entities/sonarr_settings.entities';
+import { SportarrSettings } from './entities/sportarr_settings.entities';
 import { SettingsOperationsService } from './settings-operations.service';
-import { SettingsDataService } from './settings-data.service';
+import { SettingsDataService, settingsRevision } from './settings-data.service';
 
 describe('SettingsOperationsService', () => {
   let service: SettingsOperationsService;
@@ -30,6 +37,9 @@ describe('SettingsOperationsService', () => {
   let internalApi: Mocked<InternalApiService>;
   let servarr: Mocked<ServarrService>;
   let logger: Mocked<MaintainerrLogger>;
+  let radarrSettingsRepo: Mocked<Repository<RadarrSettings>>;
+  let sonarrSettingsRepo: Mocked<Repository<SonarrSettings>>;
+  let sportarrSettingsRepo: Mocked<Repository<SportarrSettings>>;
 
   const createSettings = (overrides: Partial<Settings> = {}): Settings =>
     Object.assign(new Settings(), {
@@ -62,8 +72,9 @@ describe('SettingsOperationsService', () => {
     service = unit;
     settingsDataService = unitRef.get(SettingsDataService);
     settingsRepo = unitRef.get('SettingsRepository');
-    unitRef.get<Mocked<Repository<RadarrSettings>>>('RadarrSettingsRepository');
-    unitRef.get<Mocked<Repository<SonarrSettings>>>('SonarrSettingsRepository');
+    radarrSettingsRepo = unitRef.get('RadarrSettingsRepository');
+    sonarrSettingsRepo = unitRef.get('SonarrSettingsRepository');
+    sportarrSettingsRepo = unitRef.get('SportarrSettingsRepository');
     mediaServerFactory = unitRef.get(MediaServerFactory);
     plexApi = unitRef.get(PlexApiService);
     servarr = unitRef.get(ServarrService);
@@ -217,9 +228,15 @@ describe('SettingsOperationsService', () => {
       jellyfin_api_key: 'jellyfin-key',
     });
 
-    expect(settingsDataService.saveSettings).toHaveBeenCalledWith(
-      expect.objectContaining({ jellyfin_user_id: 'admin-1' }),
-    );
+    // Nothing else: written back, the row read before the connection test
+    // undid what another route saved while it ran, such as a new title.
+    expect(settingsDataService.saveSettings).toHaveBeenCalledWith({
+      jellyfin_url: 'http://jellyfin.local',
+      jellyfin_api_key: 'jellyfin-key',
+      jellyfin_user_id: 'admin-1',
+      jellyfin_server_name: null,
+      media_server_type: MediaServerType.JELLYFIN,
+    });
   });
 
   it('revokes the stored Plex token and keeps the server settings when clearing it', async () => {
@@ -240,12 +257,9 @@ describe('SettingsOperationsService', () => {
       createSettings({ plex_auth_token: null }),
     );
 
-    const response = await service.updateSettings(
-      createSettings({
-        plex_auth_token: null,
-        plex_hostname: 'plex.internal',
-      }),
-    );
+    const response = await service.updateSettings({
+      plex_hostname: 'plex.internal',
+    });
 
     expect(response).toEqual({
       status: 'NOK',
@@ -266,6 +280,183 @@ describe('SettingsOperationsService', () => {
     expect(settingsDataService.saveSettings).toHaveBeenCalledTimes(1);
   });
 
+  it('keeps a stored secret that comes back masked', async () => {
+    // A read-modify-write sends GET's masks back through the schema, maybe
+    // from a read older than the secret, or from before an upgrade, which
+    // masked a secret with the spaces around it; storing one replaced the
+    // secret with its mask, also when the secret's own dot ran into it. A
+    // blank value reads as null, as unset, so it changes nothing either.
+    const stored = createSettings({
+      plex_auth_token: 'pl.x-token-1',
+      jellyfin_api_key: 'jellyfin-key',
+      jellyfin_user_id: '  ',
+      emby_api_key: 'emby-key-12',
+      seerr_api_key: ' seerr-key',
+      ombi_api_key: 'ombi-key-2',
+      tmdb_api_key: '',
+      tvdb_api_key: '       ',
+      tracearr_api_key: ' tracearr-key ',
+      download_client_password: 'pass-word-12',
+    });
+    settingsRepo.findOne.mockResolvedValue(stored);
+    const { unit: data, unitRef } =
+      await TestBed.solitary(SettingsDataService).compile();
+    const dataRepo: Mocked<Repository<Settings>> =
+      unitRef.get('SettingsRepository');
+    dataRepo.findOne.mockResolvedValue(stored);
+    const body = settingsUpdateSchema.parse({
+      ...(await data.getPublicSettings()),
+      ombi_api_key: maskSecret('ombi-key-1'),
+      tracearr_api_key: ' tr...ey ',
+    });
+    expect(body).toMatchObject({
+      plex_auth_token: 'pl....n-1',
+      jellyfin_api_key: 'jel...key',
+      jellyfin_user_id: null,
+      emby_api_key: 'emb...-12',
+      seerr_api_key: 'see...key',
+      tmdb_api_key: null,
+      tvdb_api_key: '****',
+      tautulli_api_key: 'tau...key',
+      download_client_password: 'pas...-12',
+    });
+
+    await service.patchSettings(body);
+
+    // Nothing changed, so nothing is written, a mask least of all.
+    expect(settingsDataService.saveSettings).toHaveBeenCalledWith({});
+  });
+
+  it('keeps secrets out of the revision GET returns', async () => {
+    // GET answers without authentication, and a revision over a secret would
+    // let anyone test a guess at it.
+    const { unit: data, unitRef } =
+      await TestBed.solitary(SettingsDataService).compile();
+    const dataRepo: Mocked<Repository<Settings>> =
+      unitRef.get('SettingsRepository');
+    const revisionWith = async (password: string) => {
+      dataRepo.findOne.mockResolvedValue(
+        createSettings({ download_client_password: password }),
+      );
+      return ((await data.getPublicSettings()) as { revision: string })
+        .revision;
+    };
+
+    expect(await revisionWith('first-password')).toBe(
+      await revisionWith('second-password'),
+    );
+  });
+
+  it('takes a null as no change', async () => {
+    // GET shows null for an unset column, and a body sent again still
+    // carries it. As a clear, a null skipped the service's own route,
+    // download_client_delete_data read it as true, and init selected a
+    // server again, perhaps another one.
+    const stored = createSettings({
+      download_client_type: DownloadClientType.QBITTORRENT,
+      download_client_delete_data: false,
+    });
+    settingsRepo.findOne.mockResolvedValue(stored);
+
+    await service.patchSettings({
+      revision: settingsRevision(stored),
+      download_client_type: null,
+      download_client_delete_data: null,
+      tautulli_url: null,
+      media_server_type: null,
+      applicationTitle: 'New title',
+    });
+
+    expect(settingsDataService.saveSettings).toHaveBeenCalledWith({
+      applicationTitle: 'New title',
+    });
+  });
+
+  it.each([
+    {
+      case: 'read before the settings changed',
+      body: {
+        revision: settingsRevision(
+          createSettings({ applicationTitle: 'Earlier title' }),
+        ),
+        applicationTitle: 'New title',
+      },
+    },
+    {
+      case: 'with a null and no revision',
+      body: { tautulli_url: null, applicationTitle: 'New title' },
+    },
+  ])('refuses a body $case', async ({ body }) => {
+    // Sent back after the settings changed, a GET body put back what changed
+    // since: a service set up after it, or a choice made since.
+    const response = await service.patchSettings(body);
+
+    expect(response).toEqual({
+      status: 'NOK',
+      code: 0,
+      message:
+        'The settings changed since this body was read, or it has no revision; read them again and send the change once more.',
+    });
+    expect(settingsDataService.saveSettings).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    {
+      what: 'a changed secret',
+      body: { tautulli_api_key: 'new-tautulli-key' },
+      expected: { tautulli_api_key: 'new-tautulli-key' },
+    },
+    {
+      // The schema keeps this password verbatim, so only GET's own mask of it
+      // is one.
+      what: 'a download client password shaped like a trimmed mask',
+      body: { download_client_password: 'ab...ghi' },
+      expected: { download_client_password: 'ab...ghi' },
+    },
+    {
+      // Development took a null client type, so it needs no revision.
+      what: 'cleanup choices sent with no download client',
+      body: {
+        download_client_type: null,
+        download_client_delete_data: false,
+        download_client_fallback_ratio: 2,
+      },
+      expected: {
+        download_client_delete_data: false,
+        download_client_fallback_ratio: 2,
+      },
+    },
+  ])('saves $what', async ({ body, expected }) => {
+    await service.patchSettings(body);
+
+    expect(settingsDataService.saveSettings).toHaveBeenCalledWith(
+      expect.objectContaining(expected),
+    );
+  });
+
+  it.each([
+    { when: 'its settings were deleted', storedKey: null, body: {} },
+    {
+      when: 'the same body clears its key',
+      storedKey: 'jellyfin-key',
+      body: { jellyfin_api_key: '' },
+    },
+  ])('unselects a media server when $when', async ({ storedKey, body }) => {
+    // Its own DELETE clears the key and leaves the server selected.
+    settingsRepo.findOne.mockResolvedValue(
+      createSettings({
+        media_server_type: MediaServerType.JELLYFIN,
+        jellyfin_api_key: storedKey,
+      }),
+    );
+
+    await service.patchSettings({ ...body, media_server_type: null });
+
+    expect(settingsDataService.saveSettings).toHaveBeenCalledWith(
+      expect.objectContaining({ media_server_type: null }),
+    );
+  });
+
   it('still rejects a schedule that is present but invalid', async () => {
     settingsDataService.cronIsValid.mockReturnValue(false);
 
@@ -281,29 +472,32 @@ describe('SettingsOperationsService', () => {
     expect(settingsDataService.saveSettings).not.toHaveBeenCalled();
   });
 
-  it('treats equivalent Plex host representations as unchanged for auth enforcement', async () => {
-    settingsRepo.findOne.mockResolvedValue(
-      createSettings({
-        plex_auth_token: null,
-        plex_hostname: 'plex.local',
-        plex_port: 32400,
-        plex_ssl: 0,
-      }),
-    );
+  it.each([
+    ['plex.local', 'HTTP://PLEX.LOCAL'],
+    ['νασ.example', 'ΝΑΣ.Example'],
+  ])(
+    'treats %s and %s as the same Plex host for auth enforcement',
+    async (stored, sent) => {
+      settingsRepo.findOne.mockResolvedValue(
+        createSettings({
+          plex_auth_token: null,
+          plex_hostname: stored,
+          plex_port: 32400,
+          plex_ssl: 0,
+        }),
+      );
 
-    const response = await service.updateSettings(
-      createSettings({
-        plex_auth_token: null,
+      const response = await service.updateSettings({
         applicationTitle: 'Maintainerr Dev',
-        plex_hostname: 'HTTP://PLEX.LOCAL',
+        plex_hostname: sent,
         plex_port: 32400,
         plex_ssl: 0,
-      }),
-    );
+      });
 
-    expect(response).toEqual({ status: 'OK', code: 1, message: 'Success' });
-    expect(settingsDataService.saveSettings).toHaveBeenCalledTimes(1);
-  });
+      expect(response).toEqual({ status: 'OK', code: 1, message: 'Success' });
+      expect(settingsDataService.saveSettings).toHaveBeenCalledTimes(1);
+    },
+  );
 
   it('normalizes Plex hostname and derives ssl before saving', async () => {
     await service.updateSettings(
@@ -323,27 +517,53 @@ describe('SettingsOperationsService', () => {
     );
   });
 
-  it('keeps plex_ssl when a partial update omits the Plex connection fields', async () => {
+  it('leaves the Plex token to signing in when the connection changes', async () => {
+    await service.patchSettings({ plex_hostname: 'new-plex.local' });
+
+    expect(settingsDataService.saveSettings).toHaveBeenCalledWith(
+      expect.not.objectContaining({ plex_auth_token: expect.anything() }),
+    );
+  });
+
+  // Another save may clear the client after this one read it, which left the
+  // replacement with the default options: delete the files, at ratio 0.5.
+  it('stores a replaced download client with the options it keeps', async () => {
+    const options = {
+      download_client_delete_data: false,
+      download_client_fallback_ratio: 1.75,
+    };
+    settingsRepo.findOne.mockResolvedValue(
+      createSettings({ download_client_url: 'http://old.local', ...options }),
+    );
+
+    await service.patchSettings({ download_client_url: 'http://new.local' });
+
+    expect(settingsDataService.saveSettings).toHaveBeenCalledWith({
+      download_client_url: 'http://new.local',
+      ...options,
+    });
+  });
+
+  // Normalizing the stored connection wrote plex_ssl 0 where it was null,
+  // over a first Plex setup saved meanwhile.
+  it('leaves the Plex connection alone when an update does not change it', async () => {
     settingsRepo.findOne.mockResolvedValue(
       createSettings({
         plex_hostname: 'abc.plex.direct',
         plex_port: 32400,
-        plex_ssl: 1,
+        plex_ssl: null,
       }),
     );
 
     const response = await service.patchSettings({
       applicationTitle: 'Maintainerr Dev',
+      plex_port: 32400,
     });
 
     expect(response).toEqual({ status: 'OK', code: 1, message: 'Success' });
-    expect(settingsDataService.saveSettings).toHaveBeenCalledWith(
-      expect.objectContaining({
-        plex_hostname: 'abc.plex.direct',
-        plex_port: 32400,
-        plex_ssl: 1,
-      }),
-    );
+    expect(settingsDataService.saveSettings).toHaveBeenCalledWith({
+      applicationTitle: 'Maintainerr Dev',
+    });
   });
 
   it('lets an explicit plex_ssl update turn ssl off for a bare hostname', async () => {
@@ -380,6 +600,118 @@ describe('SettingsOperationsService', () => {
       );
     },
   );
+
+  it.each([
+    ['addRadarrSetting', () => radarrSettingsRepo],
+    ['updateRadarrSetting', () => radarrSettingsRepo],
+    ['addSonarrSetting', () => sonarrSettingsRepo],
+    ['updateSonarrSetting', () => sonarrSettingsRepo],
+    ['addSportarrSetting', () => sportarrSettingsRepo],
+    ['updateSportarrSetting', () => sportarrSettingsRepo],
+  ] as const)(
+    '%s saves the URL path and userinfo as typed',
+    async (method, repo) => {
+      // A reverse proxy can match a path, and a password, by case; lowering
+      // the whole URL broke an *arr behind /Media/Radarr on save.
+      await service[method]({
+        id: 3,
+        serverName: 'Arr',
+        url: 'http://User:Pass@Arr.LOCAL:7878/Media/Arr',
+        apiKey: 'api-key',
+      });
+
+      expect(repo().save).toHaveBeenCalledWith(
+        expect.objectContaining({
+          url: 'http://User:Pass@arr.local:7878/Media/Arr',
+        }),
+      );
+    },
+  );
+
+  it.each([
+    {
+      where: 'up to a backslash',
+      url: 'http://Arr.LOCAL:7878\\Media/Arr',
+      saved: 'http://arr.local:7878\\Media/Arr',
+    },
+    {
+      where: 'past extra slashes after the scheme',
+      url: 'http:///Arr.LOCAL:7878/Media/Arr',
+      saved: 'http:///arr.local:7878/Media/Arr',
+    },
+  ])(
+    'reads the host $where, as the HTTP client does',
+    async ({ url, saved }) => {
+      // Both pass the URL schema, and the client reads the host as arr.local.
+      await service.addRadarrSetting({
+        serverName: 'Arr',
+        url,
+        apiKey: 'api-key',
+      });
+
+      expect(radarrSettingsRepo.save).toHaveBeenCalledWith(
+        expect.objectContaining({ url: saved }),
+      );
+    },
+  );
+
+  // Every bulk save lowered both stored URLs, so a Seerr behind /Media/Seerr
+  // broke when the Jobs page was saved. The schema drops the trailing slash an
+  // older version stored: sent back as GET shows it, that is no change; sent
+  // without the slash, it is a correction.
+  it.each([
+    ['sent back as GET shows it', 'http://Tautulli.local/Media/Tautulli/', {}],
+    [
+      'corrected',
+      'http://Tautulli.local/Media/Tautulli',
+      {
+        tautulli_url: 'http://tautulli.local/Media/Tautulli',
+        tautulli_api_key: 'tautulli-key',
+      },
+    ],
+  ])(
+    'keeps the case of a changed URL path, a stored URL %s',
+    async (_case, tautulliUrl, corrected) => {
+      const stored = createSettings({
+        tautulli_url: 'http://Tautulli.local/Media/Tautulli/',
+      });
+      settingsRepo.findOne.mockResolvedValue(stored);
+      const sent = {
+        revision: settingsRevision(stored),
+        seerr_url: 'http://Seerr.LOCAL/Media/Seerr',
+        tautulli_url: tautulliUrl,
+      };
+
+      await service.patchSettings(settingsUpdateSchema.parse(sent), sent);
+
+      expect(settingsDataService.saveSettings).toHaveBeenCalledWith({
+        seerr_url: 'http://seerr.local/Media/Seerr',
+        seerr_api_key: 'seerr-key',
+        ...corrected,
+      });
+    },
+  );
+
+  // A title saved from GET reloaded the running schedule with the stored one,
+  // tidied of a trailing space, over a schedule saved meanwhile.
+  it('reloads the collection schedule only when the request writes it', async () => {
+    const stored = createSettings({
+      collection_handler_job_cron: '0 2 * * * ',
+    });
+    settingsRepo.findOne.mockResolvedValue(stored);
+    const sent = {
+      revision: settingsRevision(stored),
+      applicationTitle: 'New title',
+      collection_handler_job_cron: '0 2 * * * ',
+    };
+
+    await service.patchSettings(settingsUpdateSchema.parse(sent), sent);
+
+    expect(settingsDataService.saveSettings).toHaveBeenCalledWith({
+      applicationTitle: 'New title',
+    });
+    expect(internalApi.getApi).not.toHaveBeenCalled();
+  });
 
   it('validates stored Plex auth tokens without requiring server settings', async () => {
     settingsDataService.plex_auth_token = 'masked-plex-token';
@@ -496,5 +828,36 @@ describe('SettingsOperationsService', () => {
     )?.[0] as Settings;
     expect(saved.streamystats_url).toBeNull();
     expect(streamystats.init).toHaveBeenCalled();
+  });
+
+  // JavaScript lowers a capital sigma before a hyphen to the final sigma,
+  // which the URL parser reads as another host than the one typed.
+  it.each([
+    [
+      'an *arr URL',
+      async () => {
+        await service.addRadarrSetting({
+          serverName: 'Arr',
+          url: 'http://ΝΑΣ-01.Example:7878',
+          apiKey: 'api-key',
+        });
+        return (radarrSettingsRepo.save.mock.calls[0][0] as RadarrSettings).url;
+      },
+    ],
+    [
+      'the Plex hostname',
+      async () => {
+        await service.updateSettings(
+          createSettings({ plex_hostname: 'ΝΑΣ-01.Example', plex_port: 7878 }),
+        );
+        const saved = settingsDataService.saveSettings.mock
+          .calls[0][0] as Settings;
+        return `http://${saved.plex_hostname}:7878`;
+      },
+    ],
+  ])('saves %s with the host it was typed with', async (_case, save) => {
+    expect(new URL(await save()).host).toBe(
+      new URL('http://ΝΑΣ-01.Example:7878').host,
+    );
   });
 });

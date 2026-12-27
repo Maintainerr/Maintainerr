@@ -16,6 +16,7 @@ import { NO_TIMEOUT } from '../lib/httpTimeouts';
 import PlexApi from '../lib/plexApi';
 import { PlexApiService } from './plex-api.service';
 import { PlexTvApi } from '../lib/plextvApi';
+import { ArrLookupCache } from '../../rules/helpers/arr-lookup-cache';
 
 const createDeferred = () => {
   let resolve: () => void;
@@ -252,6 +253,18 @@ describe('PlexApiService.getMetadata', () => {
       [{ uri: '/library/metadata/season-1/children' }, true],
       [{ uri: '/library/metadata/season-1/children' }, false],
     ]);
+  });
+
+  it('answers nothing for a child list that counts children but holds none', async () => {
+    const queryAll = jest.fn().mockResolvedValue({
+      MediaContainer: { size: 2, totalSize: 2 },
+    });
+
+    (service as any).plexClient = { queryAll };
+
+    await expect(
+      service.getChildrenMetadata('season-1', false),
+    ).resolves.toBeUndefined();
   });
 
   it('stops a collection read with the run and passes the stop on', async () => {
@@ -629,6 +642,17 @@ describe('PlexApiService.getMetadata', () => {
       (service as any).plexClient = { query };
 
       await expect(service.itemExists('123')).rejects.toBe(wrapped);
+    });
+
+    // Only a 404 says the item is gone.
+    it.each([
+      ["a proxy's sign-in page", '<html>Sign in</html>'],
+      ['a container without the row', { MediaContainer: { size: 1 } }],
+    ])('rethrows a 200 with %s', async (description, answer) => {
+      const query = jest.fn().mockResolvedValue(answer);
+      (service as any).plexClient = { query };
+
+      await expect(service.itemExists('123')).rejects.toThrow();
     });
 
     it('rethrows network errors with no response status', async () => {
@@ -1651,7 +1675,6 @@ describe('PlexApiService.getWatchlistIdsForUser', () => {
 
 describe('PlexApiService.getPlaylists', () => {
   let service: PlexApiService;
-  let playlistsCache: { flushAll: () => void };
   let query: jest.Mock;
   let queryAll: jest.Mock;
 
@@ -1665,16 +1688,12 @@ describe('PlexApiService.getPlaylists', () => {
         Metadata: playlistItems[uri].map((ratingKey) => ({ ratingKey })),
       },
     });
-  const titles = async (ratingKey: string) =>
-    (await service.getPlaylists(ratingKey)).map(({ title }) => title);
+  const titles = async (ratingKey: string, run?: ArrLookupCache) =>
+    (await service.getPlaylists(ratingKey, run)).map(({ title }) => title);
 
   beforeEach(async () => {
     const { unit } = await TestBed.solitary(PlexApiService).compile();
     service = unit;
-
-    const cacheManager = (await import('../lib/cache')).default;
-    playlistsCache = cacheManager.getCache('plexplaylists').data;
-    playlistsCache.flushAll();
 
     queryAll = jest.fn().mockResolvedValue({
       MediaContainer: {
@@ -1733,51 +1752,54 @@ describe('PlexApiService.getPlaylists', () => {
     },
   );
 
-  it('keeps a failed read for the rest of the run instead of reading again', async () => {
+  // A show read across two snapshots counts against both, so a rule run keeps
+  // its first read, a failed one included (#4232). Without the run's lookup
+  // cache every call reads afresh.
+  it("keeps a rule run's first read, a failed one included", async () => {
+    const failedRun = new ArrLookupCache();
     queryAll.mockRejectedValueOnce(new Error('unreachable'));
-    await expect(service.getPlaylists('1')).rejects.toThrow();
+    await expect(service.getPlaylists('1', failedRun)).rejects.toThrow();
+    await expect(service.getPlaylists('1', failedRun)).rejects.toThrow();
 
-    await expect(service.getPlaylists('1')).rejects.toThrow();
-  });
-
-  // Test Media resets the caches, so it must read playlists fresh, including
-  // after a failed read earlier in the run.
-  it('reads playlists again after resetMetadataCache', async () => {
-    queryAll.mockRejectedValueOnce(new Error('unreachable'));
-    await expect(service.getPlaylists('1')).rejects.toThrow();
-
-    service.resetMetadataCache('1');
-
-    expect(await titles('2')).toEqual(['Sample Playlist B']);
-  });
-
-  // A rule run flushes the caches when it starts, and a read still pending
-  // then (from a Test Media click) shows playlists from before the run.
-  it('reads again after a flush instead of using a read still pending', async () => {
-    const held = createDeferred();
-    const release = createDeferred();
-    let edited = false;
+    const run = new ArrLookupCache();
+    const before = await titles('3', run);
     query.mockImplementation(async ({ uri }: { uri: string }) => {
       const response = await readItems({ uri });
       if (uri.includes('101')) {
-        if (edited) {
-          response.MediaContainer.Metadata.push({ ratingKey: '3' });
-        } else {
-          held.resolve();
-          await release.promise;
-        }
+        response.MediaContainer.Metadata.push({ ratingKey: '3' });
       }
       return response;
     });
 
-    const before = service.getPlaylists('3');
-    await held.promise;
-    playlistsCache.flushAll();
-    edited = true;
-    const after = service.getPlaylists('3');
-    release.resolve();
+    expect([before, await titles('3', run), await titles('3')]).toEqual([
+      [],
+      [],
+      ['Sample Playlist A'],
+    ]);
+  });
 
-    const [, playlists] = await Promise.all([before, after]);
-    expect(playlists.map(({ title }) => title)).toEqual(['Sample Playlist A']);
+  // Test Media has no run, and the client keeps Plex's answers for minutes.
+  it('answers playlists changed since the last read', async () => {
+    let playlists: Record<string, string[]> = { A: ['1'] };
+    const client = new PlexApi({
+      hostname: 'plex.invalid',
+      port: 32400,
+      token: 'test',
+    });
+    (client as any).axios.request = async ({ url }: { url: string }) => ({
+      data: {
+        MediaContainer: {
+          Metadata:
+            playlists[url]?.map((ratingKey) => ({ ratingKey })) ??
+            Object.keys(playlists).map((title) => ({ key: title, title })),
+        },
+      },
+    });
+    (service as any).plexClient = client;
+    expect(await titles('2', new ArrLookupCache())).toEqual([]);
+
+    playlists = { A: ['1', '2'], B: ['2'] };
+
+    expect(await titles('2', new ArrLookupCache())).toEqual(['A', 'B']);
   });
 });

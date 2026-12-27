@@ -1,4 +1,6 @@
 import { Application, MediaType, RulePossibility } from '@maintainerr/contracts'
+import { DISKSPACE_REMAINING_PERCENT_PROPERTY } from '@maintainerr/contracts'
+import { buildQuerySuccessResult } from '../../../../../test-utils/queryResults'
 import {
   fireEvent,
   render,
@@ -38,6 +40,7 @@ const onDelete = vi.fn()
 const listPropertyId = 101
 const numberPropertyId = 102
 const perUserPropertyId = 9
+const showOnlyPropertyId = 103
 
 const ruleConstants = {
   applications: [
@@ -65,6 +68,14 @@ const ruleConstants = {
             key: '0',
             possibilities: [RulePossibility.BIGGER, RulePossibility.EXISTS],
           },
+        },
+        {
+          id: showOnlyPropertyId,
+          name: 'showOnly',
+          humanName: 'Show only',
+          mediaType: MediaType.SHOW,
+          showType: ['show'],
+          type: { key: '0', possibilities: [RulePossibility.BIGGER] },
         },
       ],
     },
@@ -175,6 +186,28 @@ describe('RuleInput', () => {
       expect(onIncomplete).toHaveBeenCalled()
     })
     expect(onCommit).not.toHaveBeenCalled()
+  })
+
+  // The editor joins the section with it while this rule is left out.
+  it('reports the operator an incomplete rule shows', async () => {
+    render(
+      <RuleInput
+        id={2}
+        tagId={1}
+        section={2}
+        onCommit={onCommit}
+        onIncomplete={onIncomplete}
+        onDelete={onDelete}
+      />,
+    )
+
+    fireEvent.change(screen.getByLabelText('Section Operator'), {
+      target: { value: '0' },
+    })
+
+    await waitFor(() => {
+      expect(onIncomplete).toHaveBeenLastCalledWith('0')
+    })
   })
 
   describe('per-user properties', () => {
@@ -301,6 +334,41 @@ describe('RuleInput', () => {
     })
   })
 
+  // It left the dropdown but was still saved, and the rule then compared with
+  // a value the item never has.
+  it('stops saving a second value that the media type no longer offers', async () => {
+    const ruleFor = (dataType: 'show' | 'season') => (
+      <RuleInput
+        id={1}
+        mediaType={MediaType.SHOW}
+        dataType={dataType}
+        radarrSettingsId={1}
+        editData={{
+          rule: {
+            operator: null,
+            firstVal: [Application.RADARR, numberPropertyId],
+            action: RulePossibility.BIGGER,
+            lastVal: [Application.RADARR, showOnlyPropertyId],
+          } as never,
+        }}
+        onCommit={onCommit}
+        onIncomplete={onIncomplete}
+        onDelete={onDelete}
+      />
+    )
+
+    const { rerender } = render(ruleFor('show'))
+    await waitFor(() => {
+      expect(onCommit).toHaveBeenCalled()
+    })
+    expect(onIncomplete).not.toHaveBeenCalled()
+
+    rerender(ruleFor('season'))
+    await waitFor(() => {
+      expect(onIncomplete).toHaveBeenCalled()
+    })
+  })
+
   describe('application filtering', () => {
     // The rule builder must only offer an arr's properties when the collection
     // has a server of that arr selected; an entry for an unbound arr saves
@@ -379,6 +447,62 @@ describe('RuleInput', () => {
       expect(screen.getByText('Sportarr - Date added')).toBeDefined()
       expect(screen.queryByText('Sonarr - Date added')).toBeNull()
     })
+  })
+
+  // The *arr reports a total of 0 for a disk it cannot size. A percentage
+  // cannot use it, so the picker leaves it out, as the getter answers null.
+  it('offers no disk without a total for the remaining percentage', () => {
+    const percentPropertyId = 103
+    useRuleConstantsMock.mockReturnValue(
+      buildQuerySuccessResult({
+        applications: [
+          {
+            id: Application.RADARR,
+            name: 'Radarr',
+            mediaType: MediaType.BOTH,
+            props: [
+              {
+                id: percentPropertyId,
+                name: DISKSPACE_REMAINING_PERCENT_PROPERTY,
+                humanName: 'Remaining disk space (%)',
+                mediaType: MediaType.BOTH,
+                type: { key: '0', possibilities: [RulePossibility.SMALLER] },
+              },
+            ],
+          },
+        ],
+      }),
+    )
+    useRadarrDiskspaceMock.mockReturnValue(
+      buildQuerySuccessResult([
+        { path: '/full', freeSpace: 5, totalSpace: 100 },
+        { path: '/unsized', freeSpace: 1, totalSpace: 0 },
+      ]),
+    )
+
+    render(
+      <RuleInput
+        id={1}
+        mediaType={MediaType.MOVIE}
+        radarrSettingsId={1}
+        editData={{
+          rule: {
+            operator: null,
+            firstVal: [Application.RADARR, percentPropertyId],
+            action: RulePossibility.SMALLER,
+          } as never,
+        }}
+        onCommit={onCommit}
+        onIncomplete={onIncomplete}
+        onDelete={onDelete}
+      />,
+    )
+
+    const select = screen.getByLabelText('Disk Target') as HTMLSelectElement
+    expect([...select.options].map((option) => option.value)).toEqual([
+      '',
+      '/full',
+    ])
   })
 
   it('commits a non-first rule once an operator is selected', async () => {

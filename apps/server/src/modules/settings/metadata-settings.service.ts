@@ -1,6 +1,5 @@
 import {
   BasicResponseDto,
-  MaintainerrEvent,
   MetadataProviderPreference,
   SPORTARR_TVDB_ALIAS_LEAGUE_OFFSET,
   SPORTARR_TVDB_ALIAS_RANGE,
@@ -8,7 +7,6 @@ import {
   TvdbSetting,
 } from '@maintainerr/contracts';
 import { Injectable } from '@nestjs/common';
-import { EventEmitter2 } from '@nestjs/event-emitter';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import cacheManager from '../api/lib/cache';
@@ -23,6 +21,7 @@ import { CollectionMedia } from '../collections/entities/collection_media.entiti
 import { MaintainerrLogger } from '../logging/logs.service';
 import { Settings } from './entities/settings.entities';
 import { MetadataProvider } from './metadata-provider';
+import { SettingsDataService } from './settings-data.service';
 
 // The cache each provider's Refresh button clears.
 const METADATA_CACHE_ID: Record<MetadataProvider, string> = {
@@ -37,12 +36,10 @@ export class MetadataSettingsService {
   private refreshLockAcquired = false;
 
   constructor(
-    @InjectRepository(Settings)
-    private readonly settingsRepo: Repository<Settings>,
+    private readonly settingsDataService: SettingsDataService,
     @InjectRepository(CollectionMedia)
     private readonly collectionMediaRepo: Repository<CollectionMedia>,
     private readonly mediaServerFactory: MediaServerFactory,
-    private readonly eventEmitter: EventEmitter2,
     private readonly tmdbApi: TmdbApiService,
     private readonly tvdbApi: TvdbApiService,
     private readonly sportarrMetadataApi: SportarrMetadataApiService,
@@ -52,19 +49,7 @@ export class MetadataSettingsService {
   }
 
   private async saveSettings(update: Partial<Settings>): Promise<Settings> {
-    const settingsDb = await this.settingsRepo.findOne({ where: {} });
-
-    const updatedSettings = await this.settingsRepo.save({
-      ...settingsDb,
-      ...update,
-    });
-
-    this.eventEmitter.emit(MaintainerrEvent.Settings_Updated, {
-      oldSettings: settingsDb,
-      settings: updatedSettings,
-    });
-
-    return updatedSettings;
+    return this.settingsDataService.saveSettings(update);
   }
 
   private async updateMetadataApiKey(

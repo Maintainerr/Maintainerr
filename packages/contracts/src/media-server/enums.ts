@@ -75,4 +75,9 @@ export enum MediaServerFeature {
    * off an empty child list.
    */
   TRUSTWORTHY_EMPTY_COLLECTION = 'trustworthy_empty_collection',
+  /**
+   * An item whose files are gone stays listed, in the server's trash, until
+   * the trash is emptied (`MediaItem.trashed`). Jellyfin and Emby drop it.
+   */
+  TRASH = 'trash',
 }

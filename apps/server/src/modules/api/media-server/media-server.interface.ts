@@ -6,7 +6,6 @@ import {
   MediaItem,
   MediaItemType,
   MediaLibrary,
-  MediaPlaylist,
   MediaServerFeature,
   MediaServerStatus,
   MediaServerType,
@@ -60,6 +59,11 @@ export interface MediaServerReadOptions {
   // current data rather than a cache. Plex reads their episodes for it, so
   // only the callers that decide on it ask.
   trashState?: boolean;
+  // With trashState: leave a checked answer for the cached reads of the same
+  // item that act on the decision, as the collection handler's do.
+  reuseMetadata?: boolean;
+  // Read past the cache and leave it as it is.
+  fresh?: boolean;
 }
 
 export interface IMediaServerService {
@@ -448,17 +452,6 @@ export interface IMediaServerService {
   ): Promise<void>;
 
   /**
-   * Get watchlist items for a user.
-   * Only available on Plex (requires Plex.tv API).
-   */
-  getWatchlistForUser?(userId: string): Promise<string[]>;
-
-  /**
-   * Get playlists in a library.
-   */
-  getPlaylists(libraryId: string): Promise<MediaPlaylist[]>;
-
-  /**
    * Delete an item from disk.
    * This is a destructive operation!
    */
@@ -483,8 +476,8 @@ export interface IMediaServerService {
    * Reset metadata cache.
    * @param itemId - If provided, invalidate at least this item's cached
    * metadata; implementations may drop more (Jellyfin also clears its
-   * children and watch namespaces, Emby flushes everything). Otherwise
-   * reset all.
+   * children and watch namespaces, Emby all but other items' metadata).
+   * Otherwise reset all.
    */
   resetMetadataCache(itemId?: string): void;
 

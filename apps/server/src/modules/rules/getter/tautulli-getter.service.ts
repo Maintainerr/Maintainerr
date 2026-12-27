@@ -22,6 +22,17 @@ import {
 import { RuleDto } from '../dtos/rule.dto';
 import { RuleGroupDto } from '../dtos/ruleGroup.dto';
 
+// Tautulli reports durations in seconds; a row without one adds nothing.
+const toWatchMinutes = (
+  history: { play_duration?: number; duration?: number }[],
+): number =>
+  Math.round(
+    history.reduce(
+      (total, el) => total + (el.play_duration ?? el.duration ?? 0),
+      0,
+    ) / 60,
+  );
+
 @Injectable()
 export class TautulliGetterService {
   appProperties: Property[];
@@ -203,6 +214,10 @@ export class TautulliGetterService {
             ? new Date(Math.max(...stopped) * 1000)
             : null;
         }
+        // Every session counts, watched or not, as for watchTimeByUser.
+        case 'watchTime': {
+          return toWatchMinutes(await this.getHistoryForMetadata(metadata));
+        }
         case 'sw_viewedEpisodes': {
           const history = await this.getHistoryForMetadata(metadata);
 
@@ -292,11 +307,7 @@ export class TautulliGetterService {
     );
 
     if (propName === 'watchTimeByUser') {
-      const seconds = history.reduce(
-        (total, el) => total + (el.play_duration ?? el.duration ?? 0),
-        0,
-      );
-      return Math.round(seconds / 60);
+      return toWatchMinutes(history);
     }
 
     const watchedHistory = history.filter((el) =>

@@ -14,6 +14,7 @@ const VIEW_COUNT_BY_USER_PROP_ID = 4;
 const WATCH_TIME_BY_USER_PROP_ID = 5;
 const LAST_VIEWED_AT_BY_USER_PROP_ID = 6;
 const LAST_PLAYED_AT_PROP_ID = 7;
+const WATCH_TIME_PROP_ID = 8;
 
 const itemDetailsOf = (
   // Streamystats reports the Jellyfin user id; its copy of the name can lag a
@@ -293,6 +294,48 @@ describe('StreamystatsGetterService', () => {
       expect(
         await service.get(LAST_PLAYED_AT_PROP_ID, libItem),
       ).toBeUndefined();
+    });
+  });
+
+  describe('watchTime (property id=8)', () => {
+    it('returns the total watch time of every user, in minutes', async () => {
+      const { service, streamystatsApi } = createService();
+      streamystatsApi.getItemDetails.mockResolvedValue({
+        ...(itemDetailsOf([]) as object),
+        totalWatchTime: 5400,
+      } as never);
+
+      expect(
+        await service.get(
+          WATCH_TIME_PROP_ID,
+          createMediaItem({ type: 'movie', id: 'item-1' }),
+        ),
+      ).toBe(90);
+    });
+
+    it('returns undefined when item details cannot be read', async () => {
+      const { service, streamystatsApi } = createService();
+      streamystatsApi.getItemDetails.mockResolvedValue(null);
+
+      expect(
+        await service.get(
+          WATCH_TIME_PROP_ID,
+          createMediaItem({ type: 'movie', id: 'item-1' }),
+        ),
+      ).toBeUndefined();
+    });
+
+    // A season holds no session of its own, as for the per-user properties.
+    it('returns null for a season without reading item details', async () => {
+      const { service, streamystatsApi } = createService();
+
+      expect(
+        await service.get(
+          WATCH_TIME_PROP_ID,
+          createMediaItem({ type: 'season', id: 'season-1' }),
+        ),
+      ).toBeNull();
+      expect(streamystatsApi.getItemDetails).not.toHaveBeenCalled();
     });
   });
 

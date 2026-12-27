@@ -2,6 +2,7 @@ import { stripTrailingSlashes } from '@maintainerr/contracts';
 import axios, { type AxiosInstance } from 'axios';
 import { applyHttpRetry } from '../lib/httpRetry';
 import { MEDIA_SERVER_REQUEST_TIMEOUT_MS } from '../lib/httpTimeouts';
+import { rejectWebPage } from '../lib/webPageAnswer';
 
 interface EmbyApiOptions {
   url: string;
@@ -50,6 +51,6 @@ export class EmbyApi {
 
     // Retry transient failures with exponential backoff, like every other
     // outbound client.
-    applyHttpRetry(this.axios);
+    applyHttpRetry(this.axios, { onResponse: rejectWebPage });
   }
 }

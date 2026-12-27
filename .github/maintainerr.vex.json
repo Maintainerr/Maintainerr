@@ -3,8 +3,8 @@
   "@id": "https://github.com/Maintainerr/Maintainerr/blob/development/.github/maintainerr.vex.json",
   "author": "Maintainerr",
   "timestamp": "2026-11-04T00:00:00Z",
-  "last_updated": "2026-11-15T00:00:00Z",
-  "version": 2,
+  "last_updated": "2026-12-22T00:00:00Z",
+  "version": 5,
   "statements": [
     {
       "vulnerability": { "name": "CVE-2026-107891" },
@@ -89,6 +89,393 @@
       "status": "not_affected",
       "justification": "vulnerable_code_not_in_execute_path",
       "impact_statement": "Node.js does not load the system OpenSSL. Only curl, for the plain-HTTP health check on 127.0.0.1, and apk, which never runs in the container, link it. curl is built without HTTP/3, and neither uses QUIC, CMS or AES-GCM-SIV. Alpine 3.24 has no fixed build yet; Scout reads the 3.5.9-r1 fix from Alpine edge."
+    },
+    {
+      "vulnerability": { "name": "CVE-2026-140118" },
+      "products": [
+        {
+          "@id": "pkg:docker/maintainerr/maintainerr",
+          "subcomponents": [{ "@id": "pkg:npm/tar@7.5.24" }]
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_not_in_execute_path",
+      "impact_statement": "Yarn installs tar only for node-gyp, which it adds to canvas and better-sqlite3 to build their native code. node-gyp runs only while the image is built; at runtime nothing in the image loads node-gyp or tar. The fix is only in tar 8, which node-gyp 13 cannot use: it pipes the Node.js headers download into tar.extract() as a stream, and the extract() of tar 8 returns a promise that needs an input or a file instead."
+    },
+    {
+      "vulnerability": { "name": "CVE-2026-140119" },
+      "products": [
+        {
+          "@id": "pkg:docker/maintainerr/maintainerr",
+          "subcomponents": [{ "@id": "pkg:npm/tar@7.5.24" }]
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_not_in_execute_path",
+      "impact_statement": "Yarn installs tar only for node-gyp, which it adds to canvas and better-sqlite3 to build their native code. node-gyp runs only while the image is built; at runtime nothing in the image loads node-gyp or tar. The fix is only in tar 8, which node-gyp 13 cannot use: it pipes the Node.js headers download into tar.extract() as a stream, and the extract() of tar 8 returns a promise that needs an input or a file instead."
+    },
+    {
+      "vulnerability": { "name": "CVE-2026-140229" },
+      "products": [
+        {
+          "@id": "pkg:docker/maintainerr/maintainerr",
+          "subcomponents": [{ "@id": "pkg:npm/tar@7.5.24" }]
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_not_in_execute_path",
+      "impact_statement": "Yarn installs tar only for node-gyp, which it adds to canvas and better-sqlite3 to build their native code. node-gyp runs only while the image is built; at runtime nothing in the image loads node-gyp or tar. The fix is only in tar 8, which node-gyp 13 cannot use: it pipes the Node.js headers download into tar.extract() as a stream, and the extract() of tar 8 returns a promise that needs an input or a file instead."
+    },
+    {
+      "vulnerability": { "name": "CVE-2026-140230" },
+      "products": [
+        {
+          "@id": "pkg:docker/maintainerr/maintainerr",
+          "subcomponents": [{ "@id": "pkg:npm/tar@7.5.24" }]
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_not_in_execute_path",
+      "impact_statement": "Yarn installs tar only for node-gyp, which it adds to canvas and better-sqlite3 to build their native code. node-gyp runs only while the image is built; at runtime nothing in the image loads node-gyp or tar. The fix is only in tar 8, which node-gyp 13 cannot use: it pipes the Node.js headers download into tar.extract() as a stream, and the extract() of tar 8 returns a promise that needs an input or a file instead."
+    },
+    {
+      "vulnerability": { "name": "CVE-2026-140231" },
+      "products": [
+        {
+          "@id": "pkg:docker/maintainerr/maintainerr",
+          "subcomponents": [{ "@id": "pkg:npm/tar@7.5.24" }]
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_not_in_execute_path",
+      "impact_statement": "Yarn installs tar only for node-gyp, which it adds to canvas and better-sqlite3 to build their native code. node-gyp runs only while the image is built; at runtime nothing in the image loads node-gyp or tar. The fix is only in tar 8, which node-gyp 13 cannot use: it pipes the Node.js headers download into tar.extract() as a stream, and the extract() of tar 8 returns a promise that needs an input or a file instead."
+    },
+    {
+      "vulnerability": { "name": "CVE-2026-140234" },
+      "products": [
+        {
+          "@id": "pkg:docker/maintainerr/maintainerr",
+          "subcomponents": [{ "@id": "pkg:npm/tar@7.5.24" }]
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_not_in_execute_path",
+      "impact_statement": "Yarn installs tar only for node-gyp, which it adds to canvas and better-sqlite3 to build their native code. node-gyp runs only while the image is built; at runtime nothing in the image loads node-gyp or tar. The fix is only in tar 8, which node-gyp 13 cannot use: it pipes the Node.js headers download into tar.extract() as a stream, and the extract() of tar 8 returns a promise that needs an input or a file instead."
+    },
+    {
+      "vulnerability": { "name": "CVE-2026-140235" },
+      "products": [
+        {
+          "@id": "pkg:docker/maintainerr/maintainerr",
+          "subcomponents": [{ "@id": "pkg:npm/tar@7.5.24" }]
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_not_in_execute_path",
+      "impact_statement": "Yarn installs tar only for node-gyp, which it adds to canvas and better-sqlite3 to build their native code. node-gyp runs only while the image is built; at runtime nothing in the image loads node-gyp or tar. The fix is only in tar 8, which node-gyp 13 cannot use: it pipes the Node.js headers download into tar.extract() as a stream, and the extract() of tar 8 returns a promise that needs an input or a file instead."
+    },
+    {
+      "vulnerability": { "name": "CVE-2026-140236" },
+      "products": [
+        {
+          "@id": "pkg:docker/maintainerr/maintainerr",
+          "subcomponents": [{ "@id": "pkg:npm/tar@7.5.24" }]
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_not_in_execute_path",
+      "impact_statement": "Yarn installs tar only for node-gyp, which it adds to canvas and better-sqlite3 to build their native code. node-gyp runs only while the image is built; at runtime nothing in the image loads node-gyp or tar. The fix is only in tar 8, which node-gyp 13 cannot use: it pipes the Node.js headers download into tar.extract() as a stream, and the extract() of tar 8 returns a promise that needs an input or a file instead."
+    },
+    {
+      "vulnerability": { "name": "CVE-2026-140237" },
+      "products": [
+        {
+          "@id": "pkg:docker/maintainerr/maintainerr",
+          "subcomponents": [{ "@id": "pkg:npm/tar@7.5.24" }]
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_not_in_execute_path",
+      "impact_statement": "Yarn installs tar only for node-gyp, which it adds to canvas and better-sqlite3 to build their native code. node-gyp runs only while the image is built; at runtime nothing in the image loads node-gyp or tar. The fix is only in tar 8, which node-gyp 13 cannot use: it pipes the Node.js headers download into tar.extract() as a stream, and the extract() of tar 8 returns a promise that needs an input or a file instead."
+    },
+    {
+      "vulnerability": { "name": "CVE-2026-140238" },
+      "products": [
+        {
+          "@id": "pkg:docker/maintainerr/maintainerr",
+          "subcomponents": [{ "@id": "pkg:npm/tar@7.5.24" }]
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_not_in_execute_path",
+      "impact_statement": "Yarn installs tar only for node-gyp, which it adds to canvas and better-sqlite3 to build their native code. node-gyp runs only while the image is built; at runtime nothing in the image loads node-gyp or tar. The fix is only in tar 8, which node-gyp 13 cannot use: it pipes the Node.js headers download into tar.extract() as a stream, and the extract() of tar 8 returns a promise that needs an input or a file instead."
+    },
+    {
+      "vulnerability": { "name": "CVE-2026-140239" },
+      "products": [
+        {
+          "@id": "pkg:docker/maintainerr/maintainerr",
+          "subcomponents": [{ "@id": "pkg:npm/tar@7.5.24" }]
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_not_in_execute_path",
+      "impact_statement": "Yarn installs tar only for node-gyp, which it adds to canvas and better-sqlite3 to build their native code. node-gyp runs only while the image is built; at runtime nothing in the image loads node-gyp or tar. The fix is only in tar 8, which node-gyp 13 cannot use: it pipes the Node.js headers download into tar.extract() as a stream, and the extract() of tar 8 returns a promise that needs an input or a file instead."
+    },
+    {
+      "vulnerability": { "name": "CVE-2026-140240" },
+      "products": [
+        {
+          "@id": "pkg:docker/maintainerr/maintainerr",
+          "subcomponents": [{ "@id": "pkg:npm/tar@7.5.24" }]
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_not_in_execute_path",
+      "impact_statement": "Yarn installs tar only for node-gyp, which it adds to canvas and better-sqlite3 to build their native code. node-gyp runs only while the image is built; at runtime nothing in the image loads node-gyp or tar. The fix is only in tar 8, which node-gyp 13 cannot use: it pipes the Node.js headers download into tar.extract() as a stream, and the extract() of tar 8 returns a promise that needs an input or a file instead."
+    },
+    {
+      "vulnerability": { "name": "CVE-2026-140241" },
+      "products": [
+        {
+          "@id": "pkg:docker/maintainerr/maintainerr",
+          "subcomponents": [{ "@id": "pkg:npm/tar@7.5.24" }]
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_not_in_execute_path",
+      "impact_statement": "Yarn installs tar only for node-gyp, which it adds to canvas and better-sqlite3 to build their native code. node-gyp runs only while the image is built; at runtime nothing in the image loads node-gyp or tar. The fix is only in tar 8, which node-gyp 13 cannot use: it pipes the Node.js headers download into tar.extract() as a stream, and the extract() of tar 8 returns a promise that needs an input or a file instead."
+    },
+    {
+      "vulnerability": { "name": "CVE-2026-140244" },
+      "products": [
+        {
+          "@id": "pkg:docker/maintainerr/maintainerr",
+          "subcomponents": [{ "@id": "pkg:npm/tar@7.5.24" }]
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_not_in_execute_path",
+      "impact_statement": "Yarn installs tar only for node-gyp, which it adds to canvas and better-sqlite3 to build their native code. node-gyp runs only while the image is built; at runtime nothing in the image loads node-gyp or tar. The fix is only in tar 8, which node-gyp 13 cannot use: it pipes the Node.js headers download into tar.extract() as a stream, and the extract() of tar 8 returns a promise that needs an input or a file instead."
+    },
+    {
+      "vulnerability": { "name": "CVE-2026-140245" },
+      "products": [
+        {
+          "@id": "pkg:docker/maintainerr/maintainerr",
+          "subcomponents": [{ "@id": "pkg:npm/tar@7.5.24" }]
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_not_in_execute_path",
+      "impact_statement": "Yarn installs tar only for node-gyp, which it adds to canvas and better-sqlite3 to build their native code. node-gyp runs only while the image is built; at runtime nothing in the image loads node-gyp or tar. The fix is only in tar 8, which node-gyp 13 cannot use: it pipes the Node.js headers download into tar.extract() as a stream, and the extract() of tar 8 returns a promise that needs an input or a file instead."
+    },
+    {
+      "vulnerability": { "name": "CVE-2026-140246" },
+      "products": [
+        {
+          "@id": "pkg:docker/maintainerr/maintainerr",
+          "subcomponents": [{ "@id": "pkg:npm/tar@7.5.24" }]
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_not_in_execute_path",
+      "impact_statement": "Yarn installs tar only for node-gyp, which it adds to canvas and better-sqlite3 to build their native code. node-gyp runs only while the image is built; at runtime nothing in the image loads node-gyp or tar. The fix is only in tar 8, which node-gyp 13 cannot use: it pipes the Node.js headers download into tar.extract() as a stream, and the extract() of tar 8 returns a promise that needs an input or a file instead."
+    },
+    {
+      "vulnerability": { "name": "CVE-2026-140247" },
+      "products": [
+        {
+          "@id": "pkg:docker/maintainerr/maintainerr",
+          "subcomponents": [{ "@id": "pkg:npm/tar@7.5.24" }]
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_not_in_execute_path",
+      "impact_statement": "Yarn installs tar only for node-gyp, which it adds to canvas and better-sqlite3 to build their native code. node-gyp runs only while the image is built; at runtime nothing in the image loads node-gyp or tar. The fix is only in tar 8, which node-gyp 13 cannot use: it pipes the Node.js headers download into tar.extract() as a stream, and the extract() of tar 8 returns a promise that needs an input or a file instead."
+    },
+    {
+      "vulnerability": { "name": "CVE-2026-140248" },
+      "products": [
+        {
+          "@id": "pkg:docker/maintainerr/maintainerr",
+          "subcomponents": [{ "@id": "pkg:npm/tar@7.5.24" }]
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_not_in_execute_path",
+      "impact_statement": "Yarn installs tar only for node-gyp, which it adds to canvas and better-sqlite3 to build their native code. node-gyp runs only while the image is built; at runtime nothing in the image loads node-gyp or tar. The fix is only in tar 8, which node-gyp 13 cannot use: it pipes the Node.js headers download into tar.extract() as a stream, and the extract() of tar 8 returns a promise that needs an input or a file instead."
+    },
+    {
+      "vulnerability": { "name": "CVE-2026-140249" },
+      "products": [
+        {
+          "@id": "pkg:docker/maintainerr/maintainerr",
+          "subcomponents": [{ "@id": "pkg:npm/tar@7.5.24" }]
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_not_in_execute_path",
+      "impact_statement": "Yarn installs tar only for node-gyp, which it adds to canvas and better-sqlite3 to build their native code. node-gyp runs only while the image is built; at runtime nothing in the image loads node-gyp or tar. The fix is only in tar 8, which node-gyp 13 cannot use: it pipes the Node.js headers download into tar.extract() as a stream, and the extract() of tar 8 returns a promise that needs an input or a file instead."
+    },
+    {
+      "vulnerability": { "name": "CVE-2026-140250" },
+      "products": [
+        {
+          "@id": "pkg:docker/maintainerr/maintainerr",
+          "subcomponents": [{ "@id": "pkg:npm/tar@7.5.24" }]
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_not_in_execute_path",
+      "impact_statement": "Yarn installs tar only for node-gyp, which it adds to canvas and better-sqlite3 to build their native code. node-gyp runs only while the image is built; at runtime nothing in the image loads node-gyp or tar. The fix is only in tar 8, which node-gyp 13 cannot use: it pipes the Node.js headers download into tar.extract() as a stream, and the extract() of tar 8 returns a promise that needs an input or a file instead."
+    },
+    {
+      "vulnerability": { "name": "CVE-2026-140251" },
+      "products": [
+        {
+          "@id": "pkg:docker/maintainerr/maintainerr",
+          "subcomponents": [{ "@id": "pkg:npm/tar@7.5.24" }]
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_not_in_execute_path",
+      "impact_statement": "Yarn installs tar only for node-gyp, which it adds to canvas and better-sqlite3 to build their native code. node-gyp runs only while the image is built; at runtime nothing in the image loads node-gyp or tar. The fix is only in tar 8, which node-gyp 13 cannot use: it pipes the Node.js headers download into tar.extract() as a stream, and the extract() of tar 8 returns a promise that needs an input or a file instead."
+    },
+    {
+      "vulnerability": { "name": "CVE-2026-140252" },
+      "products": [
+        {
+          "@id": "pkg:docker/maintainerr/maintainerr",
+          "subcomponents": [{ "@id": "pkg:npm/tar@7.5.24" }]
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_not_in_execute_path",
+      "impact_statement": "Yarn installs tar only for node-gyp, which it adds to canvas and better-sqlite3 to build their native code. node-gyp runs only while the image is built; at runtime nothing in the image loads node-gyp or tar. The fix is only in tar 8, which node-gyp 13 cannot use: it pipes the Node.js headers download into tar.extract() as a stream, and the extract() of tar 8 returns a promise that needs an input or a file instead."
+    },
+    {
+      "vulnerability": { "name": "CVE-2026-141399" },
+      "products": [
+        {
+          "@id": "pkg:docker/maintainerr/maintainerr",
+          "subcomponents": [{ "@id": "pkg:npm/css-what@6.2.2" }]
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_cannot_be_controlled_by_adversary",
+      "impact_statement": "css-what runs in the image only inside juice, which email-templates calls on every email it renders. Maintainerr keeps email-templates' default applyStyleTags: false, so juice parses no selector from the templates: css-what only sees juice's own fixed selector for finding style tags. No request, media or notification data becomes a selector. The fix is only in css-what 8, which cheerio-select 2.1.0, used by the latest cheerio, does not accept."
+    },
+    {
+      "vulnerability": { "name": "CVE-2026-141400" },
+      "products": [
+        {
+          "@id": "pkg:docker/maintainerr/maintainerr",
+          "subcomponents": [{ "@id": "pkg:npm/css-what@6.2.2" }]
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_cannot_be_controlled_by_adversary",
+      "impact_statement": "css-what runs in the image only inside juice, which email-templates calls on every email it renders. Maintainerr keeps email-templates' default applyStyleTags: false, so juice parses no selector from the templates: css-what only sees juice's own fixed selector for finding style tags. No request, media or notification data becomes a selector. The fix is only in css-what 8, which cheerio-select 2.1.0, used by the latest cheerio, does not accept."
+    },
+    {
+      "vulnerability": { "name": "CVE-2026-141401" },
+      "products": [
+        {
+          "@id": "pkg:docker/maintainerr/maintainerr",
+          "subcomponents": [{ "@id": "pkg:npm/css-what@6.2.2" }]
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_cannot_be_controlled_by_adversary",
+      "impact_statement": "css-what runs in the image only inside juice, which email-templates calls on every email it renders. Maintainerr keeps email-templates' default applyStyleTags: false, so juice parses no selector from the templates: css-what only sees juice's own fixed selector for finding style tags. No request, media or notification data becomes a selector. The fix is only in css-what 8, which cheerio-select 2.1.0, used by the latest cheerio, does not accept."
+    },
+    {
+      "vulnerability": { "name": "CVE-2026-145158" },
+      "products": [
+        {
+          "@id": "pkg:docker/maintainerr/maintainerr",
+          "subcomponents": [
+            { "@id": "pkg:npm/domutils@2.8.0" },
+            { "@id": "pkg:npm/domutils@3.2.2" }
+          ]
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_cannot_be_controlled_by_adversary",
+      "impact_statement": "domutils runs in the image only inside juice and html-to-text, which email-templates calls on every email it renders. Each advisory needs a deeply nested document, a feed, or many nodes handed to removeSubsets(). The documents are Maintainerr's own templates, always 12 levels deep: the subject is a fixed text, and titles, collection names and other values are escaped, so they add text and line breaks and never nest anything. removeSubsets() only ever gets one node. The fix is only in domutils 4, which cheerio-select 2.1.0, used by the latest cheerio, cannot use: it calls the isTag that domutils 4 removed."
+    },
+    {
+      "vulnerability": { "name": "CVE-2026-145164" },
+      "products": [
+        {
+          "@id": "pkg:docker/maintainerr/maintainerr",
+          "subcomponents": [
+            { "@id": "pkg:npm/domutils@2.8.0" },
+            { "@id": "pkg:npm/domutils@3.2.2" }
+          ]
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_cannot_be_controlled_by_adversary",
+      "impact_statement": "domutils runs in the image only inside juice and html-to-text, which email-templates calls on every email it renders. Each advisory needs a deeply nested document, a feed, or many nodes handed to removeSubsets(). The documents are Maintainerr's own templates, always 12 levels deep: the subject is a fixed text, and titles, collection names and other values are escaped, so they add text and line breaks and never nest anything. removeSubsets() only ever gets one node. The fix is only in domutils 4, which cheerio-select 2.1.0, used by the latest cheerio, cannot use: it calls the isTag that domutils 4 removed."
+    },
+    {
+      "vulnerability": { "name": "CVE-2026-145165" },
+      "products": [
+        {
+          "@id": "pkg:docker/maintainerr/maintainerr",
+          "subcomponents": [
+            { "@id": "pkg:npm/domutils@2.8.0" },
+            { "@id": "pkg:npm/domutils@3.2.2" }
+          ]
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_cannot_be_controlled_by_adversary",
+      "impact_statement": "domutils runs in the image only inside juice and html-to-text, which email-templates calls on every email it renders. Each advisory needs a deeply nested document, a feed, or many nodes handed to removeSubsets(). The documents are Maintainerr's own templates, always 12 levels deep: the subject is a fixed text, and titles, collection names and other values are escaped, so they add text and line breaks and never nest anything. removeSubsets() only ever gets one node. The fix is only in domutils 4, which cheerio-select 2.1.0, used by the latest cheerio, cannot use: it calls the isTag that domutils 4 removed."
+    },
+    {
+      "vulnerability": { "name": "CVE-2026-145166" },
+      "products": [
+        {
+          "@id": "pkg:docker/maintainerr/maintainerr",
+          "subcomponents": [
+            { "@id": "pkg:npm/domutils@2.8.0" },
+            { "@id": "pkg:npm/domutils@3.2.2" }
+          ]
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_cannot_be_controlled_by_adversary",
+      "impact_statement": "domutils runs in the image only inside juice and html-to-text, which email-templates calls on every email it renders. Each advisory needs a deeply nested document, a feed, or many nodes handed to removeSubsets(). The documents are Maintainerr's own templates, always 12 levels deep: the subject is a fixed text, and titles, collection names and other values are escaped, so they add text and line breaks and never nest anything. removeSubsets() only ever gets one node. The fix is only in domutils 4, which cheerio-select 2.1.0, used by the latest cheerio, cannot use: it calls the isTag that domutils 4 removed."
+    },
+    {
+      "vulnerability": { "name": "CVE-2026-145167" },
+      "products": [
+        {
+          "@id": "pkg:docker/maintainerr/maintainerr",
+          "subcomponents": [
+            { "@id": "pkg:npm/domutils@2.8.0" },
+            { "@id": "pkg:npm/domutils@3.2.2" }
+          ]
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_cannot_be_controlled_by_adversary",
+      "impact_statement": "domutils runs in the image only inside juice and html-to-text, which email-templates calls on every email it renders. Each advisory needs a deeply nested document, a feed, or many nodes handed to removeSubsets(). The documents are Maintainerr's own templates, always 12 levels deep: the subject is a fixed text, and titles, collection names and other values are escaped, so they add text and line breaks and never nest anything. removeSubsets() only ever gets one node. The fix is only in domutils 4, which cheerio-select 2.1.0, used by the latest cheerio, cannot use: it calls the isTag that domutils 4 removed."
+    },
+    {
+      "vulnerability": { "name": "CVE-2026-145168" },
+      "products": [
+        {
+          "@id": "pkg:docker/maintainerr/maintainerr",
+          "subcomponents": [{ "@id": "pkg:npm/domutils@3.2.2" }]
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_cannot_be_controlled_by_adversary",
+      "impact_statement": "domutils runs in the image only inside juice and html-to-text, which email-templates calls on every email it renders. Each advisory needs a deeply nested document, a feed, or many nodes handed to removeSubsets(). The documents are Maintainerr's own templates, always 12 levels deep: the subject is a fixed text, and titles, collection names and other values are escaped, so they add text and line breaks and never nest anything. removeSubsets() only ever gets one node. The fix is only in domutils 4, which cheerio-select 2.1.0, used by the latest cheerio, cannot use: it calls the isTag that domutils 4 removed."
     }
   ]
 }

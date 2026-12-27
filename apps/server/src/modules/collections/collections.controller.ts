@@ -33,6 +33,7 @@ import {
   Get,
   HttpException,
   HttpStatus,
+  InternalServerErrorException,
   NotFoundException,
   Param,
   ParseIntPipe,
@@ -68,6 +69,7 @@ import {
   CollectionsService,
   PostponeCollectionMediaResult,
 } from './collections.service';
+import { Collection } from './entities/collection.entities';
 
 // How long a postpone waits for an in-flight collection or rule run before
 // giving up. Long enough to ride out a run that is finishing, short enough to
@@ -346,11 +348,20 @@ export class CollectionsController {
       ...(await this.collectionService.getCollectionRecord(request.id)),
       ...request,
     });
-    return this.collectionService.updateCollection(request);
+    // A failed save answered 200 with an empty body, read as a success.
+    const result = await this.collectionService.updateCollection(request);
+    if (!result) {
+      throw new InternalServerErrorException('Failed to update the collection');
+    }
+    return result;
   }
 
   @Post('/handle')
   async handleCollection() {
+    this.startHandler();
+  }
+
+  private startHandler(only?: Collection) {
     if (this.collectionWorkerService.isRunning()) {
       throw new HttpException(
         'The collection handler is already running',
@@ -358,14 +369,12 @@ export class CollectionsController {
       );
     }
 
-    this.collectionWorkerService
-      .execute()
-      .catch((error) =>
-        this.logger.error(
-          'Failed to start collection handler execution',
-          error,
-        ),
-      );
+    const run = only
+      ? this.collectionWorkerService.executeForCollection(only)
+      : this.collectionWorkerService.execute();
+    run.catch((error) =>
+      this.logger.error('Failed to start collection handler execution', error),
+    );
   }
 
   @Put('/schedule/update')
@@ -556,6 +565,9 @@ export class CollectionsController {
     }
 
     try {
+      await this.collectionHandler.forgetFormerMatches(collection, [
+        collectionMedia,
+      ]);
       const result = await this.collectionHandler.handleMedia(
         collection,
         collectionMedia,
@@ -705,6 +717,16 @@ export class CollectionsController {
         sortOrder,
       },
     );
+  }
+
+  // Below /media/handle, which this path matches too.
+  @Post('/:id/handle')
+  async handleOneCollection(@Param('id', ParseIntPipe) id: number) {
+    const collection = await this.collectionService.getCollectionRecord(id);
+    if (!collection) {
+      throw new NotFoundException('Collection not found');
+    }
+    this.startHandler(collection);
   }
 
   // ── Custom collection poster ─────────────────────────────────────────────

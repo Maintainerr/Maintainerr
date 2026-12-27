@@ -4,6 +4,7 @@ import { PLEX_PAGE_SIZE } from '../plex-api/plex-api.constants';
 import cacheManager, { Cache } from './cache';
 import { applyHttpRetry } from './httpRetry';
 import { describeRequestTarget } from './requestLogging';
+import { rejectWebPage } from './webPageAnswer';
 
 type PlexApiOptions = {
   hostname: string;
@@ -40,7 +41,7 @@ class PlexApi {
         'X-Plex-Token': this.options.token,
       },
     });
-    applyHttpRetry(this.axios);
+    applyHttpRetry(this.axios, { onResponse: rejectWebPage });
   }
 
   async query<T>(
@@ -62,6 +63,14 @@ class PlexApi {
       if (useCache && response) this.cache.data.set(cacheKey, response);
       return response;
     }
+  }
+
+  /** Leaves `response` as the cached answer to `options`, as `query` would. */
+  remember<T>(options: RequestOptions | string, response: T): void {
+    if (typeof options === 'string') {
+      options = { uri: options };
+    }
+    this.cache.data.set(this.serializeCacheKey(options), response);
   }
 
   /**

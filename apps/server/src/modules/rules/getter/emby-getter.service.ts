@@ -72,7 +72,8 @@ export class EmbyGetterService {
     try {
       if (!this.embyAdapter.isSetup()) {
         this.logger.warn('Emby service is not configured');
-        return null;
+        // Unread, not absent: a settings save clears the client mid-run.
+        return undefined;
       }
 
       const prop = this.embyProperties.find((el) => el.id === id);
@@ -442,11 +443,19 @@ export class EmbyGetterService {
         }
 
         case 'playlists': {
-          return await this.getPlaylistCount(metadata.id, metadata.type);
+          return await this.getPlaylistCount(
+            metadata.id,
+            metadata.type,
+            arrLookupCache,
+          );
         }
 
         case 'playlist_names': {
-          return await this.getPlaylistNames(metadata.id, metadata.type);
+          return await this.getPlaylistNames(
+            metadata.id,
+            metadata.type,
+            arrLookupCache,
+          );
         }
 
         case 'sw_collections_including_parent': {
@@ -1022,32 +1031,36 @@ export class EmbyGetterService {
   private async getPlaylistCount(
     itemId: string,
     type: MediaItemType,
+    arrLookupCache?: ArrLookupCache,
   ): Promise<number> {
-    const names = await this.getPlaylistNames(itemId, type);
+    const names = await this.getPlaylistNames(itemId, type, arrLookupCache);
     return names.length;
   }
 
   private async getPlaylistNames(
     itemId: string,
     type: MediaItemType,
+    arrLookupCache?: ArrLookupCache,
   ): Promise<string[]> {
-    const playlists = await this.embyAdapter.getPlaylists('');
+    const playlists = await this.embyAdapter.getPlaylists('', arrLookupCache);
     const matchingPlaylists: string[] = [];
 
     // Build set of IDs to match against playlist contents
     const targetIds = new Set<string>();
 
     if (type === 'show' || type === 'season') {
-      // For shows/seasons: collect all episode IDs
+      // For shows/seasons: collect all episode IDs. A list that can't be read
+      // throws, or the show would count as in no playlist.
       const seasons =
         type === 'season'
           ? [{ id: itemId }]
-          : await this.embyAdapter.getChildrenMetadata(itemId, 'season');
+          : await this.embyAdapter.getChildrenMetadata(itemId, 'season', true);
 
       for (const season of seasons) {
         const episodes = await this.embyAdapter.getChildrenMetadata(
           season.id,
           'episode',
+          true,
         );
         episodes.forEach((e) => targetIds.add(e.id));
       }
@@ -1058,7 +1071,10 @@ export class EmbyGetterService {
 
     // Check each playlist for matching items
     for (const playlist of playlists) {
-      const items = await this.embyAdapter.getPlaylistItems(playlist.id);
+      const items = await this.embyAdapter.getPlaylistItems(
+        playlist.id,
+        arrLookupCache,
+      );
       if (items.some((item) => targetIds.has(item.id))) {
         matchingPlaylists.push(playlist.title);
       }
@@ -1164,7 +1180,7 @@ export class EmbyGetterService {
     const seasons =
       type === 'season'
         ? [{ id: itemId }]
-        : await this.embyAdapter.getChildrenMetadata(itemId, 'season');
+        : await this.embyAdapter.getChildrenMetadata(itemId, 'season', true);
 
     let latestAiredAt: Date | null = null;
 
@@ -1172,6 +1188,7 @@ export class EmbyGetterService {
       const episodes = await this.embyAdapter.getChildrenMetadata(
         season.id,
         'episode',
+        true,
       );
       for (const episode of episodes) {
         if (
@@ -1192,6 +1209,7 @@ export class EmbyGetterService {
     const episodes = await this.embyAdapter.getChildrenMetadata(
       seasonId,
       'episode',
+      true,
     );
 
     let latestAiredAt: Date | null = null;

@@ -20,6 +20,7 @@ import {
   CollectionMediaManualMembershipSource,
   hasCollectionMediaManualMembership,
   hasCollectionMediaRuleMembership,
+  isCollectionMediaAutomatic,
 } from '../../collections/entities/collection_media.entities';
 import { CollectionMediaChange } from '../../collections/interfaces/collection-media.interface';
 import { RecentlyHandledMediaService } from '../../collections/recently-handled-media.service';
@@ -39,6 +40,10 @@ import {
   buildExclusionCascadeSets,
   isMediaItemExcluded,
 } from '../helpers/exclusion-cascade.helper';
+import {
+  folderOf,
+  hasMovieIdentity,
+} from '../helpers/exclusion-identity.helper';
 import { ArrLookupCache } from '../helpers/arr-lookup-cache';
 import { RuleComparatorServiceFactory } from '../helpers/rule.comparator.service';
 import { RulesService } from '../rules.service';
@@ -99,6 +104,7 @@ export class RuleExecutorService {
   resultData: MediaItem[];
   statisticsData: IComparisonStatistics[];
   transientFailureMediaIds: Set<string> = new Set<string>();
+  heldMediaServerIds: Set<string> = new Set<string>();
   Data: MediaItem[];
   startTime: Date;
 
@@ -278,6 +284,7 @@ export class RuleExecutorService {
         addedMediaServerIds: new Set<string>(),
         removedMediaServerIds: new Set<string>(),
       };
+      this.heldMediaServerIds = new Set<string>();
 
       // Snapshot whether this collection was already linked to a media server
       // collection BEFORE this run. handleCollection below can link a freshly
@@ -353,10 +360,40 @@ export class RuleExecutorService {
         // can never read a pre-deletion entry from it.
         const arrLookupCache = new ArrLookupCache();
 
+        // An excluded movie whose file changed is listed under a new id, in
+        // the folder its exclusion recorded (#4255).
+        // Global ones and the group's own: another group's library can list
+        // the same file as another item.
+        const movieExclusions =
+          ruleGroup.dataType === 'movie'
+            ? await this.rulesService.getExclusions(ruleGroup.id)
+            : [];
+        if (!movieExclusions) {
+          throw new Error(
+            `Could not read the exclusions of '${ruleGroup.name}'`,
+          );
+        }
+        const excludedIds = new Set(
+          movieExclusions.map((exclusion) => exclusion.mediaServerId),
+        );
+        const exclusionFolders = new Set(
+          movieExclusions
+            .filter(hasMovieIdentity)
+            .map((exclusion) => folderOf(exclusion.path)),
+        );
+        const listedExcluded: MediaItem[] = [];
+
         // Run rules data chunks of 50
         while (!this.mediaData.finished) {
           abortSignal.throwIfAborted();
           await this.getMediaData(ruleGroup.libraryId, abortSignal);
+          listedExcluded.push(
+            ...this.mediaData.data.filter(
+              (item) =>
+                excludedIds.has(item.id) ||
+                exclusionFolders.has(folderOf(item.path)),
+            ),
+          );
 
           const ruleResult = await comparator.executeRulesWithData(
             ruleGroup,
@@ -378,6 +415,14 @@ export class RuleExecutorService {
           for (const id of ruleResult.transientFailureMediaIds) {
             this.transientFailureMediaIds.add(id);
           }
+        }
+
+        if (listedExcluded.length > 0) {
+          this.heldMediaServerIds =
+            await this.rulesService.relinkMovedExclusions(
+              movieExclusions,
+              listedExcluded,
+            );
         }
 
         abortSignal.throwIfAborted();
@@ -629,7 +674,10 @@ export class RuleExecutorService {
                 }
 
                 // Skip items that are excluded
-                if (isMediaItemExcluded(exclusionCascade, child)) {
+                if (
+                  isMediaItemExcluded(exclusionCascade, child) ||
+                  this.heldMediaServerIds.has(childId)
+                ) {
                   continue;
                 }
 
@@ -972,6 +1020,7 @@ export class RuleExecutorService {
           }
         }
 
+        const matchedMediaServerIds = new Set(desiredMediaServerIds);
         // Ensure manually added media always remains included
         for (const mediaItem of collMediaData) {
           if (hasCollectionMediaManualMembership(mediaItem)) {
@@ -1010,6 +1059,9 @@ export class RuleExecutorService {
         const mediaToAdd: string[] = [];
         for (const mediaServerId of desiredMediaServerIds) {
           if (currentMediaServerIds.has(mediaServerId)) continue;
+          // A member it holds follows its rule as before: dropped, it could be
+          // adopted by another rule group sharing the collection.
+          if (this.heldMediaServerIds.has(mediaServerId)) continue;
           if (
             this.recentlyHandledMedia.wasRecentlyHandled(
               collection.id,
@@ -1048,8 +1100,17 @@ export class RuleExecutorService {
 
         const mediaToRemove: string[] = [];
         const preservedTransientRemovalMediaServerIds: string[] = [];
+        // A held member its rule still wants stays the rule's, flagged so the
+        // handler skips it until the hold resolves (#4255).
+        const heldMemberMediaServerIds: string[] = [];
         for (const mediaServerId of currentMediaServerIds) {
           if (desiredMediaServerIds.has(mediaServerId)) {
+            if (
+              this.heldMediaServerIds.has(mediaServerId) &&
+              ruleOwnedCurrentMediaServerIds.has(mediaServerId)
+            ) {
+              heldMemberMediaServerIds.push(mediaServerId);
+            }
             continue;
           }
           if (
@@ -1062,19 +1123,43 @@ export class RuleExecutorService {
           mediaToRemove.push(mediaServerId);
         }
 
-        const preservedTransientRemovalMediaServerIdSet = new Set(
-          preservedTransientRemovalMediaServerIds,
-        );
+        // An automatic group's rule keeps these in the shared collection: this
+        // rule claims them, or gives them up, on their row alone.
+        for (const member of collMediaData.filter(isCollectionMediaAutomatic)) {
+          const id = member.mediaServerId;
+          if (this.heldMediaServerIds.has(id)) continue;
+          const includedByRule = matchedMediaServerIds.has(id);
+          if (includedByRule || !this.transientFailureMediaIds.has(id)) {
+            await this.collectionService
+              .updateCollectionMediaMembership(member, { includedByRule })
+              .catch((error) => {
+                this.logger.warn('Failed to update a shared collection member');
+                this.logger.debug(error);
+              });
+          } else if (ruleOwnedCurrentMediaServerIds.has(id)) {
+            preservedTransientRemovalMediaServerIds.push(id);
+          }
+        }
+
+        const preservedTransientRemovalMediaServerIdSet = new Set([
+          ...preservedTransientRemovalMediaServerIds,
+          ...heldMemberMediaServerIds,
+        ]);
+        // A flag clears once the rule wants the member again: cleared before a
+        // removal that then fails, it would leave an unwanted member due.
         const clearedTransientFailureMediaServerIds = [
           ...flaggedCurrentMediaServerIds,
         ].filter(
           (mediaServerId) =>
+            desiredMediaServerIds.has(mediaServerId) &&
             !preservedTransientRemovalMediaServerIdSet.has(mediaServerId),
         );
 
+        // The removals too: one the media server refuses stays a member, which
+        // the handler would act on though no rule wants it.
         await this.collectionService.setCollectionMediaRuleEvaluationFailed(
           collection.id,
-          preservedTransientRemovalMediaServerIds,
+          [...preservedTransientRemovalMediaServerIdSet, ...mediaToRemove],
           true,
         );
         await this.collectionService.setCollectionMediaRuleEvaluationFailed(

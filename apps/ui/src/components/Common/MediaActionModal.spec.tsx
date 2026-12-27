@@ -8,6 +8,7 @@ import {
 import { useCollections } from '../../api/collections'
 import { useMediaServerMetadataChildren } from '../../api/media-server'
 import { useMediaServerType } from '../../hooks/useMediaServerType'
+import GetApiHandler from '../../utils/ApiHandler'
 import type { ICollection } from '../Collection'
 import {
   buildQueryErrorResult,
@@ -32,6 +33,8 @@ vi.mock('../../api/media-server', () => ({
 vi.mock('../../hooks/useMediaServerType', () => ({
   useMediaServerType: vi.fn(),
 }))
+
+vi.mock('../../utils/ApiHandler', () => ({ default: vi.fn() }))
 
 vi.mock('@tanstack/react-query', () => ({
   useQueryClient: () => ({ invalidateQueries: vi.fn() }),
@@ -214,6 +217,33 @@ describe('MediaActionModal', () => {
       failedIds: ['movie-2'],
       failureReasons: ['Failed'],
     })
+  })
+
+  // They are deleted with it and do not come back.
+  it('names every collection exclusion that a global one replaces', async () => {
+    vi.mocked(GetApiHandler).mockResolvedValue({
+      excludedFrom: [
+        { label: 'Global' },
+        { label: 'Its own', targetPath: '/collections/7/exclusions' },
+        {
+          label: 'Of another episode',
+          targetPath: '/collections/9/exclusions',
+          onOtherItem: true,
+        },
+      ],
+      manuallyAddedTo: [],
+    })
+    renderModal({ mediaIds: ['episode-1'], mediaType: 'episode' })
+    selectAction('exclusion-add')
+    fireEvent.change(screen.getByLabelText('Collection'), {
+      target: { value: '-1' },
+    })
+
+    fireEvent.click(screen.getByRole('button', { name: 'Submit' }))
+
+    expect(await screen.findByText('Its own')).toBeTruthy()
+    expect(screen.getByText('Of another episode')).toBeTruthy()
+    expect(postExclusionsMock).not.toHaveBeenCalled()
   })
 
   it('preselects the calling page collection while still offering every scope', async () => {

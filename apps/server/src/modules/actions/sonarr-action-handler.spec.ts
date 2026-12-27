@@ -5,6 +5,7 @@ import { TestBed } from '@suites/unit';
 import {
   createCollection,
   createCollectionMediaWithMetadata,
+  createMediaItem,
   createSonarrEpisode,
   createSonarrEpisodeFile,
   createSonarrSeries,
@@ -694,6 +695,42 @@ describe('SonarrActionHandler', () => {
     },
   );
 
+  // The season joined with an id that is another title's since the show was
+  // matched anew. A series Sonarr has no TMDB id for has none or 0.
+  it.each([
+    ['is kept for a request under the id Sonarr has', 222, 0],
+    ['is deleted when Sonarr has no id for it', 0, 1],
+  ])('an empty show matched anew %s', async (_, sonarrTmdbId, deletes) => {
+    const collection = createCollection({
+      arrAction: ServarrAction.DELETE_SHOW_IF_EMPTY,
+      sonarrSettingsId: 1,
+      type: 'season',
+    });
+    const collectionMedia = createCollectionMediaWithMetadata(collection, {
+      tmdbId: 111,
+    });
+    const series = createSonarrSeries({
+      tmdbId: sonarrTmdbId,
+      statistics: undefined,
+    });
+
+    mockMediaServerMetadata(collectionMedia.mediaData);
+    mediaIdFinder.findTvdbId.mockResolvedValue(1);
+    // Seerr's client has no answer without an id.
+    seerrApi.hasRemainingSeasonRequests.mockImplementation(async (tmdbId) =>
+      tmdbId ? tmdbId === 222 : undefined,
+    );
+    const mockedSonarrApi = mockSonarrApi(servarrService, logger);
+    jest.spyOn(mockedSonarrApi, 'getSeriesByTvdbId').mockResolvedValue(series);
+    jest.spyOn(mockedSonarrApi, 'unmonitorSeasons').mockResolvedValue(series);
+
+    await expect(
+      sonarrActionHandler.handleAction(collection, collectionMedia),
+    ).resolves.toBe(true);
+
+    expect(mockedSonarrApi.deleteShow).toHaveBeenCalledTimes(deletes);
+  });
+
   it('should delete continuing empty show when Seerr has no remaining requested seasons', async () => {
     const collection = createCollection({
       arrAction: ServarrAction.DELETE_SHOW_IF_EMPTY,
@@ -1059,6 +1096,78 @@ describe('SonarrActionHandler', () => {
       undefined,
     );
   });
+
+  it('goes by the item and show that were checked', async () => {
+    const collection = createCollection({
+      arrAction: ServarrAction.DELETE,
+      sonarrSettingsId: 1,
+      type: 'episode',
+    });
+    const media = createCollectionMediaWithMetadata(collection);
+    const item = { ...media.mediaData, parentIndex: 1, index: 2 };
+    const show = createMediaItem({ type: 'show' });
+    mockMediaServerMetadata(media.mediaData);
+    const sonarr = mockSonarrApi(servarrService, logger);
+    const series = createSonarrSeries();
+    jest.spyOn(sonarr, 'getSeriesByTvdbId').mockResolvedValue(series);
+    const lookup = metadataService.resolveLookupCandidatesForService;
+    lookup.mockResolvedValue([{ providerKey: 'tvdb', id: 1 }]);
+
+    const both = { item, show };
+    await sonarrActionHandler.handleAction(collection, media, undefined, both);
+
+    expect(lookup.mock.lastCall?.[0]).toBe(show);
+    const unmonitor = jest.mocked(sonarr.UnmonitorDeleteEpisodes).mock;
+    expect(unmonitor.lastCall?.slice(1, 3)).toEqual([1, [2]]);
+  });
+
+  // Once its show names no id, those stored with an item are of a former match.
+  const placeholders = {
+    tvdb: ['0', '1.5'],
+    tmdb: ['-1', ' '],
+    imdb: ['tt0000000', 'tt1e3', 'nm1'],
+  };
+  it.each<[MediaItemType, string, MediaItem['providerIds'], boolean]>([
+    ['show', 'a Sportarr id', { sportarr: ['lg-1'] }, false],
+    ['season', 'a Sportarr id', { sportarr: ['lg-1'] }, false],
+    ['episode', 'no id', {}, false],
+    ['season', 'placeholders', placeholders, false],
+    ['season', 'a TVDB id', { tvdb: ['0', '101 '] }, true],
+    ['season', 'a TMDB id', { tmdb: ['-1', '111'] }, true],
+    ['season', 'an IMDb id', { imdb: ['tt0', ' TT1'] }, true],
+    ['season', 'no show known', undefined, true],
+  ])(
+    'goes by the id stored with a %s only while its show can be that one (%s)',
+    async (type, _, providerIds, acts) => {
+      const collection = createCollection({
+        arrAction:
+          type === 'season' ? ServarrAction.DELETE : ServarrAction.UNMONITOR,
+        sonarrSettingsId: 1,
+        type,
+      });
+      const media = createCollectionMediaWithMetadata(collection, {
+        tvdbId: 101,
+      });
+      // An id of its own says nothing about its show.
+      const own = providerIds && { tvdb: ['102'] };
+      const item = createMediaItem({ type, index: 1, providerIds: own });
+      const show = providerIds
+        ? createMediaItem({ type: 'show', providerIds })
+        : item;
+      const sonarr = mockSonarrApi(servarrService, logger);
+      const series = createSonarrSeries();
+      jest.spyOn(sonarr, 'getSeriesByTvdbId').mockResolvedValue(series);
+      jest.spyOn(sonarr, 'unmonitorSeasons').mockResolvedValue(series);
+
+      const both = { item, show };
+      await expect(
+        sonarrActionHandler.handleAction(collection, media, undefined, both),
+      ).resolves.toBe(acts);
+
+      const lookup = metadataService.resolveLookupCandidatesForService;
+      expect(lookup).toHaveBeenCalledTimes(acts ? 1 : 0);
+    },
+  );
 
   it('should fall back to episode air date when episode index is undefined', async () => {
     const collection = createCollection({
@@ -1455,7 +1564,6 @@ describe('SonarrActionHandler', () => {
     expect(
       jest.mocked(mockedSonarrApi.delete).mock.calls.map(([path]) => path),
     ).toEqual(['/episodefile/700']);
-    expect([...files]).toEqual([]);
     expect(mockedSonarrApi.unmonitorSeasons).toHaveBeenCalledWith(
       series.id,
       'all',

@@ -713,6 +713,10 @@ export class StorageMetricsService {
         .innerJoin('cm.collection', 'c')
         .where('cm.collectionId IN (:...ids)', { ids })
         .andWhere('cm.sizeBytes IS NOT NULL')
+        // Not what is only listed there for an automatic group's rule.
+        .andWhere(
+          "(cm.includedByRule OR cm.manualMembershipSource IS NOT 'automatic')",
+        )
         .groupBy('cm.mediaServerId')
         .addGroupBy('c.type')
         .getRawMany<{

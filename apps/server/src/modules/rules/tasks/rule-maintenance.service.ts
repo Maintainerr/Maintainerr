@@ -9,6 +9,7 @@ import { MaintainerrLogger } from '../../logging/logs.service';
 import { SettingsOperationsService } from '../../settings/settings-operations.service';
 import { TaskBase } from '../../tasks/task.base';
 import { TasksService } from '../../tasks/tasks.service';
+import { Exclusion } from '../entities/exclusion.entities';
 import { RulesService } from '../rules.service';
 
 @Injectable()
@@ -25,6 +26,8 @@ export class RuleMaintenanceService extends TaskBase {
     private readonly collectionRepo: Repository<Collection>,
     private readonly mediaServerFactory: MediaServerFactory,
     private readonly collectionsService: CollectionsService,
+    @InjectRepository(Exclusion)
+    private readonly exclusionRepo: Repository<Exclusion>,
   ) {
     logger.setContext(RuleMaintenanceService.name);
     super(taskService, logger);
@@ -37,7 +40,7 @@ export class RuleMaintenanceService extends TaskBase {
         await this.settingsOperationsService.testMediaServerConnection();
 
       if (mediaServerReachable) {
-        // remove media exclusions that are no longer available
+        // type untyped exclusions, remove those whose media is gone
         await this.removeLeftoverExclusions();
         // remove collection media entries for items deleted from media server
         await this.collectionsService.removeStaleCollectionMedia();
@@ -66,14 +69,26 @@ export class RuleMaintenanceService extends TaskBase {
 
     // `missing` is a confirmed absence only, so a transient failure never
     // deletes the protection an exclusion provides.
-    const { missing } = await readItemPresence(
+    const { found, missing } = await readItemPresence(
       mediaServer,
       exclusions.map((exclusion) => exclusion.mediaServerId),
       (error) => this.logger.debug(error),
     );
 
     for (const exclusion of exclusions) {
-      if (missing.has(exclusion.mediaServerId)) {
+      const item = found.get(exclusion.mediaServerId);
+      // An exclusion saved without a type, before types existed or while its
+      // item could not be read, is typed here: the exclusions view lists typed
+      // rows only.
+      if (!exclusion.type && item) {
+        await this.exclusionRepo.update(exclusion.id, { type: item.type });
+      }
+      if (
+        missing.has(exclusion.mediaServerId) &&
+        // Kept for a rule run to move to the movie's new item (#4255), or for
+        // the user to remove.
+        exclusion.type !== 'movie'
+      ) {
         await this.rulesService.removeExclusion(exclusion.id);
       }
     }

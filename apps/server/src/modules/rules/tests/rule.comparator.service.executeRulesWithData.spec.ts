@@ -260,6 +260,35 @@ describe('RuleComparatorService.executeRulesWithData', () => {
     expect(result.data).toEqual([]);
   });
 
+  // A disk figure the *arr cannot size answers null (#4049); compared as a
+  // second value it would count as 0 and match.
+  it('fails closed against a disk figure that has no value', async () => {
+    const mediaItem = createSingleMedia();
+    const rules = [
+      createStoredRule(1, {
+        operator: null,
+        action: RulePossibility.BIGGER,
+        firstVal: [Application.RADARR, 23],
+        lastVal: [Application.RADARR, 24],
+        section: 0,
+      }),
+    ];
+    ruleConstanstService.getValueIdentifier.mockImplementation(([, prop]) =>
+      prop === 24
+        ? 'Radarr.diskspace_total_gb'
+        : 'Radarr.diskspace_remaining_gb',
+    );
+
+    mockGetterSequence(6, null);
+
+    const result = await ruleComparatorService.executeRulesWithData(
+      createRuleGroupDto({ dataType: 'movie', rules }),
+      [mediaItem],
+    );
+
+    expect(result.data).toEqual([]);
+  });
+
   it('matches not_exists rules when the first value is missing', async () => {
     const mediaItem = createSingleMedia();
     const rules = [

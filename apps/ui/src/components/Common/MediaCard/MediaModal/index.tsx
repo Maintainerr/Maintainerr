@@ -28,6 +28,7 @@ import {
 } from '../../../../utils/mediaTypeUtils'
 import Button from '../../Button'
 import LoadingSpinner from '../../LoadingSpinner'
+import MediaStoragePanel from './MediaStoragePanel'
 import StreamystatsStatsPanel from './StreamystatsStatsPanel'
 import WatchStatsPanel from './WatchStatsPanel'
 import {
@@ -301,9 +302,10 @@ const MediaModalContent: React.FC<ModalContentProps> = memo(
 
       return maintainerrDetailsState.details
     }, [maintainerrDetailsKey, maintainerrDetailsState])
-    const excludedFromEntries =
+    const excludedFromEntries = (
       maintainerrDetails?.excludedFrom ??
       emptyMaintainerrMediaStatusDetails.excludedFrom
+    ).filter((entry) => !entry.onOtherItem)
     const manuallyAddedToEntries =
       maintainerrDetails?.manuallyAddedTo ??
       emptyMaintainerrMediaStatusDetails.manuallyAddedTo
@@ -1001,6 +1003,8 @@ const MediaModalContent: React.FC<ModalContentProps> = memo(
                 toView={asWatchStatsView}
               />
             ) : null}
+
+            <MediaStoragePanel item={metadata} />
 
             {showMaintainerrDetails ? (
               <div

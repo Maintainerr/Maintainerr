@@ -28,6 +28,8 @@ export interface MediaSource {
   videoResolution?: string
   container?: string
   sizeBytes?: number
+  /** The files of this version. Without a path when the server gave a URL. */
+  files?: { path?: string; sizeBytes?: number }[]
 }
 
 /**
@@ -77,6 +79,12 @@ export interface MediaItem {
   providerIds: MediaProviderIds
   mediaSources: MediaSource[]
   /**
+   * How many files a video split into parts has. Jellyfin and Emby list only
+   * the first of them, and count them for the first version alone. Plex lists
+   * them all and does not set this.
+   */
+  partCount?: number
+  /**
    * Where the item lives on the server's own filesystem: the media file for
    * movies and episodes, the folder for shows and seasons. Single-item reads
    * carry it, and so do the `getLibraryContents` listings a rule run reads;
@@ -122,6 +130,8 @@ export interface MediaItem {
   studios?: string[]
   maintainerrExclusionType?: 'specific' | 'global'
   maintainerrExclusionId?: number
+  /** The media server does not answer for the item, such as an excluded movie that is gone. */
+  maintainerrUnavailable?: boolean
   maintainerrIsManual?: boolean
   maintainerrCollections?: string[]
 }
@@ -129,6 +139,8 @@ export interface MediaItem {
 export interface MaintainerrMediaStatusEntry {
   label: string
   targetPath?: string
+  /** Only another season or episode of its show is excluded. */
+  onOtherItem?: boolean
 }
 
 export interface MaintainerrMediaStatusDetails {

@@ -137,6 +137,63 @@ describe('EmbyGetterService', () => {
       expect(response).toBeUndefined();
     });
 
+    // A settings save clears the client mid-run. The playlist count must then
+    // be unread, which holds the show, never "in no playlist".
+    it('answers undefined for playlists while the client is cleared (id 20)', async () => {
+      const show = createMediaItem({ id: 'show-1', type: 'show' });
+      const group = createRuleGroupDto({ dataType: 'show' });
+      embyAdapter.getMetadata.mockResolvedValue(show);
+      embyAdapter.getPlaylists.mockResolvedValue([]);
+      // What a cleared adapter answers: [] unless asked to throw. Cleared
+      // before the season list, then between it and the episode lists.
+      for (const seasonsRead of [false, true]) {
+        embyAdapter.getChildrenMetadata.mockImplementation(
+          async (_parentId, childType, throwOnError) => {
+            if (seasonsRead && childType === 'season') {
+              return [createMediaItem({ id: 'season-1', type: 'season' })];
+            }
+            if (throwOnError) throw new Error('Emby API not initialized');
+            return [];
+          },
+        );
+
+        await expect(
+          embyGetterService.get(20, show, 'show', group),
+        ).resolves.toBeUndefined();
+      }
+
+      embyAdapter.isSetup.mockReturnValue(false);
+      await expect(
+        embyGetterService.get(20, show, 'show', group),
+      ).resolves.toBeUndefined();
+    });
+
+    // The run's lookup cache keeps one playlist snapshot for the whole run (#4232).
+    it('reads playlists through the run lookup cache (id 21)', async () => {
+      const movie = createMediaItem({ id: 'movie-1', type: 'movie' });
+      const run = new ArrLookupCache();
+      embyAdapter.getMetadata.mockResolvedValue(movie);
+      embyAdapter.getPlaylists.mockResolvedValue([
+        { id: 'playlist-1', title: 'Sample Playlist', itemCount: 1 },
+      ]);
+      embyAdapter.getPlaylistItems.mockResolvedValue([movie]);
+
+      await expect(
+        embyGetterService.get(
+          21,
+          movie,
+          'movie',
+          createRuleGroupDto({ dataType: 'movie' }),
+          run,
+        ),
+      ).resolves.toEqual(['Sample Playlist']);
+      expect(embyAdapter.getPlaylists).toHaveBeenCalledWith('', run);
+      expect(embyAdapter.getPlaylistItems).toHaveBeenCalledWith(
+        'playlist-1',
+        run,
+      );
+    });
+
     // A season or episode reads these from its show or season. One that cannot
     // be read is a failed read: answering a value would drop the item from its
     // collection on a blip.
@@ -164,6 +221,56 @@ describe('EmbyGetterService', () => {
             type,
             createRuleGroupDto({ dataType: type }),
           ),
+        ).resolves.toBeUndefined();
+      },
+    );
+
+    // Without the newest season's episodes an older date is left, which would
+    // put a show that still airs into a collection.
+    it.each([
+      ['show', 27, 'show-1'],
+      ['show', 27, 'season-2'],
+      ['episode', 29, 'season-2'],
+    ] as const)(
+      '%s (id %i): reads when the last episode aired, but not without the list under %s',
+      async (type, id, failing) => {
+        const item = createMediaItem({
+          id: `${type}-1`,
+          type,
+          parentId: type === 'episode' ? 'season-2' : undefined,
+        });
+        let unread = '';
+        embyAdapter.getMetadata.mockImplementation(async (itemId) =>
+          itemId === item.id
+            ? item
+            : createMediaItem({ id: itemId, type: 'season' }),
+        );
+        embyAdapter.getChildrenMetadata.mockImplementation(
+          async (parentId, childType, throwOnError) => {
+            if (parentId === unread) {
+              if (throwOnError) throw new Error('read failed');
+              return [];
+            }
+            return childType === 'season'
+              ? ['season-1', 'season-2'].map((season) =>
+                  createMediaItem({ id: season, type: 'season' }),
+                )
+              : [
+                  createMediaItem({
+                    originallyAvailableAt: new Date(
+                      parentId === 'season-1' ? '2020-02-01' : '2026-02-01',
+                    ),
+                  }),
+                ];
+          },
+        );
+
+        await expect(embyGetterService.get(id, item, type)).resolves.toEqual(
+          new Date('2026-02-01'),
+        );
+        unread = failing;
+        await expect(
+          embyGetterService.get(id, item, type),
         ).resolves.toBeUndefined();
       },
     );

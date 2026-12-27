@@ -56,6 +56,8 @@ export interface ICollectionMedia {
   addDate: Date
   image_path?: string
   isManual?: boolean
+  includedByRule?: boolean | null
+  manualMembershipSource?: 'legacy' | 'local' | 'shared' | 'automatic' | null
   collection: ICollection
   /** Server-agnostic media metadata */
   mediaData?: MediaItem

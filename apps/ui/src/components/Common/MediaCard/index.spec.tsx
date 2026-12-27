@@ -166,6 +166,23 @@ describe('MediaCard', () => {
     expect(screen.getByText('A Quiet Arrival')).toBeTruthy()
   })
 
+  // #4255: an excluded movie the media server no longer has.
+  it('marks a card whose item the server no longer has as unavailable', () => {
+    render(
+      <MediaCard
+        id="gone-1"
+        title="Sample Movie (2020).mkv"
+        mediaType="movie"
+        collectionPage={true}
+        exclusionId={5}
+        exclusionType="global"
+        unavailable={true}
+      />,
+    )
+
+    expect(screen.getByText('Unavailable')).toBeTruthy()
+  })
+
   it('keeps the collection page manual badge without an overview include badge', () => {
     render(
       <MediaCard

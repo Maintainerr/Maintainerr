@@ -206,16 +206,20 @@ section-boundary default is AND. YAML export/import must use a **null check**
   handling loop has a separate instance that memoizes only list reads: the
   full-library listings the id fallback reads (#3787) and a series' episode
   and episode-file lists (#3857, #3896). Single-item lookups stay fresh there.
-  Used only by the sonarr/radarr getters (others already cache at the API
-  layer); the API lookup itself stays `getWithoutCache`.
+  Many getters use it for reads that many of a run's items share. An API-layer
+  response cache does not replace it: it stores an answer only once it arrives,
+  so it neither shares the first reads of items evaluated at the same time nor
+  keeps a failure (#4256). The \*arr lookups themselves stay `getWithoutCache`.
 - **Do not retain full comparison stats for every scanned item.**
   `RuleExecutorService` should keep detailed `IComparisonStatistics` only for
   items that may be newly added to a collection. Holding per-item stats across
   the full library can OOM large runs, and removal paths do not need fully
   populated reasons.
 - All rule caches are in-memory and `cacheManager.flushAll()` runs at every
-  rule-group run start (persistent metadata caches like tmdb/tvdb are exempt) -
-  runs are cold-start by design; only SQLite persists.
+  rule-group run start (the persistent caches are exempt: tmdb, tvdb,
+  sportarrmetadata, tracearr and the two watch-history snapshots, which the job
+  manager drops at the end of each batch) - every other cache starts cold each run;
+  nothing in memory survives a restart, only SQLite does.
 
 ### Streamystats watchlist rules - Jellyfin only
 
@@ -273,7 +277,7 @@ it does not establish real media-server integration coverage.
 Two distinct import paths - they do **not** share code, so test both:
 
 - **YAML file export/import** → `POST /api/rules/yaml/encode` and `/yaml/decode`.
-  `decode` runs `getCustomValueFromIdentifier` (it does not).
+  `decode` runs `getCustomValueFromIdentifier` (`encode` does not).
 - **Community rules** → fetched from `https://community.maintainerr.info`, served
   by `GET /api/rules/community` as `JsonRules` (an **array**, already parsed - not
   a string; `repr()` just makes it look Python-styled). Imported via the
@@ -327,8 +331,9 @@ Quick checks (Jellyfin server configured):
   404/empty result and **throws** on anything inconclusive; callers default to
   "present" on throw (`let exists = true; try { … } catch { logger.debug }`) so
   uncertainty never deletes. It's the single existence primitive on the shared
-  interface - consumed by the collection handler, `removeStaleCollectionMedia`,
-  and the overlay processor - so don't reintroduce a per-subsystem copy.
+  interface - consumed by the collection handler, `removeStaleCollectionMedia`
+  and the overlay processor, among others - so don't reintroduce a per-subsystem
+  copy.
 - **"Is this _collection_ gone?" → `getCollection(id, true)`.** Same rule one
   level up: `undefined` means the server answered 404, a throw means the lookup
   failed. Unlinking on a failed lookup is what produces a duplicate collection
@@ -349,7 +354,8 @@ Quick checks (Jellyfin server configured):
 - **Jellyfin 12 reports `Version: 12.0.0`, and nothing may compare that
   string.** Upstream dropped the leading `10.`, so `10.12` became `12.0`. The
   adapter stores and logs the version as an opaque string
-  (`jellyfin-adapter.service.ts` L233 and L350) and no code path compares it,
+  (`verifyConnection`, `initialize`, `testConnection` and `getStatus` in
+  `jellyfin-adapter.service.ts`) and no code path compares it,
   which is the only reason 12 works unchanged. Keep it that way: a naive
   comparison against `"10.11"` reads `12.0.0` as older. `getLibrariesStorage`
   is the shape to copy - it decides on the response status of
@@ -487,11 +493,10 @@ size to hold.
 ### Jest transform & circular imports
 
 Server tests run through **`@swc/jest`** (not ts-jest). The codebase has
-circular dependencies - `forwardRef(() => X)` constructor injections plus
-bidirectional TypeORM entity relations - kept SWC-safe via TypeORM `Relation<>`
-wrappers on relation props and type-only import aliases on `forwardRef`-injected
-constructor params (DI tokens unchanged). **If you add a cross-module import that
-closes a cycle, follow that pattern**, or SWC's strict CommonJS live bindings
+bidirectional TypeORM entity relations, kept SWC-safe via TypeORM `Relation<>`
+wrappers on relation props; no `forwardRef` injection is left. **If you add a
+cross-module import that closes a cycle, make it type-only or wrap it the same
+way**, or SWC's strict CommonJS live bindings
 will turn it into a runtime TDZ `ReferenceError: Cannot access 'X' before
 initialization`.
 
@@ -575,9 +580,12 @@ Then: `cd apps/server && TS_NODE_PROJECT=./tsconfig.migrate.json yarn migration:
 
 **Verifying a migration:** the app uses `synchronize:false` + `migrationsRun:true`
 (`typeOrmConfig.ts`), so `migration:run` ≡ `yarn dev` for schema. Definitive sync
-check: use an empty, isolated test database, run `migration:run`, then
-`migration:generate` must report **"No changes in database schema were found."**
-Do not delete the shared development database for this check.
+check: the CLI always opens `data/maintainerr.sqlite` (`datasource-config.ts`), so
+stop `yarn dev`, copy that database to a new `mktemp` file under `data/backups/`
+(no later copy can reuse the name), remove it only once the copy succeeded, run
+`migration:run` on the empty one the CLI creates, then `migration:generate` must
+report **"No changes in database schema were found."**; then copy the backup back.
+Never remove it without that copy.
 
 ---
 
@@ -599,16 +607,19 @@ as a reported fallback when a real service is unavailable. Full workflow is in
   don't cover \*arr, so the collection-handler → RadarrActionHandler flow
   (DELETE / UNMONITOR / add-import-list-exclusion) needs this. Resolves any
   `tmdbId` to a movie (movie id == tmdbId), and faithfully replicates Radarr's
-  exclusion semantics: `POST /exclusions/bulk` de-dupes server-side (idempotent),
-  singular `POST /exclusions` returns HTTP 400 on a duplicate. The seed's "Stale
-  Movies" collection is UNMONITOR + listExclusions with `tmdbId`s set, so
-  `POST /api/collections/handle` exercises this path end-to-end. No fake Sonarr
-  exists yet, so the seed's show collection is DO_NOTHING.
+  exclusion semantics: both `POST /exclusions` and `POST /exclusions/bulk` answer
+  HTTP 400 on a duplicate, which Maintainerr treats as already excluded (#3084).
+  The seed's "Stale Movies" collection is UNMONITOR + listExclusions with
+  `tmdbId`s set, so `POST /api/collections/handle` exercises this path
+  end-to-end.
+- `tools/dev/fake-emby.mjs` (`:8097`), `fake-sonarr.mjs`, `fake-seerr.mjs` and
+  `fake-sportarr.mjs` - mock Emby, Sonarr v3, Seerr v1 and Sportarr's native
+  API for their getter paths.
 - `tools/dev/seed-db.mjs` - the only DB-touching script. Resets and seeds
   collections / rule groups (with rules covering ~all properties) / settings /
   notifications / exclusions / overlays. Set `MAINTAINERR_DB` to an isolated
   application database; the default is the shared `data/maintainerr.sqlite`.
-  Target a server with `MEDIA_SERVER=plex|jellyfin` (default jellyfin). Stop the
+  Target a server with `MEDIA_SERVER=plex|jellyfin|emby` (default jellyfin). Stop the
   application using that database before seeding, then restart it.
 
 **Key limitation:** a DB-only seed does **not** populate the collection-detail

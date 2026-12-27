@@ -16,6 +16,13 @@ const FORBIDDEN_MESSAGE =
   '(Maintainerr and qBittorrent often run on different Docker IPs). A reverse ' +
   'proxy or host-header validation can also cause this.';
 
+// qBittorrent 5.2+ also takes an API key, always `qbt_` plus 28 characters
+// (Utils::APIKey::isValid). A WebUI username needs 3+ characters, so a key in
+// Password with Username blank cannot be a login; a password of that shape
+// with a username still logs in.
+const isApiKey = (username?: string, password?: string): boolean =>
+  !username && password?.length === 32 && password.startsWith('qbt_');
+
 /**
  * The qBittorrent `torrents/info` fields we read. `max_ratio` /
  * `max_seeding_time` are the EFFECTIVE limits qBittorrent enforces ("…until
@@ -80,7 +87,8 @@ const toDownloadClientTorrent = (
  * `ExternalApiService` has no cookie jar, so this helper keeps that cookie on
  * its own axios instance and re-logs in once on a 401/403. Calls go through
  * `this.axios` directly (not the cached `get`/`post` wrappers) so auth failures
- * surface and reads stay fresh.
+ * surface and reads stay fresh. An API key instead rides on every request as
+ * `Authorization: Bearer`, with no login and no session to renew.
  */
 export class QbittorrentApi
   extends ExternalApiService
@@ -88,6 +96,7 @@ export class QbittorrentApi
 {
   private readonly username?: string;
   private readonly password?: string;
+  private readonly usesApiKey: boolean;
   private authenticated = false;
 
   constructor(
@@ -104,12 +113,18 @@ export class QbittorrentApi
     // treats a request whose Origin doesn't match its own as cross-site and
     // rejects it with 403 on every endpoint except login - which breaks
     // reverse-proxy / scheme-mismatch setups (the mature qbittorrent-api client
-    // sends Referer only, for the same reason). The SID cookie carries the auth.
+    // sends Referer only, for the same reason). The SID cookie or the API key
+    // carries the auth.
+    const usesApiKey = isApiKey(username, password);
     super(`${url}/api/v2`, {}, logger, {
-      headers: { Referer: url },
+      headers: {
+        Referer: url,
+        ...(usesApiKey ? { Authorization: `Bearer ${password}` } : {}),
+      },
     });
     this.username = username;
     this.password = password;
+    this.usesApiKey = usesApiKey;
   }
 
   public async getVersion(config?: RawAxiosRequestConfig): Promise<string> {
@@ -225,6 +240,10 @@ export class QbittorrentApi
     fn: () => Promise<T>,
     config?: RawAxiosRequestConfig,
   ): Promise<T> {
+    // A rejected key is a 403 on every call; a login would not change that.
+    if (this.usesApiKey) {
+      return fn();
+    }
     await this.ensureAuth(config);
     try {
       return await fn();

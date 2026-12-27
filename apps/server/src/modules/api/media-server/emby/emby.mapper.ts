@@ -12,6 +12,7 @@ import {
   type MediaSource,
   type MediaUser,
   type WatchRecord,
+  toLocalMediaPath,
 } from '@maintainerr/contracts';
 import { addProviderId, emptyProviderIds } from '../media-provider-ids.utils';
 import { EMBY_TICKS_PER_MS } from './emby.constants';
@@ -133,13 +134,14 @@ export class EmbyMapper {
         : undefined,
       providerIds: EmbyMapper.extractProviderIds(item.ProviderIds),
       mediaSources: EmbyMapper.toMediaSources(item.MediaSources),
+      partCount: item.PartCount ?? undefined,
       path: item.Path || undefined,
       library: {
         id: item.ParentId || '',
         title: '',
       },
       summary: item.Overview || undefined,
-      viewCount: item.UserData?.PlayCount || undefined,
+      viewCount: item.UserData?.PlayCount,
       skipCount: undefined,
       lastViewedAt: item.UserData?.LastPlayedDate
         ? new Date(item.UserData.LastPlayedDate)
@@ -302,6 +304,12 @@ export class EmbyMapper {
           : undefined,
         container: source.Container || undefined,
         sizeBytes: source.Size || undefined,
+        files: [
+          {
+            path: toLocalMediaPath(source.Path),
+            sizeBytes: source.Size ?? undefined,
+          },
+        ],
       };
     });
   }

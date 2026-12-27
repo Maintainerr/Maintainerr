@@ -11,6 +11,16 @@ export interface ArrDiskspaceResource {
   hasAccurateTotalSpace?: boolean
 }
 
+/**
+ * Whether a total size and a remaining percentage can use the entry's total:
+ * not one synthesized from a root folder, and not a total of 0, which the
+ * *arr reports when it cannot size the disk.
+ */
+export const hasReliableTotalSpace = (
+  resource: ArrDiskspaceResource,
+): boolean =>
+  resource.hasAccurateTotalSpace !== false && resource.totalSpace > 0
+
 export const normalizeDiskPath = (path: string): string => {
   if (path.length <= 1) {
     return path

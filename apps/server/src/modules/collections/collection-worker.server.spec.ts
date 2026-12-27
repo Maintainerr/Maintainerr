@@ -4,14 +4,21 @@ import { Mocked, TestBed } from '@suites/unit';
 import { Repository } from 'typeorm';
 import { MaintainerrEvent } from '@maintainerr/contracts';
 import {
+  MediaServerFeature,
+  MediaServerType,
+  supportsFeature,
+} from '@maintainerr/contracts';
+import {
   createCollection,
   createCollectionMedia,
+  createMediaItem,
 } from '../../../test/utils/data';
 import { MediaServerFactory } from '../api/media-server/media-server.factory';
 import { SeerrApiService } from '../api/seerr-api/seerr-api.service';
 import { MaintainerrLogger } from '../logging/logs.service';
 import { SettingsDataService } from '../settings/settings-data.service';
 import { ExecutionLockService } from '../tasks/execution-lock.service';
+import { TasksService } from '../tasks/tasks.service';
 import { ArrLookupCache } from '../rules/helpers/arr-lookup-cache';
 import { CollectionHandler } from './collection-handler';
 import { CollectionWorkerService } from './collection-worker.service';
@@ -36,6 +43,7 @@ describe('CollectionWorkerService', () => {
   let seerrApi: Mocked<SeerrApiService>;
   let collectionHandler: Mocked<CollectionHandler>;
   let executionLock: Mocked<ExecutionLockService>;
+  let tasksService: Mocked<TasksService>;
   let eventEmitter: Mocked<EventEmitter2>;
   let logger: Mocked<MaintainerrLogger>;
   let mediaServerFactory: Mocked<MediaServerFactory>;
@@ -59,6 +67,7 @@ describe('CollectionWorkerService', () => {
     seerrApi = unitRef.get(SeerrApiService);
     collectionHandler = unitRef.get(CollectionHandler);
     executionLock = unitRef.get(ExecutionLockService);
+    tasksService = unitRef.get(TasksService);
     eventEmitter = unitRef.get(EventEmitter2);
     logger = unitRef.get(MaintainerrLogger);
     mediaServerFactory = unitRef.get(MediaServerFactory);
@@ -95,6 +104,73 @@ describe('CollectionWorkerService', () => {
 
     expect(failedEvents).toHaveLength(1);
     expect(finishedEvents).toHaveLength(1);
+  });
+
+  // A run for one collection takes the same steps up to the handling: a member
+  // can be in another collection too, and the checks share what they read.
+  it.each([
+    [
+      'all collections',
+      [
+        'forget sports',
+        'check sports',
+        'forget other',
+        'check other',
+        'handle sports',
+        'handle other',
+      ],
+    ],
+    [
+      'one collection',
+      [
+        'forget sports',
+        'check sports',
+        'forget other',
+        'check other',
+        'handle other',
+      ],
+    ],
+  ])('drops former matches before it handles %s', async (scope, expected) => {
+    const other = createCollection({ type: 'show', sonarrSettingsId: 1 });
+    const sports = createCollection({ type: 'show', sportarrSettingsId: 1 });
+    const steps: string[] = [];
+    const step = (what: string, collectionId: number) =>
+      steps.push(`${what} ${collectionId === sports.id ? 'sports' : 'other'}`);
+
+    collectionRepository.find.mockResolvedValue([other, sports]);
+    collectionMediaRepository.find.mockImplementation(
+      async ({ where }: any) => [
+        createCollectionMedia(
+          where.collectionId === sports.id ? sports : other,
+          {
+            mediaServerId: `${where.collectionId}`,
+          },
+        ),
+      ],
+    );
+    exclusionRepository.find.mockResolvedValue([
+      { type: 'show', mediaServerId: 'another-show' } as Exclusion,
+    ]);
+    collectionHandler.forgetFormerMatches.mockImplementation(
+      async ({ id }, [media]) => {
+        expect(media.collectionId).toBe(id);
+        step('forget', id);
+      },
+    );
+    getMetadataBatch.mockImplementation(async ([id]: string[]) => {
+      step('check', Number(id));
+      return [{ id }];
+    });
+    collectionHandler.handleMedia.mockImplementation(async ({ id }) => {
+      step('handle', id);
+      return 'handled';
+    });
+
+    await (scope === 'one collection'
+      ? collectionWorkerService.executeForCollection(other)
+      : collectionWorkerService.execute());
+
+    expect(steps).toEqual(expected);
   });
 
   it('should not handle media for Do Nothing collections', async () => {
@@ -263,6 +339,21 @@ describe('CollectionWorkerService', () => {
       expect(collectionHandler.handleMedia).not.toHaveBeenCalled();
     });
 
+    // It can be under an excluded show by the time its action finds it.
+    it('tells the action which items are excluded', async () => {
+      const under = (id: string) => createMediaItem({ grandparentId: id });
+      arrangeDueMember([
+        { mediaServerId: 'show-1', ruleGroupId: null, type: 'show' },
+      ]);
+      getMetadataBatch.mockResolvedValue([{ id: 'episode-1' }]);
+
+      await collectionWorkerService.execute();
+
+      const isExcluded = collectionHandler.handleMedia.mock.calls[0][3]!;
+      expect(isExcluded(under('show-1'))).toBe(true);
+      expect(isExcluded(under('show-2'))).toBe(false);
+    });
+
     // A batch read omits what it could not resolve, so an unread hierarchy
     // cannot show the member sits outside the cascade.
     it.each([
@@ -360,11 +451,186 @@ describe('CollectionWorkerService', () => {
       collection,
       flaggedManualMedia,
       expect.any(ArrLookupCache),
+      expect.any(Function),
     );
     expect(collectionHandler.handleMedia).not.toHaveBeenCalledWith(
       collection,
       flaggedRuleOwnedMedia,
     );
+  });
+
+  it("handles an automatic group's item only once its own rule matches it", async () => {
+    const collection = createCollection({ arrAction: ServarrAction.DELETE });
+    const [listed, matched] = [false, true].map((includedByRule) =>
+      createCollectionMedia(collection, {
+        includedByRule,
+        manualMembershipSource: CollectionMediaManualMembershipSource.AUTOMATIC,
+      }),
+    );
+    collectionRepository.find.mockResolvedValue([collection]);
+    collectionMediaRepository.find.mockResolvedValue([listed, matched]);
+    collectionHandler.handleMedia.mockResolvedValue('handled');
+
+    await collectionWorkerService.execute();
+
+    expect(
+      collectionHandler.handleMedia.mock.calls.map(([, media]) => media),
+    ).toEqual([matched]);
+  });
+
+  // A file can go into the Plex trash after the last rule run. Until the next
+  // run holds it, the worker must not handle a member only its rule keeps.
+  it('holds a rule-owned member that a fresh read finds in the trash, but not a manual one', async () => {
+    const collection = createCollection({
+      arrAction: ServarrAction.DELETE,
+      type: 'movie',
+    });
+    const members = [
+      createCollectionMedia(collection, { mediaServerId: 'rule-owned' }),
+      createCollectionMedia(collection, {
+        mediaServerId: 'rule-owned-twice',
+        manualMembershipSource: CollectionMediaManualMembershipSource.AUTOMATIC,
+      }),
+      createCollectionMedia(collection, {
+        mediaServerId: 'manual',
+        includedByRule: false,
+        manualMembershipSource: CollectionMediaManualMembershipSource.LOCAL,
+      }),
+      createCollectionMedia(collection, {
+        mediaServerId: 'rule-and-manual',
+        manualMembershipSource: CollectionMediaManualMembershipSource.LOCAL,
+      }),
+    ];
+    // A cached copy can predate the trash: only a fresh read shows it.
+    mediaServerFactory.verifyConnection.mockResolvedValue({
+      supportsFeature: (feature: MediaServerFeature) =>
+        supportsFeature(MediaServerType.PLEX, feature),
+      getActiveSessions: jest.fn().mockResolvedValue(new Set<string>()),
+      getMetadata: jest.fn(
+        (id: string, readOptions?: { trashState?: boolean }) =>
+          Promise.resolve({ type: 'movie', trashed: readOptions?.trashState }),
+      ),
+    } as any);
+    collectionRepository.find.mockResolvedValue([collection]);
+    collectionMediaRepository.find.mockResolvedValue(members);
+    collectionHandler.handleMedia.mockResolvedValue('handled');
+
+    await collectionWorkerService.execute();
+
+    expect(
+      collectionHandler.handleMedia.mock.calls.map(
+        ([, media]) => media.mediaServerId,
+      ),
+    ).toEqual(['manual', 'rule-and-manual']);
+  });
+
+  it('reads a member only its rule keeps once, for its trash state and its title', async () => {
+    const collection = createCollection({
+      arrAction: ServarrAction.DELETE,
+      type: 'movie',
+    });
+    const snapshot = {
+      id: 'rule-owned',
+      title: 'A Sample Movie',
+      type: 'movie',
+    };
+    const getMetadata = jest.fn().mockResolvedValue(snapshot);
+    mediaServerFactory.verifyConnection.mockResolvedValue({
+      supportsFeature: (feature: MediaServerFeature) =>
+        supportsFeature(MediaServerType.PLEX, feature),
+      getActiveSessions: jest.fn().mockResolvedValue(new Set<string>()),
+      getMetadata,
+    } as any);
+    collectionRepository.find.mockResolvedValue([collection]);
+    collectionMediaRepository.find.mockResolvedValue([
+      createCollectionMedia(collection, { mediaServerId: 'rule-owned' }),
+    ]);
+    collectionHandler.handleMedia.mockResolvedValue('handled');
+
+    await collectionWorkerService.execute();
+
+    expect(getMetadata.mock.calls).toEqual([
+      ['rule-owned', { trashState: true, reuseMetadata: true }],
+    ]);
+    expect(eventEmitter.emit).toHaveBeenCalledWith(
+      MaintainerrEvent.CollectionMedia_Handled,
+      expect.objectContaining({
+        mediaItems: [{ mediaServerId: 'rule-owned', metadata: snapshot }],
+      }),
+    );
+  });
+
+  // As the snapshot read before it did: a cached copy names a gone item.
+  it('names a member the server confirms is gone from a cached copy', async () => {
+    const collection = createCollection({
+      arrAction: ServarrAction.DELETE,
+      type: 'movie',
+    });
+    const cached = { id: 'gone', title: 'A Sample Movie', type: 'movie' };
+    mediaServerFactory.verifyConnection.mockResolvedValue({
+      supportsFeature: (feature: MediaServerFeature) =>
+        supportsFeature(MediaServerType.PLEX, feature),
+      getActiveSessions: jest.fn().mockResolvedValue(new Set<string>()),
+      getMetadata: jest.fn(
+        (id: string, readOptions?: { trashState?: boolean }) =>
+          Promise.resolve(readOptions?.trashState ? undefined : cached),
+      ),
+      itemExists: jest.fn().mockResolvedValue(false),
+    } as any);
+    collectionRepository.find.mockResolvedValue([collection]);
+    collectionMediaRepository.find.mockResolvedValue([
+      createCollectionMedia(collection, { mediaServerId: 'gone' }),
+    ]);
+    collectionHandler.handleMedia.mockResolvedValue('handled');
+
+    await collectionWorkerService.execute();
+
+    expect(eventEmitter.emit).toHaveBeenCalledWith(
+      MaintainerrEvent.CollectionMedia_Handled,
+      expect.objectContaining({
+        mediaItems: [{ mediaServerId: 'gone', metadata: cached }],
+      }),
+    );
+  });
+
+  it('holds a rule-owned member whose trash state cannot be read, unless the server confirms it is gone', async () => {
+    const collection = createCollection({
+      arrAction: ServarrAction.DELETE,
+      type: 'movie',
+    });
+    const members = ['gone', 'present', 'unreadable', 'episodes-unread'].map(
+      (mediaServerId) => createCollectionMedia(collection, { mediaServerId }),
+    );
+    // Plex answers nothing both for an item that is gone and for a failed read.
+    const exists: Record<string, () => Promise<boolean>> = {
+      gone: () => Promise.resolve(false),
+      present: () => Promise.resolve(true),
+      unreadable: () => Promise.reject(new Error('Plex answered 503')),
+    };
+    mediaServerFactory.verifyConnection.mockResolvedValue({
+      supportsFeature: (feature: MediaServerFeature) =>
+        supportsFeature(MediaServerType.PLEX, feature),
+      getActiveSessions: jest.fn().mockResolvedValue(new Set<string>()),
+      getMetadata: jest.fn((id: string) =>
+        Promise.resolve(
+          id === 'episodes-unread'
+            ? { type: 'movie', trashed: true, trashedUnconfirmed: true }
+            : undefined,
+        ),
+      ),
+      itemExists: jest.fn((id: string) => exists[id]()),
+    } as any);
+    collectionRepository.find.mockResolvedValue([collection]);
+    collectionMediaRepository.find.mockResolvedValue(members);
+    collectionHandler.handleMedia.mockResolvedValue('removed-missing');
+
+    await collectionWorkerService.execute();
+
+    expect(
+      collectionHandler.handleMedia.mock.calls.map(
+        ([, media]) => media.mediaServerId,
+      ),
+    ).toEqual(['gone']);
   });
 
   it('defers currently-playing media to the next run when the server reports active sessions', async () => {
@@ -395,6 +661,7 @@ describe('CollectionWorkerService', () => {
       collection,
       idleMedia,
       expect.any(ArrLookupCache),
+      expect.any(Function),
     );
     expect(collectionHandler.handleMedia).not.toHaveBeenCalledWith(
       collection,
@@ -498,5 +765,48 @@ describe('CollectionWorkerService', () => {
         identifier: { type: 'collection', value: collection.id },
       }),
     );
+  });
+
+  it('handles what is due in the collection it is asked for, if active, and counts as running', async () => {
+    const asked = createCollection();
+    const inactive = createCollection({ isActive: false });
+    const collections = [createCollection(), asked, inactive];
+    const daysAgo = (days: number) => new Date(Date.now() - days * 86_400_000);
+    const members = collections.flatMap((collection) => [
+      createCollectionMedia(collection, { addDate: daysAgo(31) }),
+      createCollectionMedia(collection, { addDate: daysAgo(29) }),
+    ]);
+    const due = members[2];
+    collectionRepository.find.mockImplementation(async (options) => {
+      const { isActive } = options!.where as Partial<Collection>;
+      return collections.filter(
+        (collection) =>
+          isActive === undefined || collection.isActive === isActive,
+      );
+    });
+    collectionMediaRepository.find.mockImplementation(async (options) => {
+      const { collectionId, addDate } = options!.where as {
+        collectionId: number;
+        addDate?: { value: Date };
+      };
+      return members.filter(
+        (member) =>
+          member.collectionId === collectionId &&
+          (!addDate || member.addDate <= addDate.value),
+      );
+    });
+    let running = false;
+    tasksService.setRunning.mockImplementation(() => void (running = true));
+    tasksService.clearRunning.mockImplementation(() => void (running = false));
+    const handled: [string, boolean][] = [];
+    collectionHandler.handleMedia.mockImplementation(async (_, media) => {
+      handled.push([media.mediaServerId, running]);
+      return 'handled';
+    });
+
+    await collectionWorkerService.executeForCollection(asked);
+    await collectionWorkerService.executeForCollection(inactive);
+
+    expect(handled).toEqual([[due.mediaServerId, true]]);
   });
 });

@@ -26,6 +26,8 @@ import { Settings } from '../../settings/entities/settings.entities';
 import { SettingsDataService } from '../../settings/settings-data.service';
 import PlexApi from '../lib/plexApi';
 import PlexTvApi, { PlexTokenValidation, PlexUser } from '../lib/plextvApi';
+import { rejectWebPage } from '../lib/webPageAnswer';
+import type { ArrLookupCache } from '../../rules/helpers/arr-lookup-cache';
 import { CollectionHubSettingsDto } from './dto/collection-hub-settings.dto';
 import { EPlexDataType } from './enums/plex-data-type-enum';
 import {
@@ -242,7 +244,6 @@ export class PlexApiService {
     cacheManager.getCache('plextv').data.flushAll();
     cacheManager.getCache('plexcommunity').data.flushAll();
     cacheManager.getCache('plexwatchhistory').data.flushAll();
-    cacheManager.getCache('plexplaylists').data.flushAll();
   }
 
   public async initialize() {
@@ -727,6 +728,16 @@ export class PlexApiService {
   }
 
   /**
+   * Leaves an item read past the cache, once its caller has checked it, for
+   * the cached reads of it that follow.
+   */
+  public rememberMetadata(key: string, metadata: PlexMetadata): void {
+    this.plexClient.remember(`/library/metadata/${key}`, {
+      MediaContainer: { Metadata: [metadata] },
+    });
+  }
+
+  /**
    * Guid arrays for many items in one request. Verified on PMS 1.43.3: 240 ids
    * answer in one response, and an unresolvable id is left out of it rather
    * than failing the batch.
@@ -802,8 +813,6 @@ export class PlexApiService {
     // state, so a just-watched change would stay invisible to a rules test
     // for up to its TTL.
     cacheManager.getCache('plexwatchhistory').data.flushAll();
-    // Test Media resets through here, so it reads playlists fresh.
-    cacheManager.getCache('plexplaylists').data.flushAll();
   }
 
   public async getUserDataFromPlexTv(): Promise<PlexTvUser[] | undefined> {
@@ -853,7 +862,16 @@ export class PlexApiService {
         signal,
       );
 
-      return response.MediaContainer.Metadata ?? [];
+      const children = response.MediaContainer.Metadata ?? [];
+      // A list that counts children but holds none is unreadable, not empty.
+      const counted =
+        response.MediaContainer.totalSize ?? response.MediaContainer.size ?? 0;
+      if (children.length === 0 && counted > 0) {
+        throw new Error(
+          `Plex counted ${counted} children of ${key}, sent none`,
+        );
+      }
+      return children;
     } catch (error) {
       // A stopped run, not a failed read.
       signal?.throwIfAborted();
@@ -1285,27 +1303,17 @@ export class PlexApiService {
 
   /**
    * The owner's video playlists that hold the item. Throws when they can't be
-   * read, so a failed read never counts as "in no playlist".
+   * read, so a failed read never counts as "in no playlist". A rule run's
+   * lookup cache keeps one read, a failed one included, for the whole run.
    */
-  public async getPlaylists(ratingKey: string): Promise<PlexPlaylist[]> {
-    const snapshot = await this.getPlaylistSnapshot();
+  public async getPlaylists(
+    ratingKey: string,
+    arrLookupCache?: ArrLookupCache,
+  ): Promise<PlexPlaylist[]> {
+    const read = () => this.fetchPlaylistSnapshot();
+    const snapshot = await (arrLookupCache?.memoize('plex:playlists', read) ??
+      read());
     return [...(snapshot.get(ratingKey) ?? [])];
-  }
-
-  /**
-   * One read per rule run, shared by concurrent callers and kept if it fails.
-   * The pending read itself is cached, so the flush at a run's start also drops
-   * a read that began before the run.
-   */
-  private getPlaylistSnapshot(): Promise<PlexPlaylistSnapshot> {
-    const cache = cacheManager.getCache('plexplaylists').data;
-    let snapshot =
-      cache.get<Promise<PlexPlaylistSnapshot>>(VIDEO_PLAYLISTS_URI);
-    if (snapshot === undefined) {
-      snapshot = this.fetchPlaylistSnapshot();
-      cache.set(VIDEO_PLAYLISTS_URI, snapshot);
-    }
-    return snapshot;
   }
 
   private async fetchPlaylistSnapshot(): Promise<PlexPlaylistSnapshot> {
@@ -2143,15 +2151,20 @@ export class PlexApiService {
     // Deliberately not retryingHttp: a retried network error on a 120s binary
     // upload can leave Plex holding two copies of the same poster.
     // eslint-disable-next-line no-restricted-syntax
-    await axios.post(`${baseUrl}/library/metadata/${plexId}/posters`, buffer, {
-      headers: {
-        'X-Plex-Token': settings.auth_token,
-        'Content-Type': contentType,
+    const response = await axios.post(
+      `${baseUrl}/library/metadata/${plexId}/posters`,
+      buffer,
+      {
+        headers: {
+          'X-Plex-Token': settings.auth_token,
+          'Content-Type': contentType,
+        },
+        maxBodyLength: Infinity,
+        maxContentLength: Infinity,
+        timeout: 120000,
       },
-      maxBodyLength: Infinity,
-      maxContentLength: Infinity,
-      timeout: 120000,
-    });
+    );
+    rejectWebPage(response);
   }
 
   /**
@@ -2302,7 +2315,12 @@ export class PlexApiService {
         `/library/metadata/${plexId}`,
         false,
       );
-      return Boolean(response?.MediaContainer?.Metadata?.[0]);
+      // Only a 404 says the item is gone. A 200 without it, such as a proxy's
+      // sign-in page or a container that holds no row, says nothing.
+      if (!response?.MediaContainer?.Metadata?.[0]) {
+        throw new Error(`Plex sent no item ${plexId}`);
+      }
+      return true;
     } catch (error) {
       // plexApi._request wraps the AxiosError as Error with `cause`
       // pointing at the original; the response status lives there.

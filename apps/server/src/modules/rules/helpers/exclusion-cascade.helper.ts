@@ -9,11 +9,11 @@ import { Exclusion } from '../entities/exclusion.entities';
  * other episode of the same show (issue #2858).
  *
  * `legacyParentIds` retains the pre-#2858 `parent`-based cascade for rows
- * where `type` is still null/undefined. ExclusionTypeCorrectorService backfills
- * types best-effort at startup, but it can be skipped when the media server
- * is unreachable, so we keep the old (loose) cascade for legacy rows rather
- * than silently dropping their descendants from exclusion until the next
- * successful corrector run.
+ * where `type` is still null/undefined. Rule Maintenance types them
+ * best-effort every day, but skips that while the media server is
+ * unreachable, so we keep the old (loose) cascade for legacy rows rather
+ * than silently dropping their descendants from exclusion until it types
+ * them.
  */
 export interface ExclusionCascadeSets {
   excludedMediaServerIds: Set<string>;

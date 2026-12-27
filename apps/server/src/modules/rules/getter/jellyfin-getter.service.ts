@@ -70,7 +70,8 @@ export class JellyfinGetterService {
     try {
       if (!this.jellyfinAdapter.isSetup()) {
         this.logger.warn('Jellyfin service is not configured');
-        return null;
+        // Unread, not absent: a settings save clears the client mid-run.
+        return undefined;
       }
 
       const prop = this.jellyfinProperties.find((el) => el.id === id);
@@ -489,11 +490,19 @@ export class JellyfinGetterService {
         }
 
         case 'playlists': {
-          return await this.getPlaylistCount(metadata.id, metadata.type);
+          return await this.getPlaylistCount(
+            metadata.id,
+            metadata.type,
+            arrLookupCache,
+          );
         }
 
         case 'playlist_names': {
-          return await this.getPlaylistNames(metadata.id, metadata.type);
+          return await this.getPlaylistNames(
+            metadata.id,
+            metadata.type,
+            arrLookupCache,
+          );
         }
 
         case 'sw_collections_including_parent': {
@@ -1059,32 +1068,43 @@ export class JellyfinGetterService {
   private async getPlaylistCount(
     itemId: string,
     type: MediaItemType,
+    arrLookupCache?: ArrLookupCache,
   ): Promise<number> {
-    const names = await this.getPlaylistNames(itemId, type);
+    const names = await this.getPlaylistNames(itemId, type, arrLookupCache);
     return names.length;
   }
 
   private async getPlaylistNames(
     itemId: string,
     type: MediaItemType,
+    arrLookupCache?: ArrLookupCache,
   ): Promise<string[]> {
-    const playlists = await this.jellyfinAdapter.getPlaylists('');
+    const playlists = await this.jellyfinAdapter.getPlaylists(
+      '',
+      arrLookupCache,
+    );
     const matchingPlaylists: string[] = [];
 
     // Build set of IDs to match against playlist contents
     const targetIds = new Set<string>();
 
     if (type === 'show' || type === 'season') {
-      // For shows/seasons: collect all episode IDs
+      // For shows/seasons: collect all episode IDs. A list that can't be read
+      // throws, or the show would count as in no playlist.
       const seasons =
         type === 'season'
           ? [{ id: itemId }]
-          : await this.jellyfinAdapter.getChildrenMetadata(itemId, 'season');
+          : await this.jellyfinAdapter.getChildrenMetadata(
+              itemId,
+              'season',
+              true,
+            );
 
       for (const season of seasons) {
         const episodes = await this.jellyfinAdapter.getChildrenMetadata(
           season.id,
           'episode',
+          true,
         );
         episodes.forEach((e) => targetIds.add(e.id));
       }
@@ -1095,7 +1115,10 @@ export class JellyfinGetterService {
 
     // Check each playlist for matching items
     for (const playlist of playlists) {
-      const items = await this.jellyfinAdapter.getPlaylistItems(playlist.id);
+      const items = await this.jellyfinAdapter.getPlaylistItems(
+        playlist.id,
+        arrLookupCache,
+      );
       if (items.some((item) => targetIds.has(item.id))) {
         matchingPlaylists.push(playlist.title);
       }

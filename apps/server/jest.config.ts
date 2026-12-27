@@ -20,7 +20,7 @@ const config: Config = {
     ],
   },
   transformIgnorePatterns: [
-    'node_modules/(?!(@nestjs|@jellyfin/sdk|@faker-js/faker)/)',
+    'node_modules/(?!(@nestjs|@jellyfin/sdk|@faker-js/faker|css-what|entities|parse5)/)',
     '/packages/contracts/dist/',
   ],
   collectCoverageFrom: ['**/*.ts'],

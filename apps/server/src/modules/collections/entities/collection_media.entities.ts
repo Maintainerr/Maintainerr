@@ -15,6 +15,8 @@ export enum CollectionMediaManualMembershipSource {
   LEGACY = 'legacy',
   LOCAL = 'local',
   SHARED = 'shared',
+  /** By nobody: an automatic group's rule put it into the shared collection. */
+  AUTOMATIC = 'automatic',
 }
 
 @Entity()
@@ -79,6 +81,25 @@ export const hasCollectionMediaManualMembership = (
   collectionMedia: Pick<CollectionMedia, 'isManual' | 'manualMembershipSource'>,
 ): boolean =>
   collectionMedia.manualMembershipSource != null || collectionMedia.isManual;
+
+export const isCollectionMediaAutomatic = (
+  collectionMedia: Pick<CollectionMedia, 'manualMembershipSource'>,
+): boolean =>
+  collectionMedia.manualMembershipSource ===
+  CollectionMediaManualMembershipSource.AUTOMATIC;
+
+export const isCollectionMediaAddedByHand = (
+  collectionMedia: Pick<CollectionMedia, 'isManual' | 'manualMembershipSource'>,
+): boolean =>
+  hasCollectionMediaManualMembership(collectionMedia) &&
+  !isCollectionMediaAutomatic(collectionMedia);
+
+/** Whether the collection handles the item, and does not only list it. */
+export const hasCollectionMediaOwnMembership = (
+  collectionMedia: CollectionMedia,
+): boolean =>
+  hasCollectionMediaRuleMembership(collectionMedia) ||
+  isCollectionMediaAddedByHand(collectionMedia);
 
 /**
  * Collection media with server-agnostic metadata.

@@ -5,7 +5,6 @@ import {
   MediaItem,
   MediaItemType,
   MediaLibrary,
-  MediaPlaylist,
   MediaProviderIds,
   MediaRating,
   MediaServerStatus,
@@ -13,12 +12,10 @@ import {
   MediaUser,
   WatchRecord,
   isValidMediaItemType,
+  toLocalMediaPath,
 } from '@maintainerr/contracts';
 import { EPlexDataType } from '../../plex-api/enums/plex-data-type-enum';
-import {
-  PlexCollection,
-  PlexPlaylist,
-} from '../../plex-api/interfaces/collection.interface';
+import { PlexCollection } from '../../plex-api/interfaces/collection.interface';
 import {
   PlexActor,
   PlexGenre,
@@ -235,7 +232,7 @@ export class PlexMapper {
         title: plex.librarySectionTitle,
       },
       summary: plex.summary,
-      viewCount: plex.viewCount,
+      viewCount: plex.viewCount ?? 0,
       skipCount: plex.skipCount,
       lastViewedAt: plex.lastViewedAt
         ? new Date(plex.lastViewedAt * 1000)
@@ -289,7 +286,7 @@ export class PlexMapper {
         title: plex.librarySectionTitle ?? '',
       },
       summary: plex.summary,
-      viewCount: plex.viewCount,
+      viewCount: plex.viewCount ?? 0,
       skipCount: undefined,
       lastViewedAt: plex.lastViewedAt
         ? new Date(plex.lastViewedAt * 1000)
@@ -373,22 +370,6 @@ export class PlexMapper {
   }
 
   /**
-   * Convert Plex playlist to MediaPlaylist.
-   */
-  static toMediaPlaylist(plex: PlexPlaylist): MediaPlaylist {
-    return {
-      id: plex.ratingKey,
-      title: plex.title,
-      summary: plex.summary,
-      smart: plex.smart,
-      itemCount: plex.leafCount || plex.itemCount || 0,
-      durationMs: plex.duration,
-      addedAt: plex.addedAt ? new Date(plex.addedAt * 1000) : undefined,
-      updatedAt: plex.updatedAt ? new Date(plex.updatedAt * 1000) : undefined,
-    };
-  }
-
-  /**
    * Convert Plex server status to MediaServerStatus.
    */
   static toMediaServerStatus(
@@ -422,6 +403,10 @@ export class PlexMapper {
       container: m.container,
       sizeBytes:
         m.Part?.reduce((sum, p) => sum + (p.size || 0), 0) || undefined,
+      files: m.Part?.map((part) => ({
+        path: toLocalMediaPath(part.file),
+        sizeBytes: part.size,
+      })),
     }));
   }
 

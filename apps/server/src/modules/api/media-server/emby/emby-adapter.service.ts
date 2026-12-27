@@ -1,4 +1,5 @@
 import {
+  isSafeFilename,
   MediaServerFeature,
   MediaServerType,
   type CollectionVisibilitySettings,
@@ -28,11 +29,13 @@ import { SettingsDataService } from '../../../settings/settings-data.service';
 import { EmbyApi } from '../../emby-api/emby-api.helper';
 import cacheManager, { type Cache } from '../../lib/cache';
 import { NO_TIMEOUT } from '../../lib/httpTimeouts';
+import type { ArrLookupCache } from '../../../rules/helpers/arr-lookup-cache';
 import { resolveContextActionIds } from '../context-action.util';
 import { onlyRequestedItemKinds } from '../item-kinds.util';
 import { supportsFeature } from '../media-server.constants';
 import type {
   IMediaServerService,
+  MediaServerReadOptions,
   MediaWatchState,
   CollectionMutationOutcome,
 } from '../media-server.interface';
@@ -81,18 +84,22 @@ import type {
 // CommunityRating and ProductionYear are sort keys). The parity spec derives
 // this list from the mapper, so a newly consumed field fails a test instead of
 // silently losing its value on batched rows. Naming fields cannot close every
-// list-route gap, though: it stubs UserData (PlayCount 0, no LastPlayedDate,
-// EnableUserData or not) and answers a BoxSet id only with IncludeItemTypes -
-// which is why batch rows are cached apart from the direct-route rows
-// getMetadata serves.
+// list-route gap, though: it stubs UserData (no LastPlayedDate, EnableUserData
+// or not, and PlayCount 0 unless UserDataPlayCount is named, seen on 4.10.3)
+// and answers a BoxSet id only with IncludeItemTypes - which is why batch rows
+// are cached apart from the direct-route rows getMetadata serves.
 export const EMBY_METADATA_FIELDS =
-  'ProviderIds,DateCreated,Overview,Tags,MediaSources,Path,Genres,People,Studios,ParentId,ChildCount,PremiereDate,CommunityRating,OfficialRating,ProductionYear,IndexNumberEnd,CriticRating,DateLastSaved';
+  'ProviderIds,DateCreated,Overview,Tags,MediaSources,Path,Genres,People,Studios,ParentId,ChildCount,PremiereDate,CommunityRating,OfficialRating,ProductionYear,IndexNumberEnd,CriticRating,DateLastSaved,PartCount,UserDataPlayCount';
 
 /** Every playlist by id, with its items. Read once per rule run. */
 type EmbyPlaylistSnapshot = Map<
   string,
   { playlist: MediaPlaylist; items: MediaItem[] }
 >;
+
+/** A library, for one. The mapper turns every kind it does not know into a movie. */
+const isPlainFolder = (item: EmbyBaseItemDto): boolean =>
+  Boolean(item.IsFolder) && !['Series', 'Season', 'BoxSet'].includes(item.Type);
 
 @Injectable()
 export class EmbyAdapterService implements IMediaServerService {
@@ -169,7 +176,6 @@ export class EmbyAdapterService implements IMediaServerService {
     this.embyApiKey = undefined;
     this.embyUserId = undefined;
     this.cache.flush();
-    cacheManager.getCache('embyplaylists').data.flushAll();
   }
 
   isSetup(): boolean {
@@ -377,14 +383,22 @@ export class EmbyAdapterService implements IMediaServerService {
       const includeItemTypes = options?.type
         ? EmbyMapper.toEmbyItemKind(options.type)
         : 'Movie,Series';
+      // Emby counts plays per user and answers 500 to this sort without one.
+      // Only then: a user may not see every item, and rules read the library
+      // through here too.
+      const userId =
+        options?.sort === 'watchCount' ? await this.resolveUserId() : undefined;
       const { data } = await this.http.get<EmbyItemsQueryResponse>('/Items', {
         params: {
+          ...(userId ? { UserId: userId } : {}),
           ParentId: libraryId,
           Recursive: true,
           IncludeItemTypes: includeItemTypes,
           // Path lets a rule run identify an episode by its file in Sonarr,
-          // as the action does from a single read (#3896).
-          Fields: 'ProviderIds,DateCreated,Overview,Tags,Path',
+          // as the action does from a single read (#3896). Without the year,
+          // a number that ends the title is taken for it (#4379).
+          Fields:
+            'ProviderIds,DateCreated,Overview,Tags,Path,ProductionYear,UserDataPlayCount',
           SortBy: this.toEmbySortBy(options?.sort),
           SortOrder: options?.sortOrder === 'desc' ? 'Descending' : 'Ascending',
           StartIndex: offset,
@@ -485,8 +499,12 @@ export class EmbyAdapterService implements IMediaServerService {
    * stored, and why a MediaItem's UserData-derived fields must not feed a
    * watch or deletion decision.
    */
-  async getMetadata(itemId: string): Promise<MediaItem | undefined> {
+  async getMetadata(
+    itemId: string,
+    { fresh }: MediaServerReadOptions = {},
+  ): Promise<MediaItem | undefined> {
     if (!this.http) return undefined;
+    if (fresh) return this.fetchMetadata(itemId);
 
     const cacheKey = `${EMBY_CACHE_KEYS.METADATA}:${itemId}`;
     const cached = this.cache.data.get<MediaItem>(cacheKey);
@@ -541,7 +559,9 @@ export class EmbyAdapterService implements IMediaServerService {
           },
         });
 
-        return (data.Items ?? []).map(EmbyMapper.toMediaItem);
+        return (data.Items ?? [])
+          .filter((item) => !isPlainFolder(item))
+          .map(EmbyMapper.toMediaItem);
       },
       // Emby answers 500 for a malformed id, so one bad id costs its batch.
       onBatchError: (idBatch, error) => {
@@ -557,7 +577,7 @@ export class EmbyAdapterService implements IMediaServerService {
 
   private async fetchMetadata(
     itemId: string,
-    cacheKey: string,
+    cacheKey?: string,
   ): Promise<MediaItem | undefined> {
     try {
       const data = await this.fetchItem(itemId, EMBY_METADATA_FIELDS);
@@ -567,7 +587,9 @@ export class EmbyAdapterService implements IMediaServerService {
       }
 
       const mediaItem = EmbyMapper.toMediaItem(data);
-      this.cache.data.set(cacheKey, mediaItem, EMBY_CACHE_TTL.METADATA);
+      if (cacheKey) {
+        this.cache.data.set(cacheKey, mediaItem, EMBY_CACHE_TTL.METADATA);
+      }
       return mediaItem;
     } catch (error) {
       this.logger.debug(
@@ -640,8 +662,10 @@ export class EmbyAdapterService implements IMediaServerService {
             // Skip virtual (unaired) episodes the same way the Jellyfin adapter does.
             ExcludeLocationTypes:
               childType === 'episode' ? 'Virtual' : undefined,
-            // A show's or season's size is summed from its episodes' files.
-            Fields: 'ProviderIds,DateCreated,Overview,Tags,MediaSources',
+            // A show's or season's size is summed from its episodes' files,
+            // its last aired episode read from their dates.
+            Fields:
+              'ProviderIds,DateCreated,Overview,Tags,MediaSources,PartCount,PremiereDate',
             EnableUserData: true,
             Limit: EMBY_BATCH_SIZE.MAX_PAGE_SIZE,
             StartIndex: paginated ? offset : undefined,
@@ -838,12 +862,13 @@ export class EmbyAdapterService implements IMediaServerService {
     return [...watchers];
   }
 
-  /** Items of any user's playlist. Throws like getPlaylists. */
-  async getPlaylistItems(playlistId: string): Promise<MediaItem[]> {
-    if (!this.http) return [];
-
+  /** Items of any user's playlist. Throws and is kept like getPlaylists. */
+  async getPlaylistItems(
+    playlistId: string,
+    arrLookupCache?: ArrLookupCache,
+  ): Promise<MediaItem[]> {
     // Library id '' is the unfiltered listing, so every playlist is in it.
-    const snapshot = await this.getPlaylistSnapshot('');
+    const snapshot = await this.getPlaylistSnapshot('', arrLookupCache);
     return [...(snapshot.get(playlistId)?.items ?? [])];
   }
 
@@ -877,7 +902,7 @@ export class EmbyAdapterService implements IMediaServerService {
           params: {
             ParentId: libraryId,
             IncludeItemTypes: includeItemTypes,
-            Fields: 'ProviderIds,DateCreated,Overview',
+            Fields: 'ProviderIds,DateCreated,Overview,UserDataPlayCount',
             Limit: options?.limit ?? 20,
             ...this.libraryQueryDefaults(),
           },
@@ -1450,6 +1475,7 @@ export class EmbyAdapterService implements IMediaServerService {
       // Callers treat a non-empty list as a complete snapshot, so a bare
       // Limit made everything past the cap look absent.
       const children: MediaItem[] = [];
+      let hasFolder = false;
       let offset = 0;
       let hasMore = true;
 
@@ -1459,9 +1485,10 @@ export class EmbyAdapterService implements IMediaServerService {
             ...(userId ? { UserId: userId } : {}),
             ParentId: collectionId,
             // Collection grids are sorted Maintainerr-side, and Emby leaves out
-            // any field a list read does not name.
+            // any field a list read does not name: without UserDataPlayCount
+            // every item, a played one too, has PlayCount 0.
             Fields:
-              'ProviderIds,DateCreated,Overview,Studios,PremiereDate,CommunityRating,ProductionYear',
+              'ProviderIds,DateCreated,Overview,Studios,PremiereDate,CommunityRating,ProductionYear,UserDataPlayCount',
             Limit: EMBY_BATCH_SIZE.MAX_PAGE_SIZE,
             StartIndex: offset,
             EnableTotalRecordCount: true,
@@ -1470,9 +1497,15 @@ export class EmbyAdapterService implements IMediaServerService {
 
         const items = data.Items ?? [];
         children.push(...items.map(EmbyMapper.toMediaItem));
+        hasFolder ||= items.some(isPlainFolder);
         offset += items.length;
         hasMore =
           items.length > 0 && offset < (data.TotalRecordCount ?? offset);
+      }
+
+      // For a collection that is gone, Emby answers with its libraries.
+      if (hasFolder && !(await this.getCollection(collectionId, true))) {
+        throw new Error('The collection no longer exists on Emby');
       }
 
       return children;
@@ -1708,36 +1741,33 @@ export class EmbyAdapterService implements IMediaServerService {
 
   /**
    * Every user's playlists: Emby lists them all to an unscoped read. Throws
-   * when a read fails, so it never counts as "in no playlist".
+   * when a read fails, so it never counts as "in no playlist". A rule run's
+   * lookup cache keeps one read, a failed one included, for the whole run.
    */
-  async getPlaylists(libraryId: string): Promise<MediaPlaylist[]> {
-    if (!this.http) return [];
-
-    const snapshot = await this.getPlaylistSnapshot(libraryId);
+  async getPlaylists(
+    libraryId: string,
+    arrLookupCache?: ArrLookupCache,
+  ): Promise<MediaPlaylist[]> {
+    const snapshot = await this.getPlaylistSnapshot(libraryId, arrLookupCache);
     return [...snapshot.values()].map(({ playlist }) => playlist);
   }
 
-  /**
-   * One read per rule run, shared by concurrent callers and kept if it fails.
-   * The pending read itself is cached, so the flush at a run's start also drops
-   * a read that began before the run.
-   */
   private getPlaylistSnapshot(
     libraryId: string,
+    arrLookupCache?: ArrLookupCache,
   ): Promise<EmbyPlaylistSnapshot> {
-    const cache = cacheManager.getCache('embyplaylists').data;
-    let snapshot = cache.get<Promise<EmbyPlaylistSnapshot>>(libraryId);
-    if (snapshot === undefined) {
-      snapshot = this.fetchPlaylistSnapshot(libraryId);
-      cache.set(libraryId, snapshot);
-    }
-    return snapshot;
+    const read = () => this.fetchPlaylistSnapshot(libraryId);
+    return (
+      arrLookupCache?.memoize(`emby:playlists:${libraryId}`, read) ?? read()
+    );
   }
 
   private async fetchPlaylistSnapshot(
     libraryId: string,
   ): Promise<EmbyPlaylistSnapshot> {
     try {
+      // A settings save clears the client mid-run.
+      if (!this.http) throw new Error('Emby API not initialized');
       // A truncated page is an HTTP 200, so every page is read.
       const playlists: EmbyBaseItemDto[] = [];
       let offset = 0;
@@ -1795,15 +1825,25 @@ export class EmbyAdapterService implements IMediaServerService {
   async deleteFromDisk(itemId: string): Promise<void> {
     if (!this.http) throw new Error('Emby not initialized');
 
-    // Same guard as the Jellyfin adapter: a blank id would leave `/Items/`,
-    // which is a different route from the single-item delete this intends.
-    if (!itemId || itemId.trim() === '') {
+    // One plain id, the rule poster backups use: a blank id, "." or ".."
+    // would resolve to a route other than this single-item delete.
+    if (!isSafeFilename(itemId)) {
       throw new Error(
-        'deleteFromDisk called with empty itemId - aborting to prevent unintended deletion',
+        `deleteFromDisk called with an unsafe itemId ${JSON.stringify(itemId)} - aborting to prevent unintended deletion`,
       );
     }
 
     try {
+      // A library can still be a member from when a missing collection was read
+      // as Emby's libraries. What cannot be read waits for the next run.
+      const item = await this.fetchItem(itemId).catch((error) => {
+        if (isAxiosError(error) && error.response?.status === 404) return;
+        throw error;
+      });
+      if (item && isPlainFolder(item)) {
+        throw new Error(`${itemId} is a folder, not media`);
+      }
+
       await this.http.delete(`/Items/${itemId}`, { timeout: NO_TIMEOUT });
     } catch (error) {
       const message = formatConnectionFailureMessage(
@@ -1836,14 +1876,18 @@ export class EmbyAdapterService implements IMediaServerService {
   // Cache management
   // ============================================================================
 
-  // The item id is ignored: besides the server-wide aggregates
-  // (users/libraries/status/collections) the only per-item entries are
-  // getMetadata's, and watch reads still hit the API fresh, so a full flush is
-  // the simplest correct reset.
-  resetMetadataCache(): void {
-    this.cache.flush();
-    // Test Media resets through here, so it reads playlists fresh.
-    cacheManager.getCache('embyplaylists').data.flushAll();
+  // With an id, other items' metadata stays, as on Plex and Jellyfin. The rest
+  // goes either way: the server-wide aggregates (users/libraries/status/
+  // collections) and the child lists. Watch reads hit the API fresh.
+  resetMetadataCache(itemId?: string): void {
+    const isOfAnotherItem = (key: string) =>
+      [EMBY_CACHE_KEYS.METADATA, EMBY_CACHE_KEYS.METADATA_BATCH].some(
+        (prefix) =>
+          key.startsWith(`${prefix}:`) && key !== `${prefix}:${itemId}`,
+      );
+    this.cache.data.del(
+      this.cache.data.keys().filter((key) => !itemId || !isOfAnotherItem(key)),
+    );
   }
 
   // ============================================================================
@@ -1976,7 +2020,9 @@ export class EmbyAdapterService implements IMediaServerService {
     }
 
     try {
-      return Boolean(await this.fetchItem(itemId));
+      // A library that became a member that way goes with the items that are gone.
+      const item = await this.fetchItem(itemId);
+      return Boolean(item) && !isPlainFolder(item);
     } catch (error) {
       if (isAxiosError(error) && error.response?.status === 404) {
         return false;

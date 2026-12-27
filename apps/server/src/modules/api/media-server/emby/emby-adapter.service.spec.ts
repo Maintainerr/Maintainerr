@@ -1,5 +1,6 @@
 import { AxiosError } from 'axios';
 import { NO_TIMEOUT } from '../../lib/httpTimeouts';
+import { ArrLookupCache } from '../../../rules/helpers/arr-lookup-cache';
 import { EMBY_METADATA_FIELDS } from './emby-adapter.service';
 import { EMBY_CACHE_TTL } from './emby.constants';
 import { EmbyAdapterService } from './emby-adapter.service';
@@ -134,8 +135,8 @@ describe('EmbyAdapterService', () => {
   });
 
   describe('deleteFromDisk', () => {
-    it.each(['', '   '])(
-      'refuses a blank item id (%j) rather than calling /Items/',
+    it.each(['', '   ', '.', '..', '42/../7'])(
+      'refuses an item id that is not one plain id (%j) rather than calling another route',
       async (itemId) => {
         setHttp();
 
@@ -146,8 +147,17 @@ describe('EmbyAdapterService', () => {
       },
     );
 
-    it('deletes a real item', async () => {
+    it.each([
+      ['a real item', async () => ({ data: { Id: '42', Type: 'Movie' } })],
+      [
+        'an item that is gone already',
+        async () => {
+          throw createResponseError(404);
+        },
+      ],
+    ])('sends the delete of %s', async (_what, read) => {
       setHttp();
+      http.get.mockImplementation(read);
       http.delete.mockResolvedValue({ data: {} });
 
       await service.deleteFromDisk('42');
@@ -155,6 +165,30 @@ describe('EmbyAdapterService', () => {
       expect(http.delete).toHaveBeenCalledWith('/Items/42', {
         timeout: NO_TIMEOUT,
       });
+    });
+
+    // A missing collection was once read as Emby's libraries, which can still
+    // be collection members.
+    it.each([
+      [
+        'a library',
+        async () => ({
+          data: { Id: '3', Type: 'CollectionFolder', IsFolder: true },
+        }),
+      ],
+      [
+        'an item it cannot read',
+        async () => {
+          throw createResponseError(503);
+        },
+      ],
+    ])('does not delete %s', async (_what, read) => {
+      http.get.mockImplementation(read);
+
+      await expect(service.deleteFromDisk('3')).rejects.toThrow(
+        'Failed to delete Emby item from disk',
+      );
+      expect(http.delete).not.toHaveBeenCalled();
     });
   });
 
@@ -174,9 +208,37 @@ describe('EmbyAdapterService', () => {
       await expect(service.getMetadata('item-1')).resolves.toBeUndefined();
       expect(embyCacheMocks.data.set).not.toHaveBeenCalled();
     });
+
+    it('reads past the cache and leaves it as it is when asked for a fresh copy', async () => {
+      embyCacheMocks.data.get.mockReturnValue({ id: 'series-1', title: 'Was' });
+      http.get.mockResolvedValue({
+        data: { Id: 'series-1', Type: 'Series', Name: 'As it is' },
+      });
+
+      await expect(
+        service.getMetadata('series-1', { fresh: true }),
+      ).resolves.toMatchObject({ title: 'As it is' });
+      expect(embyCacheMocks.data.set).not.toHaveBeenCalled();
+    });
   });
 
   describe('getMetadataBatch', () => {
+    // The maintenance only removes a member the batch does not answer for.
+    it('leaves a library out', async () => {
+      http.get.mockResolvedValue({
+        data: {
+          Items: [
+            { Id: '42', Type: 'Movie' },
+            { Id: '4', Type: 'Folder', IsFolder: true },
+          ],
+        },
+      });
+
+      const items = await service.getMetadataBatch(['42', '4']);
+
+      expect(items.map((item) => item.id)).toEqual(['42']);
+    });
+
     it('reads a whole id list in one user-scoped request and caches each item', async () => {
       http.get.mockResolvedValue({
         data: {
@@ -274,15 +336,45 @@ describe('EmbyAdapterService', () => {
       },
     );
 
-    it('getChildrenMetadata names the file sizes show and season sizes sum (#3997)', async () => {
-      http.get.mockResolvedValue({ data: { Items: [] } });
+    // Every list read for a user answers PlayCount 0 for a played item too,
+    // unless it asks for the count.
+    it.each([
+      ['getMetadataBatch', () => service.getMetadataBatch(['movie-1'])],
+      ['getCollectionChildren', () => service.getCollectionChildren('box-1')],
+      ['getRecentlyAdded', () => service.getRecentlyAdded('library-1')],
+      [
+        'getLibraryContents by watch count',
+        () => service.getLibraryContents('library-1', { sort: 'watchCount' }),
+      ],
+    ])('%s asks for the play count', async (_read, read) => {
+      http.get.mockResolvedValue({ data: { Items: [], TotalRecordCount: 0 } });
 
-      await service.getChildrenMetadata('show-1');
+      await read();
 
-      expect(fieldsOf(http.get.mock.calls[0]).split(',')).toContain(
-        'MediaSources',
+      const call = http.get.mock.calls.find(([, config]) =>
+        Boolean(config?.params?.Fields),
       );
+      expect(fieldsOf(call).split(',')).toContain('UserDataPlayCount');
     });
+
+    // Show and season sizes sum the file sizes (#3997) and have to know of the
+    // parts of a split episode, "Last episode aired at" reads the air dates.
+    it.each([
+      [undefined, 'MediaSources'],
+      ['episode', 'PartCount'],
+      ['episode', 'PremiereDate'],
+    ] as const)(
+      'getChildrenMetadata of type %s names %s',
+      async (childType, field) => {
+        http.get.mockResolvedValue({
+          data: { Items: [], TotalRecordCount: 0 },
+        });
+
+        await service.getChildrenMetadata('show-1', childType);
+
+        expect(fieldsOf(http.get.mock.calls[0]).split(',')).toContain(field);
+      },
+    );
 
     // The keys the list route answers without being asked, verified on 4.9.5
     // for a movie and an episode. Everything else the mapper consumes must be
@@ -303,8 +395,9 @@ describe('EmbyAdapterService', () => {
       'SeriesName',
       'ServerId',
       'Type',
-      // Answered as a stub (PlayCount 0, no LastPlayedDate), which is why the
-      // batch caches apart from getMetadata rather than asking for it.
+      // Answered as a stub (no LastPlayedDate, PlayCount only when
+      // UserDataPlayCount is named), which is why the batch caches apart from
+      // getMetadata.
       'UserData',
       // Read only to classify library folders, which no metadata batch holds.
       'CollectionType',
@@ -553,6 +646,21 @@ describe('EmbyAdapterService', () => {
   // Mirrors the Jellyfin adapter's collection cache so the cross-library
   // manual-collection lookup stays cheap on repeated rule runs, while
   // create/rename/delete stay immediately visible.
+  it('keeps the metadata of other items when one item is reset', () => {
+    const others = ['emby:metadata:12', 'emby:metadata-batch:12'];
+    const rest = ['emby:metadata:1', 'emby:metadata-batch:1', 'emby:users'];
+    embyCacheMocks.data.keys.mockReturnValue([...others, ...rest]);
+
+    service.resetMetadataCache('1');
+    expect(embyCacheMocks.data.del).toHaveBeenLastCalledWith(rest);
+
+    service.resetMetadataCache();
+    expect(embyCacheMocks.data.del).toHaveBeenLastCalledWith([
+      ...others,
+      ...rest,
+    ]);
+  });
+
   describe('collection caching', () => {
     it('does not cache an empty getCollections result', async () => {
       http.get.mockResolvedValueOnce({ data: { Items: [] } });
@@ -697,6 +805,42 @@ describe('EmbyAdapterService', () => {
       );
     });
 
+    describe('with a library among the children', () => {
+      const answer = (collection: () => unknown) =>
+        http.get.mockImplementation(async (url: string) =>
+          url === '/Items'
+            ? {
+                data: {
+                  Items: [
+                    { Id: '3', Type: 'CollectionFolder', IsFolder: true },
+                  ],
+                  TotalRecordCount: 1,
+                },
+              }
+            : collection(),
+        );
+
+      // Emby answers for a missing collection with its libraries, which became
+      // manual members of a movie collection.
+      it('fails when the collection is gone', async () => {
+        answer(() => {
+          throw createResponseError(404);
+        });
+
+        await expect(service.getCollectionChildren('box-1')).rejects.toThrow(
+          'no longer exists',
+        );
+      });
+
+      it('answers with it when the collection is there', async () => {
+        answer(() => ({ data: { Id: 'box-1', Name: 'Box', Type: 'BoxSet' } }));
+
+        await expect(
+          service.getCollectionChildren('box-1'),
+        ).resolves.toMatchObject([{ id: '3' }]);
+      });
+    });
+
     // A bare Limit truncated at MAX_PAGE_SIZE while callers treat a non-empty
     // children list as a complete snapshot, so everything past the cap looked
     // absent - clearing rule-removal markers and mis-reconciling membership.
@@ -827,8 +971,24 @@ describe('EmbyAdapterService', () => {
       );
     });
 
-    // A rule run identifies an episode by its file in Sonarr (#3896).
-    it('requests each item path', async () => {
+    // Emby answered 500 to the watch count sort without a user (#2911). Every
+    // other read, a rule run's too, must keep what no single user may see.
+    it.each([
+      ['watchCount' as const, 'PlayCount', 'user-1'],
+      ['rating' as const, 'CommunityRating', undefined],
+      [undefined, 'SortName', undefined],
+    ])('reads a library sorted by %s: %s, user %s', async (sort, by, user) => {
+      http.get.mockResolvedValue({ data: { Items: [], TotalRecordCount: 0 } });
+
+      await service.getLibraryContents('library-1', { sort });
+
+      const params = http.get.mock.calls.at(-1)?.[1]?.params;
+      expect([params.SortBy, params.UserId]).toEqual([by, user]);
+    });
+
+    // A rule run identifies an episode by its file in Sonarr (#3896), and an
+    // item without a year gets one from the end of its title (#4379).
+    it('requests each item path and year', async () => {
       http.get
         .mockResolvedValueOnce({ data: { Items: [], TotalRecordCount: 0 } })
         .mockResolvedValueOnce({ data: { Items: [], TotalRecordCount: 0 } });
@@ -840,7 +1000,7 @@ describe('EmbyAdapterService', () => {
         (itemsCall?.[1] as { params: { Fields: string } }).params.Fields.split(
           ',',
         ),
-      ).toContain('Path');
+      ).toEqual(expect.arrayContaining(['Path', 'ProductionYear']));
     });
 
     it('re-throws page read failures so callers never mistake a failed read for an empty library', async () => {
@@ -1487,6 +1647,17 @@ describe('EmbyAdapterService', () => {
       await expect(service.itemExists('42')).resolves.toBe(false);
     });
 
+    it.each([
+      ['a library', 'CollectionFolder', false],
+      ['a show', 'Series', true],
+    ])('answers for %s (%s) with %s', async (_name, Type, expected) => {
+      http.get.mockResolvedValueOnce({
+        data: { Id: '3', Type, IsFolder: true },
+      });
+
+      await expect(service.itemExists('3')).resolves.toBe(expected);
+    });
+
     it('rethrows non-404 errors so overlay revert callers preserve backups', async () => {
       const error = createResponseError(500);
       http.get.mockRejectedValueOnce(error);
@@ -1529,9 +1700,6 @@ describe('EmbyAdapterService', () => {
   });
 
   describe('playlists', () => {
-    // A playlist read is cached for the rule run, so the cache mock gets a real
-    // store here. Only the playlist cache is flushed with data.flushAll.
-    const store = new Map<string, unknown>();
     const playlistItems: Record<string, string[]> = {
       'playlist-1': ['movie-1'],
       'playlist-2': ['movie-2'],
@@ -1557,21 +1725,10 @@ describe('EmbyAdapterService', () => {
               },
             },
       );
-    const itemIds = async (playlistId: string) =>
-      (await service.getPlaylistItems(playlistId)).map(({ id }) => id);
+    const itemIds = async (playlistId: string, run?: ArrLookupCache) =>
+      (await service.getPlaylistItems(playlistId, run)).map(({ id }) => id);
 
     beforeEach(() => {
-      store.clear();
-      embyCacheMocks.data.get.mockImplementation((key: string) =>
-        store.get(key),
-      );
-      embyCacheMocks.data.set.mockImplementation(
-        (key: string, value: unknown) => store.set(key, value),
-      );
-      embyCacheMocks.data.del.mockImplementation((key: string) =>
-        store.delete(key),
-      );
-      embyCacheMocks.data.flushAll.mockImplementation(() => store.clear());
       http.get.mockImplementation(readEmby);
     });
 
@@ -1645,59 +1802,37 @@ describe('EmbyAdapterService', () => {
     );
 
     it('keeps a failed read for the rest of the run instead of reading again', async () => {
+      const run = new ArrLookupCache();
       http.get.mockRejectedValue(createResponseError(502));
-      await expect(service.getPlaylists('')).rejects.toThrow();
+      await expect(service.getPlaylists('', run)).rejects.toThrow();
 
       http.get.mockImplementation(readEmby);
-      await expect(service.getPlaylistItems('playlist-1')).rejects.toThrow();
+      await expect(
+        service.getPlaylistItems('playlist-1', run),
+      ).rejects.toThrow();
     });
 
-    // Test Media resets the caches, so it must read playlists fresh, including
-    // after a failed read earlier in the run.
-    it('reads playlists again after resetMetadataCache', async () => {
-      http.get.mockRejectedValue(createResponseError(502));
-      await expect(service.getPlaylists('')).rejects.toThrow();
-
-      http.get.mockImplementation(readEmby);
-      service.resetMetadataCache();
-
-      expect(await itemIds('playlist-1')).toEqual(['movie-1']);
-    });
-
-    // A rule run flushes the caches when it starts, and a read still pending
-    // then (from a Test Media click) shows playlists from before the run.
-    it('reads again after a flush instead of using a read still pending', async () => {
-      let edited = false;
-      let markHeld: () => void;
-      const held = new Promise<void>((resolve) => {
-        markHeld = resolve;
-      });
-      let release: () => void;
-      const released = new Promise<void>((resolve) => {
-        release = resolve;
-      });
+    // A show read across two snapshots counts against both, and a client a
+    // settings save cleared must not answer "in no playlist".
+    it("keeps a rule run's playlists through a playlist change and a settings save", async () => {
+      const run = new ArrLookupCache();
+      const before = await itemIds('playlist-1', run);
       http.get.mockImplementation(async (url: string) => {
         const response = await readEmby(url);
         if (url.includes('playlist-1')) {
-          if (edited) {
-            response.data.Items.push({ Id: 'movie-4', Type: 'Movie' });
-          } else {
-            markHeld!();
-            await released;
-          }
+          response.data.Items.push({ Id: 'movie-4', Type: 'Movie' });
         }
         return response;
       });
+      const afterChange = await itemIds('playlist-1', run);
+      service.uninitialize();
 
-      const before = service.getPlaylistItems('playlist-1');
-      await held;
-      embyCacheMocks.data.flushAll();
-      edited = true;
-      const after = service.getPlaylistItems('playlist-1');
-      release!();
-
-      const [, items] = await Promise.all([before, after]);
-      expect(items.map(({ id }) => id)).toContain('movie-4');
+      expect([before, afterChange, await itemIds('playlist-1', run)]).toEqual([
+        ['movie-1'],
+        ['movie-1'],
+        ['movie-1'],
+      ]);
+      await expect(service.getPlaylists('')).rejects.toThrow();
     });
   });
 });

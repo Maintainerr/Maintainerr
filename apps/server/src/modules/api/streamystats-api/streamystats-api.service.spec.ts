@@ -351,6 +351,25 @@ describe('StreamystatsApiService', () => {
       );
     });
 
+    it('returns null when a list cannot be read', async () => {
+      apiMock.get.mockImplementation(async (endpoint: string) => {
+        if (endpoint === '/api/watchlists') {
+          return {
+            data: [
+              { id: 1, name: 'Good', userId: 'user-a' },
+              { id: 2, name: 'Unreadable', userId: 'user-b' },
+            ],
+          };
+        }
+        if (endpoint === '/api/watchlists/1') {
+          return { data: { id: 1, name: 'Good', items: ['item-1'] } };
+        }
+        return undefined;
+      });
+
+      expect(await service.getWatchlistMembership()).toBeNull();
+    });
+
     it('skips lists whose item payload is malformed but keeps the rest', async () => {
       apiMock.get.mockImplementation(async (endpoint: string) => {
         if (endpoint === '/api/watchlists') {

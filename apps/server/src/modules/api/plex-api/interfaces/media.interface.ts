@@ -74,5 +74,7 @@ export interface Media {
 export interface PlexMetadataResponse {
   MediaContainer: {
     Metadata: PlexMetadata[];
+    size?: number;
+    totalSize?: number;
   };
 }

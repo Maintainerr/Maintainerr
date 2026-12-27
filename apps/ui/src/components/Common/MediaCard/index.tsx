@@ -52,6 +52,7 @@ interface IMediaCard {
   daysLeft?: number
   exclusionId?: number
   exclusionType?: 'global' | 'specific' | undefined
+  unavailable?: boolean
   collectionId?: number
   collection?: ICollection
   collections?: string[]
@@ -79,6 +80,7 @@ const MediaCard: React.FC<IMediaCard> = ({
   providerIds = undefined,
   collectionPage = false,
   exclusionType = undefined,
+  unavailable = false,
   collection = undefined,
   collections,
   isManual = false,
@@ -158,6 +160,9 @@ const MediaCard: React.FC<IMediaCard> = ({
                     'info',
                     'min-w-0',
                   )
+                : undefined}
+              {unavailable
+                ? renderBadge(t`Unavailable`, 'danger', 'shrink-0')
                 : undefined}
             </div>
 

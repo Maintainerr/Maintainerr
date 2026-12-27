@@ -151,6 +151,68 @@ describe('CollectionExclusions bulk removal', () => {
     )
   }
 
+  // As on the media tab: the default kept the sort chosen before it (#2586).
+  it('goes back to the default order after another sort', async () => {
+    getApiHandlerMock.mockImplementation(async (path: string) => ({
+      totalSize: 1,
+      items: path.includes('/content/1?')
+        ? [
+            buildExclusion(
+              11,
+              path.includes('sort=') ? 'by-title' : 'latest',
+              5,
+            ),
+          ]
+        : [],
+    }))
+    render(<CollectionExclusions collection={collection} />)
+    await screen.findByText('Item latest')
+
+    const sort = screen.getByRole('combobox')
+    fireEvent.change(sort, { target: { value: 'title.desc' } })
+    await screen.findByText('Item by-title')
+    fireEvent.change(sort, { target: { value: '' } })
+
+    expect(await screen.findByText('Item latest')).toBeTruthy()
+  })
+
+  // #4255: an exclusion whose movie is gone comes without media data.
+  it('lists an exclusion whose item is gone by its file, and removes it', async () => {
+    getApiHandlerMock.mockImplementation(async (path: string) => ({
+      totalSize: 1,
+      items: path.includes('/content/1?')
+        ? [
+            {
+              id: 13,
+              mediaServerId: 'gone-1',
+              ruleGroupId: 5,
+              parent: 0,
+              type: 'movie',
+              path: '/movies/Sample Movie (2020)/Sample Movie (2020).mkv',
+            },
+          ]
+        : [],
+    }))
+    submittedOutcome = {
+      action: 'exclusion-remove',
+      succeededIds: ['gone-1'],
+      failedIds: [],
+    }
+    const title = 'Sample Movie (2020).mkv'
+
+    render(<CollectionExclusions collection={collection} />)
+
+    await waitFor(() => expect(screen.getByText(title)).toBeTruthy())
+    fireEvent.click(screen.getByRole('button', { name: 'Select items' }))
+    fireEvent.click(screen.getByTestId('select-gone-1'))
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Add/Exclude selected (1)' }),
+    )
+    fireEvent.click(screen.getByTestId('media-action-submit'))
+
+    await waitFor(() => expect(screen.queryByText(title)).toBeNull())
+  })
+
   it('keeps the cards an un-exclude aimed at another collection left alone', async () => {
     submittedOutcome = {
       action: 'exclusion-remove',

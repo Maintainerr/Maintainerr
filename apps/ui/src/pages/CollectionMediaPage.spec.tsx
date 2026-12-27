@@ -194,6 +194,25 @@ describe('CollectionMediaPage', () => {
       fireEvent.click(screen.getByTestId('media-action-submit'))
     }
 
+    // The default sorts nothing by itself, which kept the sort before it (#2586).
+    it('goes back to the default order after another sort', async () => {
+      getApiHandlerMock.mockImplementation(async (path: string) => ({
+        totalSize: 1,
+        items: path.includes('/content/1?')
+          ? [buildMediaItem(path.includes('sort=') ? 'by-title' : 'latest')]
+          : [],
+      }))
+      render(<CollectionMediaPage />)
+      await screen.findByText('Item latest')
+
+      const sort = screen.getByRole('combobox')
+      fireEvent.change(sort, { target: { value: 'title.desc' } })
+      await screen.findByText('Item by-title')
+      fireEvent.change(sort, { target: { value: '' } })
+
+      expect(await screen.findByText('Item latest')).toBeTruthy()
+    })
+
     // The item leaves this collection, and the grid holds its own state, so
     // nothing refetches it away.
     it('drops the cards a removal from every collection took out', async () => {

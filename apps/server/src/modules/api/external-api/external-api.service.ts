@@ -155,11 +155,16 @@ export class ExternalApiService {
           keyTtl - (ttl ?? DEFAULT_TTL) * 1000 <
           Date.now() - DEFAULT_ROLLING_BUFFER
         ) {
-          void this.axios.get<T>(endpoint, config).then((response) => {
-            if (this.isCacheable(response.data)) {
-              this.cache?.set(cacheKey, response.data, ttl ?? DEFAULT_TTL);
-            }
-          });
+          void this.axios
+            .get<T>(endpoint, config)
+            .then((response) => {
+              if (this.isCacheable(response.data)) {
+                this.cache?.set(cacheKey, response.data, ttl ?? DEFAULT_TTL);
+              }
+            })
+            .catch((error) =>
+              this.logRequestFailure('GET', endpoint, config, error),
+            );
         }
         return cachedItem;
       }

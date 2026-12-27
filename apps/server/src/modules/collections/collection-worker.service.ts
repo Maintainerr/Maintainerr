@@ -4,6 +4,7 @@ import {
   CollectionHandlerStartedEventDto,
   MaintainerrEvent,
   MediaItem,
+  MediaServerFeature,
 } from '@maintainerr/contracts';
 import { Injectable } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
@@ -32,6 +33,7 @@ import {
 } from '../tasks/execution-lock.service';
 import { TaskBase } from '../tasks/task.base';
 import { TasksService } from '../tasks/tasks.service';
+import { actsThroughSportarr } from './arr-action-support';
 import { CollectionHandler, HandleMediaResult } from './collection-handler';
 import {
   CollectionsService,
@@ -41,7 +43,8 @@ import { ArrLookupCache } from '../rules/helpers/arr-lookup-cache';
 import { Collection } from './entities/collection.entities';
 import {
   CollectionMedia,
-  hasCollectionMediaManualMembership,
+  hasCollectionMediaRuleMembership,
+  isCollectionMediaAddedByHand,
 } from './entities/collection_media.entities';
 import { ServarrAction } from './interfaces/collection.interface';
 
@@ -160,12 +163,71 @@ export class CollectionWorkerService extends TaskBase {
     });
   }
 
-  protected async executeTask() {
+  /**
+   * A member only its rule keeps, read past the cache, and why it is not
+   * handled yet: a file can go into the trash after the last rule run, which
+   * holds such a member only from the next run on (#4207). A read that answers
+   * nothing holds it too, unless the server confirms the item is gone, which
+   * leaves the member to the handler as before.
+   */
+  private async readTrashState(
+    mediaServer: IMediaServerService,
+    mediaServerId: string,
+  ): Promise<{ item?: MediaItem; holdReason?: string }> {
+    let item: MediaItem | undefined;
+    try {
+      item = await mediaServer.getMetadata(mediaServerId, {
+        trashState: true,
+        reuseMetadata: true,
+      });
+    } catch (error) {
+      // Outside the read contract, which answers undefined: handled as before.
+      this.logger.debug(error);
+      return {};
+    }
+    if (item) {
+      if (!item.trashed) {
+        return { item };
+      }
+      return {
+        item,
+        holdReason: item.trashedUnconfirmed
+          ? 'its trash state could not be read'
+          : "it is in the media server's trash",
+      };
+    }
+    let gone = false;
+    try {
+      gone = !(await mediaServer.itemExists(mediaServerId));
+    } catch (error) {
+      this.logger.debug(error);
+    }
+    if (!gone) {
+      return { holdReason: 'its trash state could not be read' };
+    }
+    // Gone: a cached copy, if any, still names it in the notification.
+    try {
+      return { item: await mediaServer.getMetadata(mediaServerId) };
+    } catch (error) {
+      this.logger.debug(error);
+      return {};
+    }
+  }
+
+  protected executeTask(): Promise<void> {
+    return this.handleCollections();
+  }
+
+  /** The scheduled run, for one collection. */
+  public executeForCollection(only: Collection): Promise<void> {
+    return this.execute(undefined, () => this.handleCollections(only));
+  }
+
+  private async handleCollections(only?: Collection): Promise<void> {
+    const target = only ? `collection '${only.title}'` : 'all collections';
     this.eventEmitter.emit(
       MaintainerrEvent.CollectionHandler_Started,
-      new CollectionHandlerStartedEventDto(
-        'Started handling of all collections',
-      ),
+      new CollectionHandlerStartedEventDto(`Started handling of ${target}`),
     );
 
     // Acquire shared lock to avoid overlap with rule execution
@@ -200,7 +262,7 @@ export class CollectionWorkerService extends TaskBase {
       // a failed lookup) simply means "handle as usual".
       const playingItemIds = await mediaServer.getActiveSessions();
 
-      this.logger.log('Started handling of all collections');
+      this.logger.log(`Started handling of ${target}`);
       let handledCollectionMedia = 0;
       let removedMissingMedia = 0;
       let collectionHandlingFailed = false;
@@ -238,6 +300,13 @@ export class CollectionWorkerService extends TaskBase {
         return true;
       });
 
+      // Sports collections first: their members are read anew, and a member can
+      // be in another collection too. All exclusions go by the same answer then.
+      collectionsToHandle.sort(
+        (a, b) =>
+          Number(actsThroughSportarr(b)) - Number(actsThroughSportarr(a)),
+      );
+
       const collectionHandleMediaGroup: {
         collection: Collection;
         mediaToHandle: CollectionMedia[];
@@ -261,15 +330,23 @@ export class CollectionWorkerService extends TaskBase {
           })
         ).filter(
           (media) =>
-            !media.ruleEvaluationFailed ||
-            hasCollectionMediaManualMembership(media),
+            isCollectionMediaAddedByHand(media) ||
+            (hasCollectionMediaRuleMembership(media) &&
+              !media.ruleEvaluationFailed),
         );
+
+        await this.collectionHandler.forgetFormerMatches(collection, dueMedia);
 
         const eligibleMedia = await this.dropExcludedMedia(
           mediaServer,
           exclusionsFor(collection.id),
           dueMedia,
         );
+
+        // Not earlier: each exclusion check goes by what those before it read.
+        if (only && collection.id !== only.id) {
+          continue;
+        }
 
         // Defer any eligible media that is currently being streamed; it stays
         // eligible and is picked up on the next run.
@@ -330,6 +407,8 @@ export class CollectionWorkerService extends TaskBase {
         emitProgressedEvent();
       }
 
+      const readsTrash = mediaServer.supportsFeature(MediaServerFeature.TRASH);
+
       for (const collectionGroup of collectionHandleMediaGroup) {
         const collection = collectionGroup.collection;
         const collectionMedia = collectionGroup.mediaToHandle;
@@ -349,6 +428,15 @@ export class CollectionWorkerService extends TaskBase {
         // Memoizes only the full-library listings the id fallback reads; every
         // identity lookup and post-deletion read stays fresh.
         const libraryReads = new ArrLookupCache();
+        const cascade = buildExclusionCascadeSets(exclusionsFor(collection.id));
+        let heldInTrash = 0;
+        const countProcessed = () => {
+          if (progressedEvent) {
+            progressedEvent.processingCollection!.processedMedias++;
+            progressedEvent.processedMedias++;
+          }
+          emitProgressedEvent();
+        };
 
         for (const media of collectionMedia) {
           // Snapshot the metadata before handling: a delete-style action removes
@@ -356,11 +444,33 @@ export class CollectionWorkerService extends TaskBase {
           // title lookup would come back empty and fall back to a generic
           // "no longer exists" message (#3249). Best-effort - an unresolved
           // snapshot just defers to that lookup, preserving prior behaviour.
+          // A member only its rule keeps is read for its trash state instead.
           let mediaData: MediaItem | undefined;
-          try {
-            mediaData = await mediaServer.getMetadata(media.mediaServerId);
-          } catch (error) {
-            this.logger.debug(error);
+          let holdReason: string | undefined;
+          if (
+            readsTrash &&
+            hasCollectionMediaRuleMembership(media) &&
+            !isCollectionMediaAddedByHand(media)
+          ) {
+            ({ item: mediaData, holdReason } = await this.readTrashState(
+              mediaServer,
+              media.mediaServerId,
+            ));
+          } else {
+            try {
+              mediaData = await mediaServer.getMetadata(media.mediaServerId);
+            } catch (error) {
+              this.logger.debug(error);
+            }
+          }
+
+          if (holdReason) {
+            heldInTrash++;
+            this.logger.debug(
+              `Deferring media with id ${media.mediaServerId} in collection '${collection.title}': ${holdReason}`,
+            );
+            countProcessed();
+            continue;
           }
 
           let result: HandleMediaResult = 'failed';
@@ -371,6 +481,7 @@ export class CollectionWorkerService extends TaskBase {
               collection,
               media,
               libraryReads,
+              (item) => isMediaItemExcluded(cascade, item),
             );
           } catch (error) {
             handlingError = error;
@@ -411,11 +522,13 @@ export class CollectionWorkerService extends TaskBase {
             }
           }
 
-          if (progressedEvent) {
-            progressedEvent.processingCollection!.processedMedias++;
-            progressedEvent.processedMedias++;
-          }
-          emitProgressedEvent();
+          countProcessed();
+        }
+
+        if (heldInTrash > 0) {
+          this.logger.log(
+            `Deferring ${heldInTrash} media item(s) in collection '${collection.title}' to the next run: in the media server's trash, or their trash state could not be read`,
+          );
         }
 
         // handle notification
@@ -475,7 +588,7 @@ export class CollectionWorkerService extends TaskBase {
               );
 
               this.logger.log(
-                `All collections handled. Triggered Seerr's availability-sync because media was altered`,
+                `Finished handling of ${target}. Triggered Seerr's availability-sync because media was altered`,
               );
             } catch (error) {
               this.logger.error(`Failed to trigger Seerr's availability-sync`);
@@ -484,12 +597,12 @@ export class CollectionWorkerService extends TaskBase {
           });
         }
       } else {
-        this.logger.log(`All collections handled. No data was altered`);
+        this.logger.log(`Finished handling of ${target}. No data was altered`);
       }
 
-      // Update cached total size for all collections
+      // Update cached total size for the collections of this run
       this.logger.log('Updating collection size cache...');
-      const allCollections = await this.collectionRepo.find();
+      const allCollections = only ? [only] : await this.collectionRepo.find();
       for (const collection of allCollections) {
         try {
           await this.collectionsService.updateCollectionTotalSize(

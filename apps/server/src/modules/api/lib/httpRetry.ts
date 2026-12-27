@@ -1,6 +1,7 @@
 import axios, {
   type AxiosError,
   type AxiosInstance,
+  type AxiosResponse,
   type GenericAbortSignal,
 } from 'axios';
 
@@ -20,6 +21,8 @@ declare module 'axios' {
 interface HttpRetryPolicy {
   retryCondition: (error: AxiosError) => boolean;
   retryDelay: (retryCount: number, error: AxiosError) => number;
+  /** Checks an answer before the caller gets it; a throw is not retried. */
+  onResponse: (response: AxiosResponse) => AxiosResponse;
 }
 
 // Past this the request would be held open too long, and on Discord count
@@ -189,6 +192,7 @@ export function applyHttpRetry(
   {
     retryCondition = transientOrRateLimited,
     retryDelay = declaredWaitOrBackoff,
+    onResponse,
   }: Partial<HttpRetryPolicy> = {},
 ): void {
   instance.interceptors.request.use((config) => {
@@ -196,7 +200,7 @@ export function applyHttpRetry(
     return config;
   });
 
-  instance.interceptors.response.use(undefined, async (error: AxiosError) => {
+  instance.interceptors.response.use(onResponse, async (error: AxiosError) => {
     const { config } = error;
     const {
       retries = RETRIES,

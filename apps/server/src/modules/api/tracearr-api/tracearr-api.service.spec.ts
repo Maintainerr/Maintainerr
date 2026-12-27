@@ -1,9 +1,13 @@
 import { MediaServerType, TracearrHistoryItem } from '@maintainerr/contracts';
 import { Mocked, TestBed } from '@suites/unit';
 import { AxiosError, AxiosResponse } from 'axios';
+import { createMediaItem } from '../../../../test/utils/data';
 import { MediaServerFactory } from '../media-server/media-server.factory';
 import { SettingsDataService } from '../../settings/settings-data.service';
-import { TracearrApiService } from './tracearr-api.service';
+import {
+  findPlaysOfOtherCopies,
+  TracearrApiService,
+} from './tracearr-api.service';
 
 jest.mock('./tracearr-api.constants', () => ({
   ...jest.requireActual('./tracearr-api.constants'),
@@ -114,11 +118,14 @@ describe('TracearrApiService', () => {
   });
 
   it('builds a complete paged history index and user-account mapping', async () => {
-    const first = historyRow('33333333-3333-4333-8333-333333333333', 'movie-1');
-    const second = historyRow(
-      '44444444-4444-4444-8444-444444444444',
-      'movie-2',
-    );
+    const first = {
+      ...historyRow('33333333-3333-4333-8333-333333333333', 'movie-1'),
+      tmdb_id: 1,
+    };
+    const second = {
+      ...historyRow('44444444-4444-4444-8444-444444444444', 'movie-2'),
+      media_title: 'Sample Movie',
+    };
     apiMock.getWithoutCache.mockImplementation(async (endpoint: string) => {
       if (endpoint === '/recently-added') {
         return CONFIRMING_LIBRARY;
@@ -142,6 +149,15 @@ describe('TracearrApiService', () => {
     expect(service.getHistoryIndex()?.rowsByRatingKey.get('movie-2')).toEqual([
       second,
     ]);
+    expect(
+      findPlaysOfOtherCopies(
+        service.getHistoryIndex(),
+        createMediaItem({
+          title: 'Sample Movie',
+          providerIds: { imdb: [], tmdb: ['1'], tvdb: [] },
+        }),
+      ),
+    ).toHaveLength(2);
     // The fixture account carries no username, so the live media-server
     // account list fills in.
     expect(service.getUsernamesByTracearrUserId()?.get(USER_ID)).toEqual([

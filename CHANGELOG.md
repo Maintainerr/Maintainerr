@@ -1,3 +1,85 @@
+# [3.35.0](https://github.com/Maintainerr/Maintainerr/compare/v3.34.0...v3.35.0) (2026-12-27)
+
+
+## Highlights
+- Add media details view showing file size, file count, and path (#4316).
+- Enhance watch statistics to show all viewers and total watch time, with unplayed items sorted first (#4313).
+- Add total watch time rule property for Tautulli, Tracearr, and Streamystats (#4314).
+
+## Features
+- Add "Handle Collection" button to collection pages to trigger immediate processing (#4315).
+- Add support for qBittorrent authentication using API keys (#4284).
+
+## Fixes
+- Fix Sportarr and Sonarr actions to respect current media server matches rather than stale IDs (#4406, #4405).
+- Fix Emby rule handling for test media, air dates, and year parsing (#4404, #4383).
+- Fix collection management to prevent cross-contamination between rule groups (#4394, #4392).
+- Fix shared collection handling to prevent unauthorized item adoption (#4391, #4388).
+- Fix rule group editing logic for AND/OR sections and drag-and-drop saving (#4353, #4352).
+- Fix rule group media type persistence and API update handling (#4354, #4370).
+- Fix UI issues with clipboard copying and list page retries (#4393, #4359).
+- Fix collection sorting and link navigation (#4349, #4357).
+- Fix exclusion handling when media server IDs change or users are deleted (#4312, #4319).
+- Fix Plex watchlist reading and URL host parsing (#4257, #4323).
+- Fix Jellyfin startup connection checks and collection updates (#4324, #4326).
+- Fix settings persistence for API updates and URL path casing (#4308, #4305).
+- Fix Docker image Node.js vulnerability (CVE-2026-143945) (#4310).
+- Fix various minor bugs in rule execution, logging, and UI state (#4373, #4371).
+
+## Database migrations
+- Add `tmdbId` and `path` columns to the `exclusion` table.
+
+## Dependencies
+- Update 71 dependencies including TypeScript, Vite, and React-related packages.
+
+## New Contributors
+* @komachi made their first contribution in https://github.com/Maintainerr/Maintainerr/pull/4284
+* @v3DJG6GL made their first contribution in https://github.com/Maintainerr/Maintainerr/pull/4314
+
+# [3.34.0](https://github.com/Maintainerr/Maintainerr/compare/v3.33.0...v3.34.0) (2026-12-09)
+
+
+## Highlights
+- Add Remaining disk space (%) rule for Radarr and Sonarr (#4049).
+- Fix PGP-encrypted email sending and prevent unencrypted fallback (#4218, #4219).
+- Restore support for Radarr "unmonitor and delete" actions (#4243, #4244).
+
+## Breaking Changes
+- API requests to `POST`/`PUT /api/rules` or `/api/collections` now reject actions that the target *arr instance cannot perform (#4146).
+
+## Features
+- Repeat collection deletes on additional *arr servers (#4174).
+
+## Fixes
+- Hold trashed rule-owned members until the next run (#4235).
+- Return no value for disk percentage rules when the reported total disk space is 0 (#4234).
+- Remove unusable additional *arr servers from collections during updates (#4233).
+- Maintain consistent playlist snapshots for the duration of a rule run (#4232).
+- Skip Plex episode reads for rule groups without rules (#4216).
+- Delete shared episode files only once during season cleanup (#4203).
+- Hold Plex items in the trash instead of evaluating them (#4207).
+- Exclude Jellyfin missing-episode placeholders from episode pickers and listings (#4196, #4198).
+- Report the correct release channel in Docker containers (#4197).
+- Prevent playlist rules from treating unreadable playlists as empty (#4157, #4158).
+- Count all users' playlists in Jellyfin playlist rules (#4039).
+
+## Database migrations
+- Added `additionalArrSettingsIds` column to the `collection` table.
+
+## Internal
+- Link maintainerr.info in README and Docker Hub (#4190).
+- Remove agent config secrets check from pre-commit hooks (#4156).
+
+## Dependencies
+- 76 dependency bumps including react-hook-form, @tanstack/react-query, and vite.
+
+## New Contributors
+* @BastionNtB made their first contribution in https://github.com/Maintainerr/Maintainerr/pull/4039
+* @Anubhav-2003 made their first contribution in https://github.com/Maintainerr/Maintainerr/pull/4124
+* @MarthinusBosman made their first contribution in https://github.com/Maintainerr/Maintainerr/pull/4049
+* @frizat82 made their first contribution in https://github.com/Maintainerr/Maintainerr/pull/4174
+* @Tschaeeens made their first contribution in https://github.com/Maintainerr/Maintainerr/pull/4203
+
 # [3.33.0](https://github.com/Maintainerr/Maintainerr/compare/v3.32.0...v3.33.0) (2026-11-20)
 
 

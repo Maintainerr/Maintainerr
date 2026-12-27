@@ -1,6 +1,5 @@
 import { MediaServerType } from '@maintainerr/contracts';
 import { TestBed, type Mocked } from '@suites/unit';
-import { EventEmitter2 } from '@nestjs/event-emitter';
 import { Repository } from 'typeorm';
 import { Cache } from '../api/lib/cache';
 import { MEDIA_SERVER_BATCH_SIZE } from '../api/media-server/media-server.constants';
@@ -58,8 +57,6 @@ describe('MetadataSettingsService', () => {
     mediaServerFactory = unitRef.get(MediaServerFactory);
     tmdbApi = unitRef.get(TmdbApiService);
     tvdbApi = unitRef.get(TvdbApiService);
-    unitRef.get('SettingsRepository');
-    unitRef.get(EventEmitter2);
     logger = unitRef.get(MaintainerrLogger);
   });
 

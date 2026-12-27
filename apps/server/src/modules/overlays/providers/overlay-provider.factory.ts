@@ -34,6 +34,10 @@ export class OverlayProviderFactory {
       case MediaServerType.PLEX:
         return this.plexProvider;
       case MediaServerType.JELLYFIN:
+        // Through getService, a Jellyfin whose startup check failed or timed
+        // out is set up again; a provider still not set up then reports itself
+        // unavailable. Only Jellyfin's setup is safe to run alongside another.
+        await this.mediaServerFactory.getService().catch(() => undefined);
         return this.jellyfinProvider;
       case MediaServerType.EMBY:
         return this.embyProvider;

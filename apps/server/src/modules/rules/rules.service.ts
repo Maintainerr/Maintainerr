@@ -6,8 +6,10 @@ import {
   DELETE_AFTER_MAX_DAYS,
   ECollectionLogType,
   isPerUserProperty,
+  isValidMediaItemType,
   leftoverCleanupScope,
   MaintainerrEvent,
+  MediaItem,
   MediaItemType,
   MediaLibrary,
   MediaServerType,
@@ -31,6 +33,7 @@ import { chunk, cloneDeep } from 'lodash';
 import { DataSource, In, IsNull, Not, Repository } from 'typeorm';
 import { ArrTagItem, ServarrTagService } from '../actions/servarr-tag.service';
 import cacheManager from '../api/lib/cache';
+import { readItemPresence } from '../api/media-server/item-presence.util';
 import { MediaServerFactory } from '../api/media-server/media-server.factory';
 import { IMediaServerService } from '../api/media-server/media-server.interface';
 import { TracearrApiService } from '../api/tracearr-api/tracearr-api.service';
@@ -40,6 +43,7 @@ import { Collection } from '../collections/entities/collection.entities';
 import {
   CollectionMedia,
   hasCollectionMediaRuleMembership,
+  isCollectionMediaAutomatic,
 } from '../collections/entities/collection_media.entities';
 import {
   AlterableMediaContext,
@@ -70,6 +74,11 @@ import { Exclusion } from './entities/exclusion.entities';
 import { RuleGroup } from './entities/rule-group.entities';
 import { Rules } from './entities/rules.entities';
 import { ArrLookupCache } from './helpers/arr-lookup-cache';
+import {
+  hasMovieIdentity,
+  isMovedMovie,
+  readMovieIdentity,
+} from './helpers/exclusion-identity.helper';
 import { unavailableRuleApplications } from './helpers/rule-application-availability.helper';
 import { RuleComparatorServiceFactory } from './helpers/rule.comparator.service';
 import { RuleYamlService } from './helpers/yaml.service';
@@ -422,13 +431,25 @@ export class RulesService {
   // a TV library uses the rule group's selected dataType (show/season/episode),
   // defaulting to 'show'.
   private resolveCollectionType(
-    libType: MediaItemType,
-    params: RuleGroupDto,
+    library: MediaLibrary,
+    dataType: MediaItemType | null | undefined,
   ): MediaItemType {
-    if (libType === 'movie') {
-      return 'movie';
+    return library.type === 'movie' ? 'movie' : (dataType ?? 'show');
+  }
+
+  // A run lists the library by this type, so one it does not hold finds nothing.
+  private assertTypeFitsLibrary(
+    type: MediaItemType,
+    library: MediaLibrary,
+  ): void {
+    if (
+      library.type !== 'movie' &&
+      (type === 'movie' || !isValidMediaItemType(type))
+    ) {
+      throw new BadRequestException(
+        `Type ${JSON.stringify(type)} does not fit the library '${library.title}', which holds shows`,
+      );
     }
-    return params.dataType !== undefined ? params.dataType : 'show';
   }
 
   async setRules(params: RuleGroupDto) {
@@ -478,7 +499,8 @@ export class RulesService {
       }
 
       const lib = await this.resolveLibraryOrFail(params.libraryId);
-      const collectionType = this.resolveCollectionType(lib.type, params);
+      const collectionType = this.resolveCollectionType(lib, params.dataType);
+      this.assertTypeFitsLibrary(collectionType, lib);
       assertSupportedArrAction({
         ...params,
         type: collectionType,
@@ -553,7 +575,7 @@ export class RulesService {
         collection.id,
         params.useRules !== undefined ? params.useRules : true,
         params.isActive !== undefined ? params.isActive : true,
-        params.dataType !== undefined ? params.dataType : undefined,
+        collectionType,
         undefined,
         params.notifications,
         params.ruleHandlerCronSchedule,
@@ -649,19 +671,36 @@ export class RulesService {
         // library or an action we cannot accept must not cost the collection
         // its members on the way to being rejected.
         const lib = await this.resolveLibraryOrFail(params.libraryId);
-        const collectionType = this.resolveCollectionType(lib.type, params);
-        assertSupportedArrAction({
-          ...params,
-          type: collectionType,
-          arrAction: params.arrAction ?? ServarrAction.DELETE,
-        });
-
+        const storedType = this.resolveCollectionType(lib, group.dataType);
+        const collectionType = this.resolveCollectionType(
+          lib,
+          params.dataType ?? group.dataType,
+        );
+        // A group stored with such a type can still be saved as it is.
+        if (collectionType !== storedType || lib.id !== group.libraryId) {
+          this.assertTypeFitsLibrary(collectionType, lib);
+        }
         const dbCollection = group.collectionId
           ? await this.collectionService.getCollection(group.collectionId)
           : null;
+        // A failed read, not a missing collection: what it saved is unknown.
+        if (dbCollection === undefined) {
+          throw new InternalServerErrorException(
+            'The collection of the rule group could not be read',
+          );
+        }
+        // Left out, the action stays as saved, like the days below: read as
+        // Delete, it would delete members that are already due.
+        const arrAction =
+          params.arrAction ?? dbCollection?.arrAction ?? ServarrAction.DELETE;
+        assertSupportedArrAction({
+          ...params,
+          type: collectionType,
+          arrAction,
+        });
         const additionalArrSettingsIds =
           await this.resolveAdditionalArrSettingsIds(
-            params,
+            { ...params, arrAction },
             collectionType,
             dbCollection?.additionalArrSettingsIds,
           );
@@ -677,7 +716,7 @@ export class RulesService {
         // Only check if there's an existing collection
         if (
           dbCollection &&
-          (group.dataType !== params.dataType ||
+          (storedType !== collectionType ||
             (params.collection?.manualCollection ??
               dbCollection.manualCollection) !==
               dbCollection.manualCollection ||
@@ -686,9 +725,6 @@ export class RulesService {
               dbCollection.manualCollectionName ||
             params.libraryId !== dbCollection.libraryId)
         ) {
-          this.logger.log(
-            `A crucial setting of Rulegroup '${params.name}' was changed. Removed all media & specific exclusions`,
-          );
           if (dbCollection.tagInArr) {
             preDeleteMembers =
               (await this.collectionService.getCollectionMedia(
@@ -729,6 +765,9 @@ export class RulesService {
           );
 
           await this.exclusionRepo.delete({ ruleGroupId: params.id });
+          this.logger.log(
+            `A crucial setting of Rulegroup '${params.name}' was changed. Removed all media & specific exclusions`,
+          );
         }
 
         // update or create the collection
@@ -737,7 +776,7 @@ export class RulesService {
           type: collectionType,
           title: params.name,
           description: params.description,
-          arrAction: params.arrAction ? params.arrAction : 0,
+          arrAction,
           isActive: params.isActive,
           listExclusions: params.listExclusions ? params.listExclusions : false,
           // Only persist the leftover-folder cleanup opt-in for an action that
@@ -745,8 +784,8 @@ export class RulesService {
           // this drops a value left behind by switching action after ticking
           // it - a destructive option must never end up enabled unseen.
           cleanupLeftoverFolders:
-            leftoverCleanupScope(collectionType, params.arrAction ?? 0) !==
-              undefined && params.cleanupLeftoverFolders
+            leftoverCleanupScope(collectionType, arrAction) !== undefined &&
+            params.cleanupLeftoverFolders
               ? true
               : false,
           // Force Seerr is unsupported for episode rules (Seerr has no
@@ -866,7 +905,7 @@ export class RulesService {
           collectionId,
           params.useRules !== undefined ? params.useRules : true,
           params.isActive !== undefined ? params.isActive : true,
-          params.dataType !== undefined ? params.dataType : undefined,
+          collectionType,
           group.id,
           params.notifications,
           params.ruleHandlerCronSchedule,
@@ -958,6 +997,7 @@ export class RulesService {
           saved,
           (await members())
             .filter(hasCollectionMediaRuleMembership)
+            .filter((m) => !isCollectionMediaAutomatic(m))
             .map((m) => this.toArrTagItem(m)),
           [],
         );
@@ -1213,6 +1253,7 @@ export class RulesService {
             parent: data.mediaId ? data.mediaId : null,
             // set media type
             type: metaData?.type,
+            ...(metaData ? readMovieIdentity(metaData) : {}),
           },
         ]);
 
@@ -1785,6 +1826,116 @@ export class RulesService {
     }
   }
 
+  /**
+   * A movie whose file changes can come back under a new item id (#4255). An
+   * exclusion records its movie's identity while a run lists the movie. One
+   * whose movie is not listed moves to the one listed item that is the same
+   * movie in its folder, once the old id is confirmed gone. Returns the items
+   * to hold this run while that is not certain.
+   */
+  async relinkMovedExclusions(
+    exclusions: Exclusion[],
+    listed: MediaItem[],
+  ): Promise<Set<string>> {
+    const held = new Set<string>();
+    const listedById = new Map(listed.map((item) => [item.id, item]));
+    for (const exclusion of exclusions) {
+      const item = listedById.get(exclusion.mediaServerId);
+      const identity = item ? readMovieIdentity(item) : undefined;
+      if (
+        identity &&
+        hasMovieIdentity(identity) &&
+        (identity.tmdbId !== exclusion.tmdbId ||
+          identity.path !== exclusion.path)
+      ) {
+        // Typed too: the exclusions view lists typed rows only.
+        await this.exclusionRepo.update(exclusion.id, {
+          ...identity,
+          type: 'movie',
+        });
+      }
+    }
+
+    const moved = exclusions
+      .filter(
+        (exclusion) =>
+          !listedById.has(exclusion.mediaServerId) &&
+          hasMovieIdentity(exclusion),
+      )
+      .map((exclusion) => ({
+        exclusion,
+        items: listed.filter((item) => isMovedMovie(exclusion, item)),
+      }))
+      .filter(({ items }) => items.length > 0);
+    if (moved.length === 0) {
+      return held;
+    }
+
+    const { found, missing } = await readItemPresence(
+      await this.getMediaServer(),
+      moved.map(({ exclusion }) => exclusion.mediaServerId),
+      (error) => this.logger.debug(error),
+    );
+
+    for (const { exclusion, items } of moved) {
+      const oldId = exclusion.mediaServerId;
+      if (found.has(oldId)) {
+        continue;
+      }
+
+      const [item] = items;
+      if (
+        missing.has(oldId) &&
+        items.length === 1 &&
+        (await this.canMoveExclusion(exclusion, item.id))
+      ) {
+        await this.exclusionRepo.update(exclusion.id, {
+          mediaServerId: item.id,
+          ...(exclusion.parent === oldId ? { parent: item.id } : {}),
+          ...readMovieIdentity(item),
+        });
+        this.logger.log(
+          `Moved exclusion ${exclusion.id} from media ${oldId}, which is gone, to media ${item.id}: the same movie in the same folder`,
+        );
+        continue;
+      }
+
+      items.forEach((candidate) => held.add(candidate.id));
+      this.logger.debug(
+        `Held media ${items.map((candidate) => candidate.id).join(', ')} this run: excluded media ${oldId} may be the same movie under an older id`,
+      );
+    }
+
+    return held;
+  }
+
+  private async canMoveExclusion(
+    exclusion: Exclusion,
+    itemId: string,
+  ): Promise<boolean> {
+    // The handler acts on a gone member through its cached ids, which name the
+    // movie's own *arr entry: the old id stays excluded until maintenance drops
+    // that member.
+    if (
+      await this.collectionMediaRepository.exists({
+        where: { mediaServerId: exclusion.mediaServerId },
+      })
+    ) {
+      return false;
+    }
+
+    // An item is excluded globally or per rule group, never both.
+    const rows = await this.exclusionRepo.find({
+      where: { mediaServerId: itemId },
+    });
+    return !rows.some(
+      (row) =>
+        row.ruleGroupId == null ||
+        exclusion.ruleGroupId == null ||
+        row.ruleGroupId === exclusion.ruleGroupId,
+    );
+  }
+
   async getExclusions(
     rulegroupId?: number,
     mediaServerId?: string,
@@ -2231,7 +2382,7 @@ export class RulesService {
     collectionId: number,
     useRules = true,
     isActive = true,
-    dataType = undefined,
+    dataType: MediaItemType,
     id?: number,
     notifications?: Notification[],
     ruleHandlerCronSchedule?: string | null,
@@ -2554,6 +2705,9 @@ export class RulesService {
     // flush caches
     const mediaServer = await this.getMediaServer();
     mediaServer.resetMetadataCache(mediaId);
+    // Emby's reset keeps other items. An action takes the series from the show
+    // and the number from the item, so a former show must not outlive the test.
+    cacheManager.getCache('emby').data.flushAll();
     cacheManager.getCache('seerr').data.flushAll();
     // Drop the run-scoped Seerr request index too, so a single-item test rebuilds
     // it from a fresh /request sweep and agrees with a full run (#3152).

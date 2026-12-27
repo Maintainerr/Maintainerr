@@ -574,6 +574,11 @@ describe('MediaModal', () => {
               label: 'Testing1',
               targetPath: '/collections/42/exclusions',
             },
+            {
+              label: 'Another episode',
+              targetPath: '/collections/43/exclusions',
+              onOtherItem: true,
+            },
           ],
           manuallyAddedTo: [],
         })
@@ -603,6 +608,7 @@ describe('MediaModal', () => {
     })
 
     expect(screen.getByText('Global')).toBeTruthy()
+    expect(screen.queryByText('Another episode')).toBeNull()
     const excludedHeading = screen.getByText('Excluded From')
     expect(excludedHeading.className).toContain('text-white')
     expect(excludedHeading.parentElement?.className).toContain('bg-zinc-900/70')
@@ -1035,6 +1041,24 @@ describe('MediaModal', () => {
       expect.any(AbortSignal),
     )
     expect(await screen.findByText('alice')).toBeTruthy()
+  })
+
+  it('shows the size and the file of the opened item', async () => {
+    const files = [{ path: '/movies/Sample.mkv', sizeBytes: 1024 ** 3 }]
+    getApiHandlerMock.mockImplementation((path: string) =>
+      Promise.resolve(
+        path === '/media-server/meta/94'
+          ? { type: 'movie', mediaSources: [{ id: 'a', duration: 0, files }] }
+          : {},
+      ),
+    )
+
+    render(
+      <MediaModal onClose={() => {}} id={94} mediaType="movie" title="Movie" />,
+    )
+
+    expect(await screen.findByText('/movies/Sample.mkv')).toBeTruthy()
+    expect(screen.getByText('1.00 GB')).toBeTruthy()
   })
 
   it('cancels its pending reads when it closes', async () => {
