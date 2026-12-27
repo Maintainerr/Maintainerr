@@ -2022,7 +2022,10 @@ export class EmbyAdapterService implements IMediaServerService {
     try {
       // A library that became a member that way goes with the items that are gone.
       const item = await this.fetchItem(itemId);
-      return Boolean(item) && !isPlainFolder(item);
+      if (item?.Id !== itemId) {
+        throw new Error(`Emby did not answer with item ${itemId}`);
+      }
+      return !isPlainFolder(item);
     } catch (error) {
       if (isAxiosError(error) && error.response?.status === 404) {
         return false;

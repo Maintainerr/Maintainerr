@@ -74,11 +74,15 @@ describe('CollectionHandler', () => {
       scanFolder: jest.fn(),
     } as unknown as Mocked<IMediaServerService>;
     mediaServerFactory.getService.mockResolvedValue(mediaServer);
+    mockMediaServerMetadata(createMediaItem({ type: 'show' }));
   });
 
   // Helper to setup media server mock for each test
   const mockMediaServerMetadata = (mediaData: MediaItem) => {
-    mediaServer.getMetadata.mockResolvedValue(mediaData);
+    mediaServer.getMetadata.mockImplementation(async (id) => ({
+      ...mediaData,
+      id,
+    }));
   };
 
   it('should do nothing if action is DO_NOTHING', async () => {
@@ -272,6 +276,16 @@ describe('CollectionHandler', () => {
     );
   });
 
+  // What is read once the first item was compared can be another answer again.
+  const answerUntilChecked = (...items: MediaItem[]) => {
+    let compared = false;
+    mediaServer.getMetadata.mockImplementation(async (id, options) => {
+      if (compared) return createMediaItem({ id, path: '/media/another/one' });
+      compared = !!options?.fresh && id === items[0].id;
+      return items.find((item) => item.id === id);
+    });
+  };
+
   it.each([
     [
       '/media/movies/Movie A (2021)/Movie A (2021).mkv',
@@ -297,9 +311,8 @@ describe('CollectionHandler', () => {
           type: 'movie',
         }),
       );
-      mediaServer.getMetadata.mockResolvedValue(
-        createMediaItem({ type: 'movie', path }),
-      );
+      const id = collectionMedia.mediaServerId;
+      answerUntilChecked(createMediaItem({ id, type: 'movie', path }));
       radarrActionHandler.handleAction.mockResolvedValue(true);
 
       await collectionHandler.handleMedia(collection, collectionMedia);
@@ -328,45 +341,25 @@ describe('CollectionHandler', () => {
         type: 'show',
       }),
     );
-    mediaServer.getMetadata
-      .mockResolvedValueOnce(
-        createMediaItem({ type: 'season', parentId: 'show-1' }),
-      )
-      .mockResolvedValueOnce(
-        createMediaItem({ type: 'show', path: '/media/series/Show A' }),
-      );
+    const season = createMediaItem({
+      id: collectionMedia.mediaServerId,
+      type: 'season',
+      parentId: 'show-1',
+    });
+    const show = createMediaItem({
+      id: 'show-1',
+      type: 'show',
+      path: '/media/series/Show A',
+    });
+    answerUntilChecked(season, show);
     sonarrActionHandler.handleAction.mockResolvedValue(true);
 
     await collectionHandler.handleMedia(collection, collectionMedia);
 
-    expect(mediaServer.getMetadata).toHaveBeenCalledWith('show-1');
     expect(mediaServer.scanFolder).toHaveBeenCalledWith(
       collection.libraryId.toString(),
       '/media/series/Show A',
     );
-  });
-
-  it('still handles the item when its folder cannot be read', async () => {
-    const collection = createCollection({
-      arrAction: ServarrAction.DELETE,
-      radarrSettingsId: 1,
-      type: 'movie',
-    });
-    const collectionMedia = createCollectionMedia(collection);
-
-    mediaServer.getLibraries.mockResolvedValue(
-      createMediaLibraries({
-        id: collection.libraryId.toString(),
-        type: 'movie',
-      }),
-    );
-    mediaServer.getMetadata.mockRejectedValue(new Error('offline'));
-    radarrActionHandler.handleAction.mockResolvedValue(true);
-
-    await expect(
-      collectionHandler.handleMedia(collection, collectionMedia),
-    ).resolves.toBe('handled');
-    expect(mediaServer.scanFolder).not.toHaveBeenCalled();
   });
 
   it('keeps the action handled when the rescan request fails', async () => {
@@ -383,7 +376,7 @@ describe('CollectionHandler', () => {
         type: 'movie',
       }),
     );
-    mediaServer.getMetadata.mockResolvedValue(
+    mockMediaServerMetadata(
       createMediaItem({
         type: 'movie',
         path: '/media/movies/Movie A (2021)/Movie A (2021).mkv',
@@ -555,7 +548,9 @@ describe('CollectionHandler', () => {
   const renumbered = { ...episode, index: -1 };
   const reseasoned = { ...episode, parentIndex: -1 };
   const moved = { ...episode, grandparentId: 'another' };
-  type Arr = 'sonarr' | 'sportarr' | 'none';
+  const movie = createMediaItem({ id: 'movie', type: 'movie' });
+  const otherMovie = { ...movie, providerIds: { tmdb: ['another'] } };
+  type Arr = 'radarr' | 'sonarr' | 'sportarr' | 'none';
   type Answers = [item?: MediaItem, parent?: MediaItem];
   const pair: Answers = [episode, show];
   const unnamed: Answers = [{ ...episode, grandparentId: undefined }, season];
@@ -569,7 +564,10 @@ describe('CollectionHandler', () => {
     ['gone', 'sonarr', pair, [], 'nothing'],
     ['gone', 'sportarr', [show], [], []],
     ['gone', 'sonarr', [show], [], [show, show]],
-    ['no Sportarr connection', 'sonarr', [show], [rematched], 'the cache'],
+    ['a movie', 'radarr', [movie], [movie], [movie, movie]],
+    ['gone', 'radarr', [movie], [], [movie, movie]],
+    ['rematched', 'radarr', [movie], [otherMovie]],
+    ['excluded', 'radarr', [movie], [movie]],
     ['unreadable', 'sportarr', [show], []],
     ['excluded', 'sonarr', pair, pair],
     ['rematched, no library listed', 'none', [show], [rematched]],
@@ -593,14 +591,14 @@ describe('CollectionHandler', () => {
         forceSeerr: true,
         ...(arr !== 'none' && { [`${arr}SettingsId`]: 1 }),
       });
-      const library = { id: `${collection.libraryId}`, type: 'show' as const };
+      const library = {
+        id: `${collection.libraryId}`,
+        type: type === 'movie' ? ('movie' as const) : ('show' as const),
+      };
       mediaServer.getLibraries.mockResolvedValue(
         what.includes('no library') ? [] : createMediaLibraries(library),
       );
       settings.seerrConfigured.mockReturnValue(true);
-      settings.getSportarrSettingsCount.mockResolvedValue(
-        goesBy === 'the cache' ? 0 : 1,
-      );
       const ids = { type: 'tv' as const, tmdb: 7 };
       metadataService.resolveIdsForService.mockResolvedValue(ids);
       mediaServer.itemExists.mockResolvedValue(what !== 'gone');
@@ -613,6 +611,7 @@ describe('CollectionHandler', () => {
         return answer;
       });
       const action = jest.fn().mockResolvedValue(true);
+      radarrActionHandler.handleAction.mockImplementation(action);
       sonarrActionHandler.handleAction.mockImplementation(action);
       sportarrActionHandler.handleAction.mockImplementation(action);
       mediaServer.deleteFromDisk.mockImplementation(action);
@@ -633,13 +632,40 @@ describe('CollectionHandler', () => {
         Array.isArray(goesBy) ? { item, show: itsShow } : undefined,
       );
       expect(metadataService.resolveIdsForService.mock.lastCall?.[0]).toEqual(
-        goesBy === 'the cache' ? id : itsShow,
+        itsShow,
       );
       expect(seerrApi.removeSeasonRequest.mock.calls).toEqual(
         what === 'a season' ? [[7, season.index]] : [],
       );
     },
   );
+
+  // Reading the size of a season can take a while (its episodes).
+  it('waits when the match is corrected while the size is read', async () => {
+    const collection = createCollection({
+      arrAction: ServarrAction.DELETE,
+      type: 'show',
+      sonarrSettingsId: 1,
+    });
+    const media = createCollectionMedia(collection, { sizeBytes: null });
+    let current = createMediaItem({ id: media.mediaServerId, type: 'show' });
+    const former = current;
+    mediaServer.getMetadata.mockImplementation(async (_, options) =>
+      options?.fresh ? current : former,
+    );
+    collectionsService.resolveItemSize.mockImplementation(async () => {
+      current = { ...former, providerIds: { tvdb: ['another'] } };
+      return 5;
+    });
+    mediaServer.getLibraries.mockResolvedValue(
+      createMediaLibraries({ id: `${collection.libraryId}`, type: 'show' }),
+    );
+
+    await expect(
+      collectionHandler.handleMedia(collection, media),
+    ).resolves.toBe('failed');
+    expect(sonarrActionHandler.handleAction).not.toHaveBeenCalled();
+  });
 
   it('leaves the requests of a former match alone after a Sportarr action', async () => {
     const collection = createCollection({
@@ -690,8 +716,8 @@ describe('CollectionHandler', () => {
     mediaServer.deleteFromDisk.mockImplementation(async () => {
       deleted = true;
     });
-    mediaServer.getMetadata.mockImplementation(async () =>
-      deleted ? undefined : collectionMedia.mediaData,
+    mediaServer.getMetadata.mockImplementation(async (id) =>
+      deleted ? undefined : { ...collectionMedia.mediaData, id },
     );
 
     await expect(
@@ -815,7 +841,7 @@ describe('CollectionHandler', () => {
       collection,
       collectionMedia,
       undefined,
-      undefined,
+      expect.objectContaining({ item: expect.anything() }),
     );
     expect(seerrApi.removeSeasonRequest).not.toHaveBeenCalled();
     expect(seerrApi.removeMediaByTmdbId).not.toHaveBeenCalled();

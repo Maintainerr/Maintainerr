@@ -46,6 +46,17 @@ const folderOf = (filePath: string): string => {
   return cut > 0 ? filePath.slice(0, cut) : filePath;
 };
 
+/**
+ * The folder holding an item's files, in the media server's own path
+ * namespace; undefined when the server reports no path.
+ */
+const folderToScan = ({ item, show }: CheckedItem): string | undefined => {
+  // A Plex season has no path of its own; its show does.
+  const path = item?.path || (item?.type === 'season' ? show?.path : undefined);
+  const isFile = item?.type === 'movie' || item?.type === 'episode';
+  return path && isFile ? folderOf(path) : path;
+};
+
 /** What an action finds its show and episode by. */
 const actedOn = (item: MediaItem | null | undefined) =>
   item && [
@@ -120,25 +131,6 @@ export class CollectionHandler {
       (e) => e.id === collection.libraryId.toString(),
     );
 
-    // With a Sportarr connection only: a league is found by the match of now
-    // (#4390), so what is cached of its show changes for other collections too.
-    const checked =
-      library?.type !== 'movie' &&
-      (await this.settings.getSportarrSettingsCount()) > 0
-        ? await this.checkWithMediaServer(
-            mediaServer,
-            collection,
-            media.mediaServerId,
-            isExcluded,
-          )
-        : undefined;
-    if (typeof checked === 'string') {
-      this.logger.log(
-        `No action was taken for media server item ${media.mediaServerId}: ${checked}. Will retry next run.`,
-      );
-      return 'failed';
-    }
-
     // Resolve the on-disk size before running the action. The size cache is
     // populated lazily by the collection size sync; if the handler runs
     // against a freshly-added item before the next sync, `media.sizeBytes`
@@ -160,6 +152,21 @@ export class CollectionHandler {
       );
     }
 
+    // An *arr finds the item by its match, and what is cached of that can be of
+    // a former one. After the size, which can take a while to read.
+    const checked = await this.checkWithMediaServer(
+      mediaServer,
+      collection,
+      media.mediaServerId,
+      isExcluded,
+    );
+    if (typeof checked === 'string') {
+      this.logger.log(
+        `No action was taken for media server item ${media.mediaServerId}: ${checked}. Will retry next run.`,
+      );
+      return 'failed';
+    }
+
     // An *arr deletes behind the media server's back, which keeps listing the
     // item until it rescans that folder; read the folder before it is gone.
     const usesArr = !!(
@@ -167,10 +174,7 @@ export class CollectionHandler {
       collection.sonarrSettingsId ||
       collection.sportarrSettingsId
     );
-    const folder =
-      freesDisk && usesArr
-        ? await this.resolveFolder(mediaServer, media.mediaServerId)
-        : undefined;
+    const folder = freesDisk && usesArr ? folderToScan(checked) : undefined;
 
     // Requests are removed per season, and a delete through the media server
     // takes the season's metadata with it: read its number first.
@@ -178,22 +182,20 @@ export class CollectionHandler {
     const forceOmbi = this.settings.ombiConfigured() && collection.forceOmbi;
     const seasonIndex =
       freesDisk && collection.type === 'season' && (forceSeerr || forceOmbi)
-        ? (checked
-            ? checked.item
-            : await mediaServer.getMetadata(media.mediaServerId)
-          )?.index
+        ? checked.item?.index
         : undefined;
 
     let actionHandled = false;
 
     const isBelowShow = ['season', 'episode'].includes(collection.type);
-    if (checked && !checked.item && isBelowShow) {
+    if (!checked.item && isBelowShow) {
       // Gone: without it no *arr finds a season or episode. It is only dropped.
     } else if (library?.type === 'movie' && collection.radarrSettingsId) {
       actionHandled = await this.radarrActionHandler.handleAction(
         collection,
         media,
         libraryReads,
+        checked,
       );
     } else if (library?.type == 'show' && collection.sonarrSettingsId) {
       actionHandled = await this.sonarrActionHandler.handleAction(
@@ -377,9 +379,9 @@ export class CollectionHandler {
 
   /**
    * What an action goes by, or why it has to wait for the next run. It finds a
-   * show by its match and an episode by its number. Those are cached for up to
-   * five minutes, each for itself: after a change on the media server they can
-   * belong to different shows, and the action would reach a file of another one.
+   * movie or show by its match and an episode by its number. Those are cached
+   * for up to five minutes, each for itself: after a change on the media server
+   * the action would reach a file of the former match, or of a mix of both.
    */
   private async checkWithMediaServer(
     mediaServer: IMediaServerService,
@@ -410,9 +412,10 @@ export class CollectionHandler {
         return true;
       });
       if (exists) return 'it could not be read';
-      // Gone. Sonarr has always taken out a show by what is cached of it.
-      const copy = cached?.type === 'show' && !throughSportarr && cached;
-      return copy ? { item: copy, show: copy } : {};
+      // Gone. Radarr and Sonarr have always taken out a movie or show by what is
+      // cached of it.
+      const isWhole = cached?.type === 'movie' || cached?.type === 'show';
+      return isWhole && !throughSportarr ? { item: cached, show: cached } : {};
     }
     // Without its show an action goes by the ids stored when the item joined.
     if (show === null || (throughSportarr && (show ?? item).type !== 'show')) {
@@ -428,30 +431,6 @@ export class CollectionHandler {
   }
 
   /**
-   * The folder holding an item's files, in the media server's own path
-   * namespace; undefined when the server reports no path.
-   */
-  private async resolveFolder(
-    mediaServer: IMediaServerService,
-    itemId: string,
-  ): Promise<string | undefined> {
-    try {
-      let item = await mediaServer.getMetadata(itemId);
-      // A Plex season has no path of its own; its show does.
-      if (item?.type === 'season' && !item.path && item.parentId) {
-        item = await mediaServer.getMetadata(item.parentId);
-      }
-      if (!item?.path) return undefined;
-      return item.type === 'movie' || item.type === 'episode'
-        ? folderOf(item.path)
-        : item.path;
-    } catch (error) {
-      this.logger.debug(error);
-      return undefined;
-    }
-  }
-
-  /**
    * Removes the title's requests from a request service. Both services take a
    * TMDB id and answer `undefined` when the outcome is unknown, so only a
    * confirmed removal is reported as one.
@@ -462,11 +441,11 @@ export class CollectionHandler {
     collection: Collection,
     media: CollectionMedia,
     seasonIndex: number | null | undefined,
-    checked: CheckedItem | undefined,
+    checked: CheckedItem,
   ): Promise<void> {
     const label = service === 'seerr' ? 'Seerr' : 'Ombi';
     const ids = await this.metadataService.resolveIdsForService(
-      checked ? checked.show : media.mediaServerId,
+      checked.show,
       service,
     );
     // A league has no TMDB id: one stored with the member names a former match.
