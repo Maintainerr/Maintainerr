@@ -1,6 +1,7 @@
-import { NOTIFICATION_LOCALES } from '@maintainerr/contracts'
 import { Trans } from '@lingui/react/macro'
+import { use } from 'react'
 import { UseFormRegisterReturn } from 'react-hook-form'
+import LocaleContext from '../../../contexts/locale-context'
 import { Select } from '../../Forms/Select'
 
 /**
@@ -11,29 +12,33 @@ const NotificationLanguageSelector = ({
   field,
 }: {
   field: UseFormRegisterReturn<'notificationLocale'>
-}) => (
-  <div className="form-row">
-    <label htmlFor="notification-locale" className="text-label">
-      <Trans>Notification language</Trans>
-    </label>
-    <div className="form-input">
-      <div className="form-input-field">
-        <Select id="notification-locale" {...field}>
-          {Object.entries(NOTIFICATION_LOCALES).map(([code, name]) => (
-            <option key={code} value={code} lang={code}>
-              {name}
-            </option>
-          ))}
-        </Select>
+}) => {
+  const { available } = use(LocaleContext)
+
+  return (
+    <div className="form-row">
+      <label htmlFor="notification-locale" className="text-label">
+        <Trans>Notification language</Trans>
+      </label>
+      <div className="form-input">
+        <div className="form-input-field">
+          <Select id="notification-locale" {...field}>
+            {Object.entries(available).map(([code, name]) => (
+              <option key={code} value={code} lang={code}>
+                {name}
+              </option>
+            ))}
+          </Select>
+        </div>
+        <p className="sm-description">
+          <Trans>
+            Language of the messages sent to your notification agents, for
+            everyone who gets them. Untranslated text falls back to English.
+          </Trans>
+        </p>
       </div>
-      <p className="sm-description">
-        <Trans>
-          Language of the messages sent to your notification agents. Applies to
-          every user.
-        </Trans>
-      </p>
     </div>
-  </div>
-)
+  )
+}
 
 export default NotificationLanguageSelector

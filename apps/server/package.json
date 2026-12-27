@@ -22,7 +22,9 @@
     "migration:run": "yarn exec typeorm-ts-node-commonjs migration:run -d ./src/datasource-config.ts",
     "migration:revert": "yarn exec typeorm-ts-node-commonjs migration:revert -d ./src/datasource-config.ts",
     "migration:generate": "yarn exec typeorm-ts-node-commonjs migration:generate --dataSource ./src/datasource-config.ts -p",
-    "migration:show": "yarn exec typeorm-ts-node-commonjs migration:show --dataSource ./src/datasource-config.ts"
+    "migration:show": "yarn exec typeorm-ts-node-commonjs migration:show --dataSource ./src/datasource-config.ts",
+    "i18n:extract": "lingui extract --clean",
+    "i18n:check": "node ../../tools/i18n/check-catalog.mjs server src/modules/notifications/locales"
   },
   "dependencies": {
     "@jellyfin/sdk": "^1.0.2",
@@ -52,6 +54,7 @@
     "node-cache": "^5.1.2",
     "nodemailer": "10.6.10",
     "openpgp": "^6.3.3",
+    "pofile-ts": "^4.0.3",
     "read-last-lines": "^1.10.0",
     "reflect-metadata": "^0.2.2",
     "rxjs": "^7.8.2",
@@ -68,6 +71,7 @@
     "@eslint/js": "^10.0.1",
     "@faker-js/faker": "^10.6.0",
     "@jest/globals": "^30.5.2",
+    "@lingui/cli": "^6.13.0",
     "@nestjs/cli": "^12.1.0",
     "@nestjs/schematics": "^12.1.0",
     "@nestjs/testing": "^12.7.6",

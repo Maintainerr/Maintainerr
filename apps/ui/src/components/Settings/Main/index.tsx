@@ -1,11 +1,11 @@
 import { DownloadIcon, RefreshIcon } from '@heroicons/react/solid'
 import { Trans, useLingui } from '@lingui/react/macro'
-import { toNotificationLocale } from '@maintainerr/contracts'
 import { use, useMemo, useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { useSettingsOutletContext } from '..'
 import { usePatchSettings } from '../../../api/settings'
 import LocaleContext from '../../../contexts/locale-context'
+import { isSupportedLocale, SOURCE_LOCALE } from '../../../i18n'
 import GetApiHandler from '../../../utils/ApiHandler'
 import Button from '../../Common/Button'
 import DocsButton from '../../Common/DocsButton'
@@ -45,7 +45,10 @@ const MainSettings = () => {
       applicationUrl: settings.applicationUrl ?? '',
       apikey: settings.apikey ?? '',
       locale,
-      notificationLocale: toNotificationLocale(settings.locale),
+      // What the server falls back to as well.
+      notificationLocale: isSupportedLocale(settings.locale)
+        ? settings.locale
+        : SOURCE_LOCALE,
     }),
     [settings.apikey, settings.applicationUrl, settings.locale, locale],
   )
@@ -73,7 +76,6 @@ const MainSettings = () => {
 
         <div className="section my-2">
           <MainSettingsForm
-            key={`${initialValues.applicationUrl}:${initialValues.apikey}`}
             initialValues={initialValues}
             onOpenBackup={() => setShowDownloadModal(true)}
             onClearError={clearError}
@@ -107,16 +109,21 @@ const MainSettingsForm = ({
     register,
     handleSubmit,
     reset,
-    getValues,
+    resetField,
     formState: { dirtyFields },
   } = useForm<GeneralSettingsFormValues>({
-    defaultValues: initialValues,
+    // What is saved elsewhere shows up without losing what is entered here.
+    values: initialValues,
+    resetOptions: { keepDirtyValues: true },
   })
 
-  const canSave = !isPending
+  // One save or new key at a time, to its very end: it puts the values it
+  // started with back into the form.
+  const [isBusy, setIsBusy] = useState(false)
 
   const submit = async (data: GeneralSettingsFormValues) => {
     onClearError()
+    setIsBusy(true)
 
     // The locale rides along in the form so it follows the usual Save flow,
     // but it stays a browser preference: there are no user accounts, so a
@@ -132,15 +139,19 @@ const MainSettingsForm = ({
           : settingsPayload,
       )
       await setLocale(locale)
-      reset(data)
+      // Nothing is changed any more, so a later save sends no old language.
+      reset(data, { keepDirtyValues: false })
       onUpdated()
     } catch {
       onUpdateError()
+    } finally {
+      setIsBusy(false)
     }
   }
 
   const regenerateApi = async () => {
     onClearError()
+    setIsBusy(true)
 
     try {
       const key = await GetApiHandler<string>('/settings/api/generate')
@@ -149,21 +160,13 @@ const MainSettingsForm = ({
         apikey: key,
       })
 
-      reset(
-        {
-          applicationUrl: getValues('applicationUrl'),
-          apikey: key,
-          locale: getValues('locale'),
-          notificationLocale: getValues('notificationLocale'),
-        },
-        {
-          keepValues: true,
-        },
-      )
+      resetField('apikey', { defaultValue: key })
 
       onUpdated()
     } catch {
       onUpdateError()
+    } finally {
+      setIsBusy(false)
     }
   }
 
@@ -198,11 +201,10 @@ const MainSettingsForm = ({
                 {...register('apikey', { onChange: onClearError })}
               />
               <button
+                type="button"
                 aria-label={t`Regenerate API key`}
-                onClick={(e) => {
-                  e.preventDefault()
-                  void regenerateApi()
-                }}
+                disabled={isBusy}
+                onClick={() => void regenerateApi()}
                 className="input-action"
               >
                 <RefreshIcon />
@@ -242,7 +244,7 @@ const MainSettingsForm = ({
             <span className="flex rounded-md shadow-xs sm:ml-auto">
               <SaveButton
                 type="submit"
-                disabled={!canSave}
+                disabled={isBusy}
                 isPending={isPending}
               />
             </span>

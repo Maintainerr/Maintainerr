@@ -2177,8 +2177,8 @@ msgid "Language"
 msgstr "Language"
 
 #: src/components/Settings/Main/NotificationLanguageSelector.tsx
-msgid "Language of the messages sent to your notification agents. Applies to every user."
-msgstr "Language of the messages sent to your notification agents. Applies to every user."
+msgid "Language of the messages sent to your notification agents, for everyone who gets them. Untranslated text falls back to English."
+msgstr "Language of the messages sent to your notification agents, for everyone who gets them. Untranslated text falls back to English."
 
 #: src/components/StorageMetrics/index.tsx
 msgid "Largest collections"

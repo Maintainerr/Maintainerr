@@ -29,7 +29,10 @@ const flagValue = (name) => {
   return index === -1 ? undefined : argv[index + 1];
 };
 
-const catalogDir = argv.find((v) => !v.startsWith('--') && v !== flagValue('--base') && v !== flagValue('--out')) ?? 'apps/ui/src/locales';
+const catalogDir = argv.find((v) => !v.startsWith('--') && v !== flagValue('--base') && v !== flagValue('--out'));
+const catalogDirs = catalogDir
+  ? [catalogDir]
+  : ['apps/ui/src/locales', 'apps/server/src/modules/notifications/locales'];
 const baseRef = flagValue('--base');
 const outFile = flagValue('--out');
 
@@ -167,9 +170,12 @@ const backTranslateBatch = async (locale, strings) => {
   return parsed.map((value) => String(value));
 };
 
-const files = readdirSync(catalogDir)
-  .filter((name) => name.endsWith('.po') && name !== `${SOURCE_LOCALE}.po`)
-  .sort();
+const locations = catalogDirs.flatMap((dir) =>
+  readdirSync(dir)
+    .filter((name) => name.endsWith('.po') && name !== `${SOURCE_LOCALE}.po`)
+    .sort()
+    .map((name) => path.join(dir, name)),
+);
 
 const rows = [];
 const problems = [];
@@ -177,9 +183,8 @@ const capNotes = [];
 let pendingTotal = 0;
 let reviewedTotal = 0;
 
-for (const file of files) {
-  const locale = path.basename(file, '.po');
-  const location = path.join(catalogDir, file);
+for (const location of locations) {
+  const locale = path.basename(location, '.po');
   const baseline = baselineFor(location);
 
   const changed = readPo(location).filter((entry) => {

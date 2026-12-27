@@ -49,9 +49,10 @@ jobs:
             exit 0
           fi
           outside="$(git diff --name-only "origin/$BASE_REF...HEAD" \
-            -- ':!apps/ui/src/locales/**' || true)"
+            -- ':(exclude,glob)apps/ui/src/locales/*.po' \
+            ':(exclude,glob)apps/server/src/modules/notifications/locales/*.po' || true)"
           if [ -n "$outside" ]; then
-            echo "::error title=Weblate PR out of scope::A Weblate pull request may only change apps/ui/src/locales/."
+            echo "::error title=Weblate PR out of scope::A Weblate pull request may only change the translation catalogs."
             echo "Out-of-scope files:"
             echo "$outside"
             exit 1
@@ -85,7 +86,9 @@ jobs:
       # A PR that adds a translatable string without re-running extraction
       # leaves translators working from a stale catalog.
       - name: Check translation catalog is current
-        run: yarn workspace @maintainerr/ui i18n:check
+        run: |
+          yarn workspace @maintainerr/ui i18n:check
+          yarn workspace @maintainerr/server i18n:check
       # Weblate enforces the same placeholder rules when a translation is
       # saved, but that is a setting on someone else's server. This is the
       # copy that runs on our pull requests.
@@ -133,8 +136,13 @@ jobs:
             [ "$HEAD_REPO" = "$REPO" ]; then
             release_sync=true
           fi
-          if [ "$from_weblate" = true ] || [ "$release_sync" = true ]; then
-            node tools/i18n/validate-catalogs.mjs apps/ui/src/locales --no-base
-          else
-            node tools/i18n/validate-catalogs.mjs apps/ui/src/locales
-          fi
+          for catalogs in apps/ui/src/locales \
+            apps/server/src/modules/notifications/locales; do
+            # A folder the base does not have yet has no translation to keep.
+            if [ "$from_weblate" = true ] || [ "$release_sync" = true ] ||
+              ! git cat-file -e "origin/$BASE_REF:$catalogs" 2>/dev/null; then
+              node tools/i18n/validate-catalogs.mjs "$catalogs" --no-base
+            else
+              node tools/i18n/validate-catalogs.mjs "$catalogs"
+            fi
+          done
