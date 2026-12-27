@@ -2,6 +2,9 @@
 
 import { MediaItem } from '@maintainerr/contracts';
 
+// Collection name the overlay jobs report when a run covered every collection.
+export const ALL_COLLECTIONS = 'All Collections';
+
 export interface NotificationMediaItem {
   mediaServerId: string;
   // Snapshot taken before the item was handled: a delete removes it from the

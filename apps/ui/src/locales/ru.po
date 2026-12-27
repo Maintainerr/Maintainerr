@@ -2180,6 +2180,10 @@ msgstr "Метка"
 msgid "Language"
 msgstr "Язык"
 
+#: src/components/Settings/Main/NotificationLanguageSelector.tsx
+msgid "Language of the messages sent to your notification agents, for everyone who gets them. Untranslated text falls back to English."
+msgstr ""
+
 #: src/components/StorageMetrics/index.tsx
 msgid "Largest collections"
 msgstr "Крупнейшие коллекции"
@@ -2849,6 +2853,10 @@ msgstr "Пока это выключено, ничего не отправляе
 #: src/components/Rules/RuleGroup/AddModal/ConfigureNotificationModal/index.tsx
 msgid "Notification Agents"
 msgstr "Агенты уведомлений"
+
+#: src/components/Settings/Main/NotificationLanguageSelector.tsx
+msgid "Notification language"
+msgstr ""
 
 #: src/components/Settings/Notifications/index.tsx
 msgid "Notification settings - Maintainerr"

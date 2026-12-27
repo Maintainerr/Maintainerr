@@ -1,7 +1,9 @@
 import { MaintainerrEvent } from '@maintainerr/contracts';
 import { ServiceUnavailableException } from '@nestjs/common';
+import fs from 'node:fs';
 import { createMediaItem, createMockLogger } from '../../../test/utils/data';
 import {
+  ALL_COLLECTIONS,
   CollectionMediaAddedDto,
   CollectionMediaRemovedDto,
 } from '../events/events.dto';
@@ -9,10 +11,14 @@ import {
   NotificationAgentKey,
   NotificationType,
 } from './notifications-interfaces';
+import type { NotificationPayload } from './agents/agent';
 import { NotificationService } from './notifications.service';
 
+const ABOUT_TO_BE_HANDLED =
+  "⏰ Reminder: ''{media_title}''{requested_by} will be handled in {days, plural, one {{days} days} other {{days} days}}. If you want to keep it, make sure to take action before it's gone. Don’t miss out!";
+
 describe('NotificationService', () => {
-  const createService = () => {
+  const createService = (locale?: string) => {
     const notificationRepo = {
       find: jest.fn().mockResolvedValue([]),
     };
@@ -29,7 +35,7 @@ describe('NotificationService', () => {
       notificationRepo as any,
       ruleGroupRepo as any,
       {} as any,
-      {} as any,
+      { locale } as any,
       mediaServerFactory as any,
       createMockLogger() as any,
       { createLogger: jest.fn().mockReturnValue(createMockLogger()) } as any,
@@ -88,6 +94,152 @@ describe('NotificationService', () => {
 
     expect(content).toContain('* A Sample Movie');
     expect(content).not.toContain('season undefined');
+  });
+
+  describe('notification language', () => {
+    // Not the real catalog: a better translation must not fail a test.
+    const catalog = [
+      ['Media Handled', 'Sujet'],
+      [
+        "✅ ''{media_title}'' has been handled by ''{collection_name}''.",
+        '{collection_name} : {media_title}, {media_title}',
+      ],
+      ['{show} - season {season}', '{show} - saison {season}'],
+      ['All Collections', 'Toutes'],
+      [
+        ABOUT_TO_BE_HANDLED,
+        '{media_title} : {days, plural, one {{days} jour} other {{days} jours}}',
+      ],
+    ]
+      .map(
+        ([id, text]) =>
+          `msgid ${JSON.stringify(id)}\nmsgstr ${JSON.stringify(text)}\n`,
+      )
+      .join('\n');
+    const season = {
+      mediaServerId: '1',
+      metadata: createMediaItem({
+        type: 'season',
+        parentTitle: 'A Show',
+        index: 2,
+      }),
+    };
+
+    const send = async (
+      locale: string,
+      type: NotificationType,
+      collectionName: string,
+      dayAmount?: number,
+      identifier?: { type: string; value: number },
+      item: { mediaServerId: string } = season,
+    ) => {
+      const { service, mediaServerFactory } = createService(locale);
+      mediaServerFactory.getService.mockResolvedValue({
+        getMetadata: jest.fn().mockResolvedValue(undefined),
+      });
+      const sent = jest
+        .spyOn(service as any, 'sendNotification')
+        .mockResolvedValue(['Success']);
+      await service.handleNotification(
+        type,
+        [item],
+        collectionName,
+        dayAmount,
+        undefined,
+        identifier,
+      );
+      return sent.mock.calls[0][1] as NotificationPayload;
+    };
+
+    beforeEach(() => {
+      const read = fs.readFileSync;
+      jest
+        .spyOn(fs, 'readFileSync')
+        .mockImplementation((file, options) =>
+          String(file).endsWith('fr.po')
+            ? catalog
+            : String(file).endsWith('zh-Hant.po')
+              ? ''
+              : read(file, options),
+        );
+    });
+    afterEach(() => jest.restoreAllMocks());
+
+    it('translates the subject, the text and the title in it', async () => {
+      const { subject, message } = await send(
+        'fr',
+        NotificationType.MEDIA_HANDLED,
+        'Films',
+      );
+
+      expect([subject, message]).toEqual([
+        'Sujet',
+        'Films : A Show - saison 2, A Show - saison 2',
+      ]);
+    });
+
+    it.each([
+      [0, 'A Show - saison 2 : 0 jour'],
+      [3, 'A Show - saison 2 : 3 jours'],
+    ])('uses the plural of the language for %i', async (days, message) => {
+      expect(
+        await send('fr', NotificationType.MEDIA_ABOUT_TO_BE_HANDLED, '', days),
+      ).toMatchObject({ message });
+    });
+
+    it.each([
+      ['the label of a run over every collection', undefined, 'Toutes'],
+      [
+        'not a collection of that name',
+        { type: 'collection', value: 1 },
+        ALL_COLLECTIONS,
+      ],
+    ])('translates %s', async (_, identifier, name) => {
+      const { message, extra } = await send(
+        'fr',
+        NotificationType.OVERLAY_APPLIED,
+        ALL_COLLECTIONS,
+        undefined,
+        identifier,
+      );
+
+      expect(message).toContain(`in '${name}'`);
+      expect(extra).toContainEqual({
+        name: 'collectionName',
+        value: ALL_COLLECTIONS,
+      });
+    });
+
+    it.each([
+      [
+        'without a translation',
+        'fr',
+        NotificationType.OVERLAY_APPLIED,
+        'Overlay Applied',
+      ],
+      [
+        'in a language without a catalog',
+        '../fr',
+        NotificationType.MEDIA_HANDLED,
+        'Media Handled',
+      ],
+    ])('stays English %s', async (_, locale, type, subject) => {
+      expect(await send(locale, type, 'Films')).toMatchObject({ subject });
+    });
+
+    // Chinese has one plural form, which would pick "1 items".
+    it('uses the English plural in English text', async () => {
+      const { message } = await send(
+        'zh-Hant',
+        NotificationType.OVERLAY_APPLIED,
+        'Films',
+        undefined,
+        undefined,
+        { mediaServerId: 'gone' },
+      );
+
+      expect(message).toContain('1 item that no longer exists');
+    });
   });
 
   describe('requester in the pre-deletion warning', () => {
@@ -326,7 +478,7 @@ describe('NotificationService', () => {
       );
 
       const content = await (service as any).transformMessageContent(
-        "✅ '{media_title}' has been handled by '{collection_name}'.",
+        "✅ ''{media_title}'' has been handled by ''{collection_name}''.",
         [
           {
             mediaServerId: '1',
@@ -361,7 +513,7 @@ describe('NotificationService', () => {
       );
 
       const content = await (service as any).transformMessageContent(
-        "✅ '{media_title}' has been handled by '{collection_name}'.",
+        "✅ ''{media_title}'' has been handled by ''{collection_name}''.",
         [{ mediaServerId: '1' }],
         'My Collection',
       );
