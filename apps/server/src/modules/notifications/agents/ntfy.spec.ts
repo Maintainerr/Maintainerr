@@ -94,4 +94,17 @@ describe('NtfyAgent', () => {
       },
     );
   });
+
+  it('encodes a title with accents so it survives the header', async () => {
+    const agent = createAgent();
+
+    await agent.send(NotificationType.TEST_NOTIFICATION, {
+      subject: 'Médias ajoutés à la collection',
+      message: 'Test message',
+    });
+
+    expect(post.mock.calls[0][2].headers.Title).toBe(
+      '=?UTF-8?B?TcOpZGlhcyBham91dMOpcyDDoCBsYSBjb2xsZWN0aW9u?=',
+    );
+  });
 });

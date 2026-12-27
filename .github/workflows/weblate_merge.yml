@@ -87,9 +87,9 @@ jobs:
             exit 1
           fi
           outside="$(printf '%s\n' "$files" \
-            | grep -vE '^apps/ui/src/locales/[^/]+\.po$' || true)"
+            | grep -vE '^apps/(ui/src|server/src/modules/notifications)/locales/[^/]+\.po$' || true)"
           if [ -n "$outside" ]; then
-            echo "Refusing to merge: a Weblate pull request may only change apps/ui/src/locales/*.po."
+            echo "Refusing to merge: a Weblate pull request may only change the translation catalogs (*.po)."
             echo "Out-of-scope files:"
             echo "$outside"
             exit 1

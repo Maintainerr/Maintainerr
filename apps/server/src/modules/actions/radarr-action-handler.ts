@@ -9,7 +9,10 @@ import { RadarrMovie } from '../api/servarr-api/interfaces/radarr.interface';
 import { ServarrService } from '../api/servarr-api/servarr.service';
 import { Collection } from '../collections/entities/collection.entities';
 import { CollectionMedia } from '../collections/entities/collection_media.entities';
-import { ServarrAction } from '../collections/interfaces/collection.interface';
+import {
+  CheckedItem,
+  ServarrAction,
+} from '../collections/interfaces/collection.interface';
 import { MaintainerrLogger } from '../logging/logs.service';
 import {
   findMetadataLookupMatch,
@@ -41,6 +44,7 @@ export class RadarrActionHandler {
     collection: Collection,
     media: CollectionMedia,
     libraryReads?: ArrLookupCache,
+    checked?: CheckedItem,
   ): Promise<boolean> {
     const radarrApiClient = await this.servarrApi.getRadarrApiClient(
       collection.radarrSettingsId,
@@ -48,7 +52,7 @@ export class RadarrActionHandler {
 
     const lookupCandidates =
       await this.metadataService.resolveLookupCandidatesForService(
-        media.mediaServerId,
+        checked ? checked.show : media.mediaServerId,
         'radarr',
         {
           tmdb: media.tmdbId,

@@ -18,6 +18,7 @@ import { getErrorMessage } from '../../utils/connection-error';
 import { MediaServerFactory } from '../api/media-server/media-server.factory';
 import { IMediaServerService } from '../api/media-server/media-server.interface';
 import {
+  ALL_COLLECTIONS,
   CollectionHandlerFailedDto,
   CollectionMediaAddedDto,
   CollectionMediaHandledDto,
@@ -35,6 +36,7 @@ import {
 import { RuleGroup } from '../rules/entities/rule-group.entities';
 import { SettingsDataService } from '../settings/settings-data.service';
 import type { NotificationAgent, NotificationPayload } from './agents/agent';
+import { translateNotification } from './notification-translation';
 import DiscordAgent from './agents/discord';
 import EmailAgent from './agents/email';
 import GotifyAgent from './agents/gotify';
@@ -61,6 +63,15 @@ import {
   TelegramOptions,
   WebhookOptions,
 } from './notifications-interfaces';
+
+// An apostrophe beside a placeholder is doubled: alone it is ICU's escape.
+const HANDLING_FAILED =
+  /*i18n*/ "⚠️ Couldn't finish handling one or more items in ''{collection_name}''. Check the Maintainerr logs for details.";
+// For an infrastructure-level failure, which has no collection to name.
+const HANDLING_FAILED_WITHOUT_COLLECTION =
+  /*i18n*/ "⚠️ Couldn't finish handling one or more items. Check the Maintainerr logs for details.";
+
+const UPDATE_DOCS_URL = 'https://docs.maintainerr.info/installation/#updating';
 
 export const hasNotificationType = (
   type: NotificationType,
@@ -746,14 +757,17 @@ export class NotificationService implements OnModuleInit {
     );
 
     const payload: NotificationPayload = {
-      subject,
+      subject: this.translate(subject),
       message,
     };
 
     payload.message = await this.transformMessageContent(
       message,
       mediaItems,
-      collectionName,
+      // The label of an overlay run over every collection, not a name.
+      collectionName === ALL_COLLECTIONS && !identifier
+        ? this.translate(/*i18n*/ 'All Collections')
+        : collectionName,
       dayAmount,
     );
 
@@ -833,14 +847,17 @@ export class NotificationService implements OnModuleInit {
     const { subject, message } = this.getContent(type, false);
 
     const results = await this.sendNotification(type, {
-      subject,
-      message: message
-        .replace('{current_version}', currentVersion)
-        .replace('{new_version}', newVersion)
-        .replace(
-          '{release_notes}',
-          releaseUrl ? `\n\nRelease notes: ${releaseUrl}` : '',
-        ),
+      subject: this.translate(subject),
+      message: this.translate(message, {
+        current_version: currentVersion,
+        new_version: newVersion,
+        // Carries its own separator, and is empty for a branch build, which
+        // has no release page.
+        release_notes: releaseUrl
+          ? `\n\n${this.translate(/*i18n*/ 'Release notes: {url}', { url: releaseUrl })}`
+          : '',
+        docs_url: UPDATE_DOCS_URL,
+      }),
       extra: [
         { name: 'currentVersion', value: currentVersion },
         { name: 'newVersion', value: newVersion },
@@ -957,7 +974,6 @@ export class NotificationService implements OnModuleInit {
   private getContent(
     type: NotificationType,
     multiple: boolean,
-    dayAmount?: number,
   ): { subject: string; message: string } {
     let subject: string;
 
@@ -966,61 +982,53 @@ export class NotificationService implements OnModuleInit {
     if (!multiple) {
       switch (type) {
         case NotificationType.TEST_NOTIFICATION:
-          subject = 'Test Notification';
+          subject = /*i18n*/ 'Test Notification';
           message =
-            "\uD83D\uDD0D Just checking if this thing works... if you're seeing this, success! If not, well... we have a problem!";
+            /*i18n*/ "\uD83D\uDD0D Just checking if this thing works... if you're seeing this, success! If not, well... we have a problem!";
           break;
         case NotificationType.COLLECTION_HANDLING_FAILED:
-          subject = 'Collection Handling Failed';
-          message =
-            "⚠️ Couldn't finish handling one or more items in '{collection_name}'. Check the Maintainerr logs for details.";
+          subject = /*i18n*/ 'Collection Handling Failed';
+          message = HANDLING_FAILED;
           break;
         case NotificationType.RULE_HANDLING_FAILED:
-          subject = 'Rule Handling Failed';
+          subject = /*i18n*/ 'Rule Handling Failed';
           message =
-            '⚠️ Oops! Something went wrong while processing your rules.';
+            /*i18n*/ '⚠️ Oops! Something went wrong while processing your rules.';
           break;
         case NotificationType.MEDIA_ABOUT_TO_BE_HANDLED:
-          subject = 'Media About to be Handled';
+          subject = /*i18n*/ 'Media About to be Handled';
           message =
-            "⏰ Reminder: '{media_title}'{requested_by} will be handled in {days} days. If you want to keep it, make sure to take action before it's gone. Don’t miss out!";
+            /*i18n*/ "⏰ Reminder: ''{media_title}''{requested_by} will be handled in {days, plural, one {{days} days} other {{days} days}}. If you want to keep it, make sure to take action before it's gone. Don’t miss out!";
           break;
         case NotificationType.MEDIA_ADDED_TO_COLLECTION:
-          subject = 'Media Added to Collection';
-          message = `\uD83D\uDCC2 '{media_title}' has been added to '{collection_name}'.`;
-          if (dayAmount != null) {
-            message += ' The item will be handled in {days} days.';
-          }
+          subject = /*i18n*/ 'Media Added to Collection';
+          message =
+            /*i18n*/ "\uD83D\uDCC2 ''{media_title}'' has been added to ''{collection_name}''.";
           break;
         case NotificationType.MEDIA_REMOVED_FROM_COLLECTION:
-          subject = 'Media Removed from Collection';
-          message = `\uD83D\uDCC2 '{media_title}' has been removed from '{collection_name}'.`;
-          if (dayAmount != null) {
-            message += ` It won't be handled anymore.`;
-          }
+          subject = /*i18n*/ 'Media Removed from Collection';
+          message =
+            /*i18n*/ "\uD83D\uDCC2 ''{media_title}'' has been removed from ''{collection_name}''.";
           break;
         case NotificationType.MEDIA_HANDLED:
-          subject = 'Media Handled';
+          subject = /*i18n*/ 'Media Handled';
           message =
-            "✅ '{media_title}' has been handled by '{collection_name}'.";
+            /*i18n*/ "✅ ''{media_title}'' has been handled by ''{collection_name}''.";
           break;
         case NotificationType.OVERLAY_APPLIED:
-          subject = 'Overlay Applied';
+          subject = /*i18n*/ 'Overlay Applied';
           message =
-            "🖼️ Overlay has been applied to '{media_title}' in '{collection_name}'.";
+            /*i18n*/ "🖼️ Overlay has been applied to ''{media_title}'' in ''{collection_name}''.";
           break;
         case NotificationType.OVERLAY_REVERTED:
-          subject = 'Overlay Reverted';
+          subject = /*i18n*/ 'Overlay Reverted';
           message =
-            "↩️ Overlay has been reverted for '{media_title}' in '{collection_name}'.";
+            /*i18n*/ "↩️ Overlay has been reverted for ''{media_title}'' in ''{collection_name}''.";
           break;
         case NotificationType.UPDATE_AVAILABLE:
-          subject = 'Update Available';
-          // {release_notes} carries its own separator so the single replace
-          // always fires, collapsing to '' for a branch build that has no
-          // release page. A raw token can never reach a user.
+          subject = /*i18n*/ 'Update Available';
           message =
-            "📦 Maintainerr {new_version} is available. You're running {current_version}.{release_notes}\n\nHow to update: https://docs.maintainerr.info/installation/#updating";
+            /*i18n*/ "📦 Maintainerr {new_version} is available. You're running {current_version}.{release_notes}\n\nHow to update: {docs_url}";
           break;
         case NotificationType.RULE_RUN_FINISHED:
           subject = 'Rule Run Finished';
@@ -1030,44 +1038,34 @@ export class NotificationService implements OnModuleInit {
     } else {
       switch (type) {
         case NotificationType.MEDIA_ABOUT_TO_BE_HANDLED:
-          subject = 'Media About to be Handled';
+          subject = /*i18n*/ 'Media About to be Handled';
           message =
-            "⏰ Reminder: These media items will be handled in {days} days. If you want to keep them, make sure to take action before they're gone. Don’t miss out!\n\n{media_items}";
+            /*i18n*/ "⏰ Reminder: These media items will be handled in {days, plural, one {{days} days} other {{days} days}}. If you want to keep them, make sure to take action before they're gone. Don’t miss out!\n\n{media_items}";
           break;
         case NotificationType.MEDIA_ADDED_TO_COLLECTION:
-          subject = 'Media Added to Collection';
-          message = `\uD83D\uDCC2 These media items have been added to '{collection_name}'.`;
-          if (dayAmount != null) {
-            message +=
-              ' The items will be handled in {days} days.\n\n{media_items}';
-          } else {
-            message += '\n\n{media_items}';
-          }
+          subject = /*i18n*/ 'Media Added to Collection';
+          message =
+            /*i18n*/ "\uD83D\uDCC2 These media items have been added to ''{collection_name}''.\n\n{media_items}";
           break;
         case NotificationType.MEDIA_REMOVED_FROM_COLLECTION:
-          subject = 'Media Removed from Collection';
-          message = `\uD83D\uDCC2 These media items have been removed from '{collection_name}'.`;
-          if (dayAmount != null) {
-            message +=
-              ' The items will not be handled anymore.\n\n{media_items}';
-          } else {
-            message += '\n\n{media_items}';
-          }
+          subject = /*i18n*/ 'Media Removed from Collection';
+          message =
+            /*i18n*/ "\uD83D\uDCC2 These media items have been removed from ''{collection_name}''.\n\n{media_items}";
           break;
         case NotificationType.MEDIA_HANDLED:
-          subject = 'Media Handled';
+          subject = /*i18n*/ 'Media Handled';
           message =
-            "✅ These media items have been handled by '{collection_name}'.\n\n{media_items}";
+            /*i18n*/ "✅ These media items have been handled by ''{collection_name}''.\n\n{media_items}";
           break;
         case NotificationType.OVERLAY_APPLIED:
-          subject = 'Overlay Applied';
+          subject = /*i18n*/ 'Overlay Applied';
           message =
-            "🖼️ Overlays have been applied to these media items in '{collection_name}'.\n\n{media_items}";
+            /*i18n*/ "🖼️ Overlays have been applied to these media items in ''{collection_name}''.\n\n{media_items}";
           break;
         case NotificationType.OVERLAY_REVERTED:
-          subject = 'Overlay Reverted';
+          subject = /*i18n*/ 'Overlay Reverted';
           message =
-            "↩️ Overlays have been reverted for these media items in '{collection_name}'.\n\n{media_items}";
+            /*i18n*/ "↩️ Overlays have been reverted for these media items in ''{collection_name}''.\n\n{media_items}";
           break;
       }
     }
@@ -1078,29 +1076,42 @@ export class NotificationService implements OnModuleInit {
     };
   }
 
+  /** A text marked for translation, in the language of the notifications. */
+  private translate(
+    message: string,
+    values?: Record<string, string | number>,
+  ): string {
+    return translateNotification(this.settings.locale, message, values);
+  }
+
   private async transformMessageContent(
     message: string,
     items?: NotificationMediaItem[],
     collectionName?: string,
     dayAmount?: number,
   ): Promise<string> {
-    // Collection name and day count are plain string substitutions that don't
-    // need the media server - resolve them up front so an unavailable media
-    // server (which only affects the media-title lookups below) can't leave
-    // their placeholders raw. Strip the collection clause entirely when there's
-    // no collection context (e.g. an infrastructure-level failure) so we never
-    // deliver a raw "{collection_name}" token.
-    message = collectionName
-      ? message.replace('{collection_name}', collectionName)
-      : message.replace(" in '{collection_name}'", '');
-
-    message =
-      dayAmount && dayAmount > 0
-        ? message.replace('{days}', dayAmount.toString())
-        : message;
+    // Collection name, day count and requester don't need the media server, so
+    // an unavailable one (which only affects the media-title lookups below)
+    // can't leave their placeholders raw.
+    const fill = (media?: { media_items: string } | { media_title: string }) =>
+      this.translate(
+        message === HANDLING_FAILED && !collectionName
+          ? HANDLING_FAILED_WITHOUT_COLLECTION
+          : message,
+        {
+          collection_name: collectionName,
+          days: dayAmount,
+          // Carries its own punctuation, and is empty when nobody requested the
+          // item or each line names its own requester.
+          requested_by: this.formatRequestedBy(
+            items?.length === 1 ? items[0] : undefined,
+          ),
+          ...media,
+        },
+      );
 
     if (!items) {
-      return this.applyRequestedBy(message);
+      return fill();
     }
 
     try {
@@ -1126,34 +1137,25 @@ export class NotificationService implements OnModuleInit {
         }
 
         if (numUnknownItems > 0) {
-          titles.push(
-            `${numUnknownItems} item${
-              numUnknownItems > 1 ? 's' : ''
-            } that no longer exist${numUnknownItems > 1 ? '' : 's'} in the media server`,
-          );
+          titles.push(this.describeMissingItems(numUnknownItems));
         }
 
         const result = titles
           .map((name) => `* ${name.charAt(0).toUpperCase() + name.slice(1)}`)
           .join(' \n');
 
-        message = message.replace('{media_items}', result);
-        message = this.applyRequestedBy(message);
+        return fill({ media_items: result });
       } else {
         // if 1 item
         const item =
           items[0].metadata ??
           (await mediaServer.getMetadata(items[0].mediaServerId));
-        message = message.replace(
-          '{media_title}',
-          item
+        return fill({
+          media_title: item
             ? this.getTitle(item)
-            : '1 item that no longer exists in the media server',
-        );
-        message = this.applyRequestedBy(message, items[0]);
+            : this.describeMissingItems(1),
+        });
       }
-
-      return message;
     } catch (error) {
       if (error instanceof ServiceUnavailableException) {
         // Media server in transition (switched but not yet configured, or
@@ -1164,32 +1166,24 @@ export class NotificationService implements OnModuleInit {
           'Skipping notification message transformation; media server not ready',
         );
         this.logger.debug(error);
-        return this.applyRequestedBy(
-          message,
-          items.length === 1 ? items[0] : undefined,
-        );
+        return fill();
       }
       this.logger.error("Couldn't transform notification message");
       this.logger.debug(error);
     }
   }
 
-  /**
-   * The `{requested_by}` placeholder carries its own punctuation so this single
-   * replace always fires, collapsing to '' when nobody requested the item. A
-   * raw token can therefore never reach a user.
-   */
-  private applyRequestedBy(
-    message: string,
-    item?: NotificationMediaItem,
-  ): string {
-    return message.replace('{requested_by}', this.formatRequestedBy(item));
-  }
-
   private formatRequestedBy(item?: NotificationMediaItem): string {
     return item?.requestedBy?.length
-      ? ` (requested by ${item.requestedBy.join(', ')})`
+      ? ` ${this.translate(/*i18n*/ '(requested by {names})', { names: item.requestedBy.join(', ') })}`
       : '';
+  }
+
+  private describeMissingItems(count: number): string {
+    return this.translate(
+      /*i18n*/ '{count, plural, one {{count} item that no longer exists in the media server} other {{count} items that no longer exist in the media server}}',
+      { count },
+    );
   }
 
   private getTitle(item: MediaItem): string {
@@ -1200,12 +1194,24 @@ export class NotificationService implements OnModuleInit {
     // "undefined - season undefined".
     switch (item.type) {
       case 'episode':
-        return item.parentIndex != null && item.index != null
-          ? `${item.grandparentTitle} - season ${item.parentIndex} - episode ${item.index}`
+        return item.grandparentTitle &&
+          item.parentIndex != null &&
+          item.index != null
+          ? this.translate(
+              /*i18n*/ '{show} - season {season} - episode {episode}',
+              {
+                show: item.grandparentTitle,
+                season: item.parentIndex,
+                episode: item.index,
+              },
+            )
           : this.underShow(item.grandparentTitle, item.title);
       case 'season':
-        return item.index != null
-          ? `${item.parentTitle} - season ${item.index}`
+        return item.parentTitle && item.index != null
+          ? this.translate(/*i18n*/ '{show} - season {season}', {
+              show: item.parentTitle,
+              season: item.index,
+            })
           : this.underShow(item.parentTitle, item.title);
       default:
         return item.title;

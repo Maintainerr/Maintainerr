@@ -23,7 +23,7 @@ function isLikelyPlexId(value: string): boolean {
   return true;
 }
 
-function isLikelyJellyfinId(value: string): boolean {
+export function isLikelyJellyfinId(value: string): boolean {
   if (isBlankMediaServerId(value)) {
     return false;
   }
