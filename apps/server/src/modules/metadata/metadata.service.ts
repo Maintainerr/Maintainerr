@@ -206,11 +206,11 @@ export class MetadataService {
   }
 
   public async resolveLookupCandidates(
-    mediaServerId: string,
+    source: string | MediaItem,
     lookupPolicy: MetadataLookupPolicy,
     fallbackIds: Partial<ProviderIds> = {},
   ): Promise<MetadataLookupCandidate[]> {
-    const item = await this.readResolutionItem(mediaServerId);
+    const item = await this.readResolutionItem(source);
     const resolvedIds = item
       ? await this.resolveIdsFromMediaItemWithLookupPolicy(item, lookupPolicy)
       : undefined;
@@ -226,10 +226,15 @@ export class MetadataService {
     );
   }
 
-  /** The item an id lookup starts from: an episode's or season's show. */
+  /**
+   * The item an id lookup starts from: an episode's or season's show. `source`
+   * is the id of an item, or that starting item when its caller has read it.
+   */
   private async readResolutionItem(
-    mediaServerId: string,
+    source: string | MediaItem,
   ): Promise<MediaItem | undefined> {
+    if (typeof source !== 'string') return source;
+    const mediaServerId = source;
     try {
       const mediaServer = await this.mediaServerFactory.getService();
       const mediaItem = await mediaServer.getMetadata(mediaServerId);
@@ -292,13 +297,13 @@ export class MetadataService {
   }
 
   public async resolveLookupCandidatesForService(
-    mediaServerId: string,
+    source: string | MediaItem,
     service: string,
     fallbackIds: Partial<ProviderIds> = {},
     arrLibrary?: ArrLibrary,
   ): Promise<MetadataLookupCandidate[]> {
     return this.resolveLookupCandidates(
-      mediaServerId,
+      source,
       {
         ...this.getLookupPolicyForService(service),
         arr: arrLibrary && { library: arrLibrary, cachedIds: fallbackIds },
@@ -569,17 +574,17 @@ export class MetadataService {
   }
 
   async resolveIdsForService(
-    mediaServerId: string,
+    source: string | MediaItem,
     service: string,
   ): Promise<ResolvedMediaIds | undefined> {
     return this.resolveIdsWithLookupPolicy(
-      mediaServerId,
+      source,
       this.getLookupPolicyForService(service),
     );
   }
 
   public async resolveIdsWithLookupPolicy(
-    mediaServerId: string,
+    source: string | MediaItem,
     lookupPolicy: MetadataLookupPolicy,
   ): Promise<ResolvedMediaIds | undefined> {
     const { providerKeys, hasExplicitRestriction } =
@@ -589,7 +594,7 @@ export class MetadataService {
       return undefined;
     }
 
-    const item = await this.readResolutionItem(mediaServerId);
+    const item = await this.readResolutionItem(source);
     return item
       ? this.resolveIdsFromMediaItemWithLookupPolicy(item, lookupPolicy)
       : undefined;

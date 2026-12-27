@@ -11,7 +11,6 @@ import { JellyfinAdapterService } from './jellyfin/jellyfin-adapter.service';
 import { JellyfinModule } from './jellyfin/jellyfin.module';
 import { MediaItemEnrichmentService } from './media-item-enrichment.service';
 import { MediaServerSwitchState } from './media-server-switch-state.service';
-import { MediaServerController } from './media-server.controller';
 import { MediaServerFactory } from './media-server.factory';
 import { PlexAdapterService } from './plex/plex-adapter.service';
 
@@ -32,8 +31,7 @@ import { PlexAdapterService } from './plex/plex-adapter.service';
  * }
  * ```
  *
- * The MediaServerController provides unified HTTP endpoints at /api/media-server
- * that automatically route to the configured media server (Plex or Jellyfin).
+ * The endpoints are in MediaServerApiModule.
  */
 @Module({
   imports: [
@@ -42,7 +40,6 @@ import { PlexAdapterService } from './plex/plex-adapter.service';
     JellyfinModule,
     EmbyModule,
   ],
-  controllers: [MediaServerController],
   providers: [
     PlexAdapterService,
     JellyfinAdapterService,

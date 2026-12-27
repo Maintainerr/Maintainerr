@@ -86,6 +86,7 @@ export interface EmbyBaseItemDto {
   BackdropImageTags?: string[];
   UserData?: EmbyUserItemData;
   MediaSources?: EmbyMediaSource[];
+  PartCount?: number;
   Genres?: string[];
   GenreItems?: EmbyGenre[];
   Tags?: string[];

@@ -1,4 +1,9 @@
-import { MediaServerType, TracearrHistoryItem } from '@maintainerr/contracts';
+import {
+  MediaItem,
+  MediaServerType,
+  TracearrHistoryItem,
+} from '@maintainerr/contracts';
+import { BadGatewayException } from '@nestjs/common';
 import { Mocked, TestBed } from '@suites/unit';
 import { AxiosError, AxiosResponse } from 'axios';
 import { createMediaItem } from '../../../../test/utils/data';
@@ -906,6 +911,253 @@ describe('TracearrApiService', () => {
       code: 0,
       message:
         'Tracearr 2.7.0 or later is required. Update Tracearr, or verify the URL points to it.',
+    });
+  });
+
+  describe('withPlayTotals', () => {
+    const DAY_MS = 24 * 60 * 60 * 1000;
+    const play = (id: string, overrides: Partial<TracearrHistoryItem>) => ({
+      ...historyRow(`${id}0000000-0000-4000-8000-000000000000`, 'played'),
+      duration_ms: 600_000,
+      ...overrides,
+    });
+    const movie = (id: string, addedAt = '2026-02-01', tmdb = id) =>
+      createMediaItem({
+        id,
+        type: 'movie',
+        title: id,
+        addedAt: new Date(addedAt),
+        providerIds: { imdb: [], tmdb: [tmdb], tvdb: [] },
+      });
+    const answerHistory = (...rows: TracearrHistoryItem[]) =>
+      apiMock.getWithoutCache.mockImplementation(async (endpoint: string) =>
+        endpoint === '/recently-added'
+          ? CONFIRMING_LIBRARY
+          : endpoint === '/history'
+            ? { data: rows, meta: { nextCursor: null, pageSize: 100 } }
+            : usersPage,
+      );
+    const historyReads = () =>
+      apiMock.getWithoutCache.mock.calls.filter(
+        ([endpoint]) => endpoint === '/history',
+      ).length;
+    const totals = async (...items: MediaItem[]) =>
+      (await service.withPlayTotals(items)).map(
+        ({ tracearrPlays, tracearrWatchTimeMs }) => [
+          tracearrPlays,
+          tracearrWatchTimeMs,
+        ],
+      );
+
+    beforeEach(async () => {
+      Object.assign(await mediaServerFactory.getService(), {
+        getMetadataBatch: jest.fn(async (ids: string[]) =>
+          ids
+            .filter((id) => id !== 'gone')
+            .map((id) => ({ id, trashed: id === 'trashed' || undefined })),
+        ),
+      });
+    });
+    afterEach(() => jest.useRealTimers());
+
+    it('counts every play of a movie or show and the time it ran', async () => {
+      const show = createMediaItem({ id: 'show', type: 'show' });
+      answerHistory(
+        play('1', { rating_key: '7' }),
+        play('2', { rating_key: '7', watched: false }),
+        play('3', { rating_key: 'e1', grandparent_rating_key: 'show' }),
+      );
+
+      expect(await totals(movie('7'), show, movie('8'))).toEqual([
+        [2, 1_200_000],
+        [1, 600_000],
+        [0, 0],
+      ]);
+    });
+
+    // The rules skip these too: "no plays" may be false for them (#4344).
+    it.each([
+      ['added before the history starts', '2025-01-01', '8', 'played', false],
+      ['its played copy is gone', '2026-02-01', '7', 'gone', false],
+      ['its played copy is in the trash', '2026-02-01', '7', 'trashed', false],
+      ['its played copy is still there', '2026-02-01', '7', 'played', true],
+    ])(
+      'knows the total of an unplayed movie or not: %s',
+      async (_, addedAt, tmdbId, playedCopy, isKnown) => {
+        answerHistory(play('1', { rating_key: playedCopy, tmdb_id: 7 }));
+
+        expect(await totals(movie('unplayed', addedAt, tmdbId))).toEqual([
+          isKnown ? [0, 0] : [undefined, undefined],
+        ]);
+      },
+    );
+
+    // A run that uses it can take longer than sorts keep their own.
+    it('sorts by the history the rules read last, however old it is', async () => {
+      jest.useFakeTimers();
+      answerHistory(play('1', { rating_key: '7' }));
+      await service.prefetchHistory();
+      const historyIndex = service.getHistoryIndex();
+      jest.advanceTimersByTime(DAY_MS + 1);
+
+      expect(await totals(movie('7'))).toEqual([[1, 600_000]]);
+      expect(historyReads()).toBe(1);
+      expect(service.getHistoryIndex()).toBe(historyIndex);
+    });
+
+    it('reads one history for all sorts, again after a day', async () => {
+      jest.useFakeTimers();
+      answerHistory(play('1', { rating_key: '7' }));
+      await Promise.all([totals(movie('7')), totals(movie('7'))]);
+      jest.advanceTimersByTime(DAY_MS);
+      await totals(movie('7'));
+      expect(historyReads()).toBe(1);
+
+      jest.advanceTimersByTime(1);
+      await totals(movie('7'));
+      expect(historyReads()).toBe(2);
+    });
+
+    // What a sort read can lack a play that a rule must count, now or later.
+    it('leaves nothing it read to the rules', async () => {
+      answerHistory(play('2', { rating_key: '7' }));
+      await totals(movie('7'));
+      expect(service.getHistoryIndex()).toBeUndefined();
+
+      apiMock.getWithoutCache.mockImplementation(
+        async (endpoint: string, { params } = { params: {} }) =>
+          endpoint === '/recently-added'
+            ? CONFIRMING_LIBRARY
+            : endpoint === '/users'
+              ? usersPage
+              : params.cursor
+                ? {
+                    data: [play('1', { rating_key: 'late' })],
+                    meta: { nextCursor: null, pageSize: 100 },
+                  }
+                : {
+                    data: [play('2', { rating_key: '7' })],
+                    meta: { nextCursor: 'older', pageSize: 100 },
+                  },
+      );
+      await service.prefetchHistory();
+
+      expect(service.getHistoryIndex()?.rowsByRatingKey.has('late')).toBe(true);
+    });
+
+    // The two would not fit in the memory of a small server.
+    it('stops its read for a rule run and sorts by what that one reads', async () => {
+      answerHistory(play('1', { rating_key: '7' }));
+      apiMock.getWithoutCache.mockResolvedValueOnce(CONFIRMING_LIBRARY);
+      const firstRead = new Promise<void>((started) =>
+        apiMock.getWithoutCache.mockImplementationOnce(
+          (_: string, { signal }: { signal: AbortSignal }) => {
+            started();
+            return new Promise((resolve) =>
+              signal?.addEventListener('abort', () => resolve(undefined)),
+            );
+          },
+        ),
+      );
+
+      const sorted = totals(movie('7'));
+      await firstRead;
+      await service.prefetchHistory();
+
+      expect(await sorted).toEqual([[1, 600_000]]);
+      expect(historyReads()).toBe(2);
+    });
+
+    it('leaves the reading to a rule run that starts with it', async () => {
+      answerHistory(play('1', { rating_key: '7' }));
+
+      const sorted = totals(movie('7'));
+      await service.prefetchHistory();
+
+      expect(await sorted).toEqual([[1, 600_000]]);
+      expect(historyReads()).toBe(1);
+    });
+
+    it('reads the new server after a settings change, not the one before', async () => {
+      let confirm: (library: unknown) => void;
+      apiMock.getWithoutCache.mockReturnValue(
+        new Promise((resolve) => (confirm = resolve)),
+      );
+      const before = service.withPlayTotals([]).catch(() => undefined);
+      await Promise.resolve();
+
+      service.invalidateHistory();
+      answerHistory(play('1', { rating_key: '7' }));
+
+      expect(await totals(movie('7'))).toEqual([[1, 600_000]]);
+      confirm(CONFIRMING_LIBRARY);
+      await before;
+      expect(historyReads()).toBe(1);
+    });
+
+    describe('when no server is saved', () => {
+      const answerServers = (id: string) =>
+        serversResponse({ id, name: 'Dev Plex', type: 'plex' });
+
+      beforeEach(() => {
+        Object.assign(settings, { tracearr_server_id: undefined });
+        service.init();
+        answerHistory(play('1', { rating_key: '7' }));
+      });
+
+      it('finds it', async () => {
+        apiMock.getRawWithoutCache.mockResolvedValue(answerServers(SERVER_ID));
+
+        expect(await totals(movie('7'))).toEqual([[1, 600_000]]);
+      });
+
+      it('leaves finding it to the rules as well', async () => {
+        apiMock.getRawWithoutCache
+          .mockResolvedValueOnce(answerServers(USER_ID))
+          .mockResolvedValue(answerServers(SERVER_ID));
+        await service.withPlayTotals([]).catch(() => undefined);
+
+        await service.prefetchHistory();
+
+        expect(service.getHistoryIndex()?.rowsByRatingKey.has('7')).toBe(true);
+      });
+
+      it('asks a server that was removed meanwhile nothing more', async () => {
+        let find: (servers: unknown) => void;
+        apiMock.getRawWithoutCache.mockReturnValue(
+          new Promise((resolve) => (find = resolve)),
+        );
+        const sorted = service.withPlayTotals([]).catch(() => undefined);
+        await Promise.resolve();
+
+        service.invalidateHistory();
+        find(answerServers(SERVER_ID));
+        await sorted;
+
+        expect(apiMock.getWithoutCache).not.toHaveBeenCalled();
+      });
+    });
+
+    it('fails when Tracearr has no play, and sorts again once it has', async () => {
+      answerHistory();
+      await expect(service.withPlayTotals([movie('7')])).rejects.toThrow(
+        BadGatewayException,
+      );
+
+      answerHistory(play('1', { rating_key: '7' }));
+      expect(await totals(movie('7'))).toEqual([[1, 600_000]]);
+    });
+
+    it('fails rather than sort by the plays of a server it cannot confirm', async () => {
+      answerHistory(play('1', { rating_key: '7' }));
+      Object.assign(await mediaServerFactory.getService(), {
+        getMetadata: jest.fn().mockResolvedValue({ title: 'Another Title' }),
+      });
+
+      await expect(service.withPlayTotals([movie('7')])).rejects.toThrow(
+        BadGatewayException,
+      );
+      expect(historyReads()).toBe(0);
     });
   });
 

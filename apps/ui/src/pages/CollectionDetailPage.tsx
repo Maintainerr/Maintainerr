@@ -1,15 +1,19 @@
 import { t as globalT } from '@lingui/core/macro'
 import { useLingui } from '@lingui/react/macro'
+import { MaintainerrEvent } from '@maintainerr/contracts'
+import { useQueryClient } from '@tanstack/react-query'
 import { lazy, useEffect, useState } from 'react'
 import { Outlet, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { toast } from 'react-toastify'
 import { useCollection } from '../api/collections'
 import { useRuleGroupForCollection } from '../api/rules'
 import { ICollection } from '../components/Collection'
+import HandleCollectionButton from '../components/Collection/CollectionDetail/HandleCollectionButton'
 import ExecuteButton from '../components/Common/ExecuteButton'
 import LazyModalBoundary from '../components/Common/LazyModalBoundary'
 import LoadingSpinner from '../components/Common/LoadingSpinner'
 import TabbedLinks, { TabbedRoute } from '../components/Common/TabbedLinks'
+import { useEvent } from '../contexts/events-context'
 import { prefetchRoute } from '../utils/routePrefetch'
 import { logClientError } from '../utils/ClientLogger'
 
@@ -24,6 +28,7 @@ export interface CollectionDetailOutletContext {
 const CollectionDetailPage = () => {
   const { t } = useLingui()
   const navigate = useNavigate()
+  const queryClient = useQueryClient()
   const location = useLocation()
   const { id } = useParams<{ id: string }>()
   const [mediaTestModalOpen, setMediaTestModalOpen] = useState<boolean>(false)
@@ -45,7 +50,16 @@ const CollectionDetailPage = () => {
     data: collection,
     error: collectionError,
     isLoading,
+    refetch,
   } = useCollection(id)
+
+  useEvent(MaintainerrEvent.CollectionHandler_Finished, async () => {
+    // refetch() alone would wait for a first answer that is still under way.
+    await queryClient.cancelQueries({
+      queryKey: ['collections', 'detail', id],
+    })
+    await refetch()
+  })
 
   useEffect(() => {
     if (!collectionError) {
@@ -96,7 +110,7 @@ const CollectionDetailPage = () => {
     void prefetchRoute(`/collections/${id}/${tab}`)
   }
 
-  if (collectionError) {
+  if (collectionError && !collection) {
     return null
   }
 
@@ -116,8 +130,8 @@ const CollectionDetailPage = () => {
         {/* Test Media belongs to this collection's rules, so it sits with its
             title: the same place on every tab, and out of the pinned row that
             carries the media actions. */}
-        <div className="m-auto mb-3 flex w-full items-center gap-3">
-          <h1 className="flex w-full justify-center overflow-hidden text-lg font-bold text-ellipsis whitespace-nowrap text-zinc-200 sm:m-0 sm:justify-start xl:m-0">
+        <div className="m-auto mb-3 flex w-full flex-wrap items-center justify-center gap-3">
+          <h1 className="flex min-w-28 flex-1 justify-center overflow-hidden text-lg font-bold text-ellipsis whitespace-nowrap text-zinc-200 sm:m-0 sm:justify-start xl:m-0">
             {collection.title}
           </h1>
           {ruleGroup?.useRules ? (
@@ -127,6 +141,7 @@ const CollectionDetailPage = () => {
               text={t`Test Media`}
             />
           ) : null}
+          <HandleCollectionButton collection={collection} />
         </div>
 
         <div>

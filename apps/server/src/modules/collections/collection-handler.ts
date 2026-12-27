@@ -1,3 +1,5 @@
+import { isDeepStrictEqual } from 'node:util';
+import { MediaItem } from '@maintainerr/contracts';
 import { Injectable } from '@nestjs/common';
 import { RadarrActionHandler } from '../actions/radarr-action-handler';
 import { SonarrActionHandler } from '../actions/sonarr-action-handler';
@@ -14,7 +16,7 @@ import { CollectionsService } from './collections.service';
 import { ArrLookupCache } from '../rules/helpers/arr-lookup-cache';
 import { Collection } from './entities/collection.entities';
 import { CollectionMedia } from './entities/collection_media.entities';
-import { ServarrAction } from './interfaces/collection.interface';
+import { CheckedItem, ServarrAction } from './interfaces/collection.interface';
 import { RecentlyHandledMediaService } from './recently-handled-media.service';
 
 /**
@@ -43,6 +45,14 @@ const folderOf = (filePath: string): string => {
   const cut = Math.max(filePath.lastIndexOf('/'), filePath.lastIndexOf('\\'));
   return cut > 0 ? filePath.slice(0, cut) : filePath;
 };
+
+/** What an action finds its show and episode by. */
+const actedOn = (item: MediaItem | null | undefined) =>
+  item && [
+    [item.id, item.parentId, item.grandparentId],
+    [item.title, item.year, item.originallyAvailableAt],
+    [item.parentIndex, item.index, item.path, item.providerIds],
+  ];
 
 @Injectable()
 export class CollectionHandler {
@@ -98,6 +108,7 @@ export class CollectionHandler {
     collection: Collection,
     media: CollectionMedia,
     libraryReads?: ArrLookupCache,
+    isExcluded?: (item: MediaItem) => boolean,
   ): Promise<HandleMediaResult> {
     if (collection.arrAction === ServarrAction.DO_NOTHING) {
       return 'failed';
@@ -108,6 +119,25 @@ export class CollectionHandler {
     const library = libraries.find(
       (e) => e.id === collection.libraryId.toString(),
     );
+
+    // With a Sportarr connection only: a league is found by the match of now
+    // (#4390), so what is cached of its show changes for other collections too.
+    const checked =
+      library?.type !== 'movie' &&
+      (await this.settings.getSportarrSettingsCount()) > 0
+        ? await this.checkWithMediaServer(
+            mediaServer,
+            collection,
+            media.mediaServerId,
+            isExcluded,
+          )
+        : undefined;
+    if (typeof checked === 'string') {
+      this.logger.log(
+        `No action was taken for media server item ${media.mediaServerId}: ${checked}. Will retry next run.`,
+      );
+      return 'failed';
+    }
 
     // Resolve the on-disk size before running the action. The size cache is
     // populated lazily by the collection size sync; if the handler runs
@@ -148,12 +178,18 @@ export class CollectionHandler {
     const forceOmbi = this.settings.ombiConfigured() && collection.forceOmbi;
     const seasonIndex =
       freesDisk && collection.type === 'season' && (forceSeerr || forceOmbi)
-        ? (await mediaServer.getMetadata(media.mediaServerId))?.index
+        ? (checked
+            ? checked.item
+            : await mediaServer.getMetadata(media.mediaServerId)
+          )?.index
         : undefined;
 
     let actionHandled = false;
 
-    if (library?.type === 'movie' && collection.radarrSettingsId) {
+    const isBelowShow = ['season', 'episode'].includes(collection.type);
+    if (checked && !checked.item && isBelowShow) {
+      // Gone: without it no *arr finds a season or episode. It is only dropped.
+    } else if (library?.type === 'movie' && collection.radarrSettingsId) {
       actionHandled = await this.radarrActionHandler.handleAction(
         collection,
         media,
@@ -164,11 +200,13 @@ export class CollectionHandler {
         collection,
         media,
         libraryReads,
+        checked,
       );
     } else if (library?.type == 'show' && collection.sportarrSettingsId) {
       actionHandled = await this.sportarrActionHandler.handleAction(
         collection,
         media,
+        checked,
       );
     } else if (!usesArr) {
       if (freesDisk) {
@@ -234,6 +272,7 @@ export class CollectionHandler {
           collection,
           media,
           seasonIndex,
+          checked,
         );
       }
       if (forceOmbi) {
@@ -243,6 +282,7 @@ export class CollectionHandler {
           collection,
           media,
           seasonIndex,
+          checked,
         );
       }
     }
@@ -336,6 +376,58 @@ export class CollectionHandler {
   }
 
   /**
+   * What an action goes by, or why it has to wait for the next run. It finds a
+   * show by its match and an episode by its number. Those are cached for up to
+   * five minutes, each for itself: after a change on the media server they can
+   * belong to different shows, and the action would reach a file of another one.
+   */
+  private async checkWithMediaServer(
+    mediaServer: IMediaServerService,
+    collection: Collection,
+    itemId: string,
+    isExcluded?: (item: MediaItem) => boolean,
+  ): Promise<CheckedItem | string> {
+    const throughSportarr = actsThroughSportarr(collection);
+    const read = async (id: string, fresh = false) => {
+      const answer = await mediaServer.getMetadata(id, { fresh });
+      return answer?.id === id ? answer : null;
+    };
+
+    const cached = await read(itemId);
+    const showId =
+      cached?.type === 'season' || cached?.type === 'episode'
+        ? (cached.grandparentId ?? cached.parentId)
+        : undefined;
+    const cachedShow = showId ? await read(showId) : undefined;
+
+    // Past the cache. The item last: a change between the two shows in it.
+    const show = showId ? await read(showId, true) : undefined;
+    const item = await read(itemId, true);
+
+    if (!item) {
+      const exists = await mediaServer.itemExists(itemId).catch((error) => {
+        this.logger.debug(error);
+        return true;
+      });
+      if (exists) return 'it could not be read';
+      // Gone. Sonarr has always taken out a show by what is cached of it.
+      const copy = cached?.type === 'show' && !throughSportarr && cached;
+      return copy ? { item: copy, show: copy } : {};
+    }
+    // Without its show an action goes by the ids stored when the item joined.
+    if (show === null || (throughSportarr && (show ?? item).type !== 'show')) {
+      return 'its show could not be read';
+    }
+    if (isExcluded?.(item)) return 'it is excluded by now';
+    return isDeepStrictEqual(
+      [actedOn(cached), actedOn(cachedShow)],
+      [actedOn(item), actedOn(show)],
+    )
+      ? { item, show: show?.type === 'show' ? show : item }
+      : 'it or its show was just changed on the media server';
+  }
+
+  /**
    * The folder holding an item's files, in the media server's own path
    * namespace; undefined when the server reports no path.
    */
@@ -370,10 +462,11 @@ export class CollectionHandler {
     collection: Collection,
     media: CollectionMedia,
     seasonIndex: number | null | undefined,
+    checked: CheckedItem | undefined,
   ): Promise<void> {
     const label = service === 'seerr' ? 'Seerr' : 'Ombi';
     const ids = await this.metadataService.resolveIdsForService(
-      media.mediaServerId,
+      checked ? checked.show : media.mediaServerId,
       service,
     );
     // A league has no TMDB id: one stored with the member names a former match.

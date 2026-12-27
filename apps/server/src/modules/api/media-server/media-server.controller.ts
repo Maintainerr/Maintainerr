@@ -2,6 +2,7 @@ import {
   CollectionVisibilitySettings,
   compareMediaItemsBySort,
   CreateCollectionParams,
+  isTracearrSort,
   MaintainerrMediaStatusDetails,
   MediaCollection,
   MediaItem,
@@ -15,8 +16,10 @@ import {
   MediaServerStatus,
   MediaSortOrder,
   mediaSortOrders,
+  MediaStorageSummary,
   MediaUser,
   PagedResult,
+  summarizeMediaStorage,
   UpdateCollectionParams,
   WatchRecord,
   type MediaLibraryStatusSortField,
@@ -27,6 +30,7 @@ import {
   Controller,
   Delete,
   Get,
+  NotFoundException,
   Param,
   ParseIntPipe,
   Post,
@@ -38,11 +42,12 @@ import {
 import { ZodValidationPipe } from 'nestjs-zod';
 import { z } from 'zod';
 import { MaintainerrLogger } from '../../logging/logs.service';
+import { TracearrApiService } from '../tracearr-api/tracearr-api.service';
 import { MediaServerSetupGuard } from './guards';
 import { MediaItemEnrichmentService } from './media-item-enrichment.service';
 import { MediaServerFactory } from './media-server.factory';
 import { IMediaServerService } from './media-server.interface';
-import { readWholeLibrary } from './library-contents.util';
+import { getItemsWithFiles } from './media-storage.util';
 
 const mediaLibrarySortQuerySchema = z.enum(mediaLibrarySortFields).optional();
 const mediaSortOrderQuerySchema = z.enum(mediaSortOrders).optional();
@@ -68,6 +73,7 @@ export class MediaServerController {
     private readonly mediaServerFactory: MediaServerFactory,
     private readonly logger: MaintainerrLogger,
     private readonly mediaItemEnrichmentService: MediaItemEnrichmentService,
+    private readonly tracearrApiService: TracearrApiService,
   ) {
     this.logger.setContext(MediaServerController.name);
   }
@@ -174,7 +180,11 @@ export class MediaServerController {
       this.logger,
     );
 
-    const enrichedItems = await this.enrichItems(allItems);
+    const enrichedItems = await this.enrichItems(
+      isTracearrSort(sort)
+        ? await this.tracearrApiService.withPlayTotals(allItems)
+        : allItems,
+    );
     const sortedItems = [...enrichedItems].sort((leftItem, rightItem) =>
       compareMediaItemsBySort(leftItem, rightItem, sort, sortOrder),
     );
@@ -331,6 +341,19 @@ export class MediaServerController {
   async getMetadata(@Param('id') id: string): Promise<MediaItem | undefined> {
     const mediaServer = await this.mediaServerFactory.getService();
     return mediaServer.getMetadata(id);
+  }
+
+  @Get('meta/:id/storage')
+  async getStorageSummary(
+    @Param('id') id: string,
+  ): Promise<MediaStorageSummary> {
+    const mediaServer = await this.mediaServerFactory.getService();
+    const item = await mediaServer.getMetadata(id);
+    // Undefined for a failed read too, so never a total of nothing.
+    if (!item) {
+      throw new NotFoundException(`Media item ${id} could not be read`);
+    }
+    return summarizeMediaStorage(await getItemsWithFiles(mediaServer, item));
   }
 
   @Get('meta/:id/maintainerr-status')

@@ -1,10 +1,13 @@
 import { MediaItem, MediaServerFeature } from '@maintainerr/contracts';
 import {
   BadRequestException,
+  NotFoundException,
   ServiceUnavailableException,
 } from '@nestjs/common';
 import { MaintainerrLogger } from '../../logging/logs.service';
 import { MediaItemEnrichmentService } from './media-item-enrichment.service';
+import { createMediaItem } from '../../../../test/utils/data';
+import { TracearrApiService } from '../tracearr-api/tracearr-api.service';
 import { MediaServerController } from './media-server.controller';
 import { MediaServerFactory } from './media-server.factory';
 import { IMediaServerService } from './media-server.interface';
@@ -25,6 +28,7 @@ describe('MediaServerController', () => {
   let mockMediaServerService: jest.Mocked<IMediaServerService>;
   let logger: jest.Mocked<MaintainerrLogger>;
   let mediaItemEnrichmentService: jest.Mocked<MediaItemEnrichmentService>;
+  let tracearrApiService: jest.Mocked<TracearrApiService>;
 
   beforeEach(() => {
     mockMediaServerService = {
@@ -39,6 +43,7 @@ describe('MediaServerController', () => {
       searchContent: jest.fn().mockResolvedValue([]),
       searchLibraryContents: jest.fn().mockResolvedValue([]),
       getMetadata: jest.fn().mockResolvedValue(undefined),
+      getChildrenMetadata: jest.fn(),
       isSetup: jest.fn().mockReturnValue(false),
       supportsFeature: jest.fn().mockReturnValue(false),
       updateCollectionVisibility: jest.fn().mockResolvedValue(undefined),
@@ -61,11 +66,138 @@ describe('MediaServerController', () => {
       }),
     } as unknown as jest.Mocked<MediaItemEnrichmentService>;
 
+    tracearrApiService = {
+      withPlayTotals: jest.fn(),
+    } as unknown as jest.Mocked<TracearrApiService>;
+
     controller = new MediaServerController(
       mockMediaServerFactory,
       logger,
       mediaItemEnrichmentService,
+      tracearrApiService,
     );
+  });
+
+  describe('getStorageSummary', () => {
+    const file = (path: string, sizeBytes?: number) => [{ path, sizeBytes }];
+    const mediaItem = (
+      id: string,
+      type: MediaItem['type'],
+      files?: { path: string; sizeBytes?: number }[],
+    ) =>
+      ({
+        id,
+        type,
+        mediaSources: files ? [{ id, duration: 0, files }] : [],
+      }) as unknown as MediaItem;
+
+    // A child list the media server does not have fails, as an adapter does:
+    // it throws when asked to, and otherwise answers an empty list. Only
+    // children of the kind that was asked for come back.
+    const serve = (children: Record<string, MediaItem[] | undefined>) => {
+      mockMediaServerService.getMetadata.mockResolvedValue(
+        mediaItem('show', 'show'),
+      );
+      mockMediaServerService.getChildrenMetadata.mockImplementation(
+        async (id, type, throwOnError) => {
+          if (!children[id] && throwOnError) throw new Error('unavailable');
+          return (children[id] ?? []).filter((child) => child.type === type);
+        },
+      );
+    };
+
+    it('adds up every season, a file two episodes share once', async () => {
+      serve({
+        show: [mediaItem('specials', 'season'), mediaItem('s1', 'season')],
+        specials: [mediaItem('sp1', 'episode', file('/tv/S00E01.mkv', 100))],
+        s1: [
+          mediaItem('e1', 'episode', file('/tv/S01E01-E02.mkv', 500)),
+          mediaItem('e2', 'episode', file('/tv/S01E01-E02.mkv', 500)),
+          mediaItem('e3', 'episode', file('/tv/S01E03.mkv', 0)),
+        ],
+      });
+
+      expect(await controller.getStorageSummary('show')).toEqual({
+        complete: true,
+        allFilesListed: true,
+        sizeBytes: 600,
+        fileCount: 3,
+      });
+    });
+
+    it.each([
+      [
+        'an episode has no size',
+        [
+          mediaItem('e1', 'episode', file('/tv/e1.mkv', 100)),
+          mediaItem('e2', 'episode', file('/tv/e2.mkv')),
+        ],
+        {
+          complete: false,
+          allFilesListed: true,
+          sizeBytes: 100,
+          fileCount: 2,
+        },
+      ],
+      [
+        'only the first of two episodes that share a file has its size',
+        [
+          mediaItem('e1', 'episode', file('/tv/e1-e2.mkv', 100)),
+          mediaItem('e2', 'episode', file('/tv/e1-e2.mkv')),
+        ],
+        { complete: true, allFilesListed: true, sizeBytes: 100, fileCount: 1 },
+      ],
+      [
+        'an episode has no files',
+        [
+          mediaItem('e1', 'episode', file('/tv/e1.mkv', 100)),
+          mediaItem('e2', 'episode'),
+        ],
+        {
+          complete: false,
+          allFilesListed: false,
+          sizeBytes: 100,
+          fileCount: 1,
+        },
+      ],
+      [
+        'no size is known',
+        [mediaItem('e1', 'episode', file('/tv/e1.mkv'))],
+        {
+          complete: false,
+          allFilesListed: true,
+          sizeBytes: null,
+          fileCount: 1,
+        },
+      ],
+      [
+        'the show has no episodes',
+        [],
+        { complete: true, allFilesListed: true, sizeBytes: 0, fileCount: 0 },
+      ],
+    ])('says what is known when %s', async (_case, episodes, expected) => {
+      serve({ show: [mediaItem('s1', 'season')], s1: episodes });
+
+      expect(await controller.getStorageSummary('show')).toEqual(expected);
+    });
+
+    it('fails when a season cannot be read, instead of answering less', async () => {
+      serve({
+        show: [mediaItem('s1', 'season'), mediaItem('s2', 'season')],
+        s1: [mediaItem('e1', 'episode', file('/tv/e1.mkv', 100))],
+      });
+
+      await expect(controller.getStorageSummary('show')).rejects.toThrow();
+    });
+
+    it('fails when the item itself cannot be read', async () => {
+      serve({ show: [] });
+      mockMediaServerService.getMetadata.mockResolvedValue(undefined);
+
+      await expect(controller.getStorageSummary('show')).rejects.toThrow(
+        NotFoundException,
+      );
+    });
   });
 
   describe('getLibraryContent - Pagination Logic', () => {
@@ -225,6 +357,44 @@ describe('MediaServerController', () => {
         limit: 2,
       });
     });
+
+    it.each([
+      ['tracearrPlays', 'desc', ['short', 'long', 'never', 'unknown']],
+      ['tracearrPlays', 'asc', ['never', 'long', 'short', 'unknown']],
+      ['tracearrWatchTime', 'desc', ['long', 'short', 'never', 'unknown']],
+    ] as const)(
+      'sorts a library by %s %s, an unknown total last',
+      async (sort, sortOrder, expected) => {
+        const items = ['never', 'short', 'long', 'unknown'].map((id) =>
+          createMediaItem({ id, title: id, type: 'movie' }),
+        );
+        const totals = {
+          never: { tracearrPlays: 0, tracearrWatchTimeMs: 0 },
+          short: { tracearrPlays: 9, tracearrWatchTimeMs: 90 },
+          long: { tracearrPlays: 1, tracearrWatchTimeMs: 6000 },
+        };
+        mockMediaServerService.getLibraryContents.mockResolvedValue({
+          items,
+          totalSize: 4,
+          offset: 0,
+          limit: 250,
+        });
+        tracearrApiService.withPlayTotals.mockImplementation(async (all) =>
+          all.map((item) => ({ ...item, ...totals[item.id] })),
+        );
+
+        const result = await controller.getLibraryContent(
+          'lib1',
+          1,
+          50,
+          'movie',
+          sort,
+          sortOrder,
+        );
+
+        expect(result.items.map(({ id }) => id)).toEqual(expected);
+      },
+    );
 
     // A page comes back short when the adapter drops a row of a kind the query
     // did not ask for (#3550), so the next page re-reads the difference.
