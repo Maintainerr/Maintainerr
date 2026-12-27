@@ -2,7 +2,9 @@ import { execFileSync } from "node:child_process";
 import { pathToFileURL } from "node:url";
 
 const MAX_COMMITS = 300;
-const MAX_PROMPT_CHARS = 24000;
+// Stops a runaway prompt. The default model reads a million tokens, about four
+// characters each.
+const MAX_PROMPT_CHARS = 200000;
 const MAX_MIGRATION_CHARS = 3000;
 const MAX_MIGRATIONS_TOTAL_CHARS = 12000;
 const MAX_PR_BODY_CHARS = 400;
@@ -256,7 +258,7 @@ const parseCommits = () => {
   const raw = runGit([
     "log",
     range,
-    `--format=%H${FIELD_SEP}%s${FIELD_SEP}%b${REC_SEP}`,
+    `--format=%H${FIELD_SEP}%T${FIELD_SEP}%s${FIELD_SEP}%b${REC_SEP}`,
     "--no-merges",
     "-n",
     String(MAX_COMMITS),
@@ -266,11 +268,12 @@ const parseCommits = () => {
     .map((c) => c.trim())
     .filter(Boolean)
     .map((entry) => {
-      const [sha, subject, body = ""] = entry.split(FIELD_SEP);
+      const [sha, tree, subject, body = ""] = entry.split(FIELD_SEP);
       const prMatch = subject.match(/\(#(\d+)\)\s*$/);
       const cleanedBody = cleanCommitBody(body);
       return {
         sha,
+        tree,
         subject,
         pr: prMatch ? Number(prMatch[1]) : null,
         cleanSubject: subject.replace(/\s*\(#\d+\)\s*$/, ""),
@@ -457,8 +460,12 @@ const dropSyncSquashTwins = (commits) => {
   // git log is newest first, so walking backwards reaches the original first.
   for (let i = commits.length - 1; i >= 0; i -= 1) {
     const commit = commits[i];
-    if (seen.has(commit.cleanSubject)) continue;
-    seen.add(commit.cleanSubject);
+    const { cleanSubject, subject, tree } = commit;
+    if (seen.has(cleanSubject) || seen.has(tree + cleanSubject)) continue;
+    seen.add(cleanSubject);
+    // A squash-merged original has a number too. Its twin adds another one, and
+    // has the same tree; a follow-up under that title has not.
+    seen.add(tree + subject);
     kept.push(commit);
   }
 
