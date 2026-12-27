@@ -4,9 +4,13 @@ import {
   ServarrAction,
 } from '@maintainerr/contracts'
 import { MemoryRouter } from 'react-router-dom'
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import { useMediaServerLibraries } from '../../../../api/media-server'
-import { useRuleConstants } from '../../../../api/rules'
+import {
+  useCreateRuleGroup,
+  type UseCreateRuleGroupResult,
+  useRuleConstants,
+} from '../../../../api/rules'
 import {
   type IServarrSetting,
   useServarrSettings,
@@ -31,7 +35,7 @@ vi.mock('../../../../api/settings', () => ({
 }))
 
 vi.mock('../../../../api/rules', () => ({
-  useCreateRuleGroup: () => ({ mutateAsync: vi.fn() }),
+  useCreateRuleGroup: vi.fn(() => ({ mutateAsync: vi.fn() })),
   useUpdateRuleGroup: () => ({ mutateAsync: vi.fn() }),
   useRuleConstants: vi.fn(),
 }))
@@ -390,6 +394,33 @@ describe('AddModal', () => {
     )
 
     expect(screen.getByText('Save first to enable poster upload.')).toBeTruthy()
+  })
+
+  it('cannot be saved again while the list loads after a creation', () => {
+    vi.mocked(useMediaServerLibraries).mockReturnValue(
+      buildQuerySuccessResult<MediaLibrary[]>([]),
+    )
+    vi.mocked(useRuleConstants).mockReturnValue(
+      buildQuerySuccessResult<IConstants>({ applications: [] }),
+    )
+    vi.mocked(useServarrSettings).mockReturnValue(
+      buildQuerySuccessResult<IServarrSetting[]>([]),
+    )
+    vi.mocked(useCreateRuleGroup).mockReturnValue({
+      mutateAsync: vi.fn() as UseCreateRuleGroupResult['mutateAsync'],
+      isSuccess: true,
+    } as UseCreateRuleGroupResult)
+    onTestFinished(() => void vi.mocked(useCreateRuleGroup).mockReset())
+
+    render(
+      <MemoryRouter>
+        <AddModal onCancel={vi.fn()} onSuccess={vi.fn()} />
+      </MemoryRouter>,
+    )
+
+    for (const save of screen.getAllByRole('button', { name: 'Save' })) {
+      expect((save as HTMLButtonElement).disabled).toBe(true)
+    }
   })
 
   // OR, the next rule's own operator, would collect what this AND holds back.
