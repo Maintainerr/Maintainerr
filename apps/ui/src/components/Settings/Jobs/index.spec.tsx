@@ -1,4 +1,10 @@
-import { fireEvent, render, screen, waitFor } from '../../../test-utils/render'
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from '../../../test-utils/render'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import JobSettings from './index'
 
@@ -109,6 +115,29 @@ describe('JobSettings', () => {
     fireEvent.change(ruleHandlerInput, { target: { value: '0 0 * * *' } })
 
     expect((saveButton as HTMLButtonElement).disabled).toBe(false)
+  })
+
+  // One still under way could overwrite what is saved next.
+  it('keeps Save disabled until both requests are done, also when one is refused', async () => {
+    const overlay = createDeferred<{ cronSchedule: string }>()
+    updateSettings.mockRejectedValue(new Error('refused'))
+    updateOverlaySettings.mockReturnValue(overlay.promise)
+    render(<JobSettings />)
+    const saveButton = screen.getByRole('button', {
+      name: 'Save Changes',
+    }) as HTMLButtonElement
+    await waitFor(() => expect(saveButton.disabled).toBe(false))
+
+    fireEvent.click(saveButton)
+    await waitFor(() => expect(updateOverlaySettings).toHaveBeenCalled())
+    await act(() => Promise.resolve())
+    expect(saveButton.disabled).toBe(true)
+
+    overlay.resolve({ cronSchedule: '0 2 * * *' })
+    expect(
+      await screen.findByText('Job settings could not be updated'),
+    ).toBeTruthy()
+    expect(saveButton.disabled).toBe(false)
   })
 
   it('normalizes repeated spaces before saving without clearing the loaded overlay schedule', async () => {
