@@ -189,6 +189,26 @@ const useInfinitePaginatedList = <TPageItem, TItem>({
     [loadNextPage, reset],
   )
 
+  /**
+   * Starts over with a new first page. Until it is there, and when it cannot be
+   * read, the list stays as it is.
+   */
+  const refresh = useCallback(
+    async (onlyIfResized = false) => {
+      const requestGeneration = requestGenerationRef.current
+      const firstPage = await fetchPageRef.current(1)
+      const resized = firstPage.totalSize !== totalSizeRef.current
+
+      if (
+        requestGeneration === requestGenerationRef.current &&
+        (resized || !onlyIfResized)
+      ) {
+        resetAndLoad({ fetchPage: async () => firstPage })
+      }
+    },
+    [resetAndLoad],
+  )
+
   useEffect(() => {
     void loadNextPage()
 
@@ -226,6 +246,7 @@ const useInfinitePaginatedList = <TPageItem, TItem>({
     hasMoreData: data.length < totalSize,
     isLoading,
     isLoadingExtra,
+    refresh,
     resetAndLoad,
     updateData,
   }

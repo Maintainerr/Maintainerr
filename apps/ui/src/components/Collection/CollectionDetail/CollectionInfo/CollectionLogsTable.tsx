@@ -6,9 +6,11 @@ import {
   CollectionLogMetaMediaRemovedByRule,
   ECollectionLogType,
   isMetaActionedByRule,
+  MaintainerrEvent,
 } from '@maintainerr/contracts'
 import type { ICollection } from '../..'
 import { collectionLogTypeLabels } from './collectionLogLabels'
+import { useEvent } from '../../../../contexts/events-context'
 import useInfinitePaginatedList from '../../../../hooks/useInfinitePaginatedList'
 import GetApiHandler from '../../../../utils/ApiHandler'
 import Badge from '../../../Common/Badge'
@@ -47,7 +49,7 @@ const CollectionLogsTable = ({
 }: CollectionLogsTableProps) => {
   const { t, i18n } = useLingui()
   const fetchAmount = 25
-  const { data, isLoading, isLoadingExtra } = useInfinitePaginatedList<
+  const { data, isLoading, isLoadingExtra, refresh } = useInfinitePaginatedList<
     CollectionLogDto,
     CollectionLogDto
   >({
@@ -63,6 +65,9 @@ const CollectionLogsTable = ({
     },
     mapPageItems: (items) => items,
   })
+  useEvent(MaintainerrEvent.CollectionHandler_Finished, () =>
+    refresh(true).catch(() => undefined),
+  )
 
   return (
     <Table>

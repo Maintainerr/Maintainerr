@@ -112,6 +112,24 @@ export const hasSonarrEpisodeIdentity = (item: MediaItem): boolean =>
   Boolean(item.path) || hasTvdbEpisodeIdentity(item);
 
 /**
+ * Whether a show names an id Sonarr can know. A placeholder such as "0" or
+ * "tt0000000" is none.
+ */
+export const hasSonarrSeriesIdentity = (show: MediaItem): boolean => {
+  const { tvdb = [], tmdb = [], imdb = [] } = show.providerIds ?? {};
+  const isId = (id: string) => Number.isInteger(Number(id)) && Number(id) > 0;
+  const isImdbId = (id: string) =>
+    id.startsWith('tt') &&
+    [...id.slice(2)].every((c) => c >= '0' && c <= '9') &&
+    isId(id.slice(2));
+
+  return (
+    [...tvdb, ...tmdb].some(isId) ||
+    imdb.some((id) => isImdbId(id.trim().toLowerCase()))
+  );
+};
+
+/**
  * The Sonarr episode a media server item stands for: the one its file holds,
  * otherwise, for a numbered item, the one its TVDB episode id names.
  */

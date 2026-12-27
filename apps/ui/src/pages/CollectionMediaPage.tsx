@@ -1,5 +1,6 @@
 import { useLingui } from '@lingui/react/macro'
 import {
+  MaintainerrEvent,
   MediaServerFeature,
   supportsFeature,
   type MediaItem,
@@ -17,6 +18,7 @@ import {
 } from '../components/Common/MediaLibrarySortControl'
 import PageControlRow from '../components/Common/PageControlRow'
 import OverviewContent from '../components/Overview/Content'
+import { useEvent } from '../contexts/events-context'
 import useInfinitePaginatedList from '../hooks/useInfinitePaginatedList'
 import useMediaSelection from '../hooks/useMediaSelection'
 import { useMediaServerType } from '../hooks/useMediaServerType'
@@ -117,6 +119,7 @@ const CollectionMediaPage = () => {
     hasMoreData,
     isLoading,
     isLoadingExtra,
+    refresh,
     resetAndLoad,
     updateData,
   } = useInfinitePaginatedList<ICollectionMedia, MediaItem>({
@@ -125,6 +128,31 @@ const CollectionMediaPage = () => {
     mapPageItems: mapCollectionMediaItems,
     onAppendPageItems: appendMediaPage,
     onReset: resetMedia,
+  })
+
+  // A run can take items off this list, also along with those of another
+  // collection. When all of them are still members, the picks, the scroll
+  // position and open dialogs have to stay.
+  const [listResets, setListResets] = useState(0)
+  useEvent(MaintainerrEvent.CollectionHandler_Finished, async () => {
+    // A page still under way can have been answered before the run took items.
+    const isPageUnderWay = isLoading || isLoadingExtra
+    try {
+      const members = await GetApiHandler<ICollectionMedia[]>(
+        `/collections/media?collectionId=${id}`,
+      )
+      const memberIds = new Set(members.map((item) => item.mediaServerId))
+      if (
+        isPageUnderWay ||
+        mediaRef.current.some((item) => !memberIds.has(item.mediaServerId))
+      ) {
+        await refresh()
+        resetSelection()
+        setListResets((resets) => resets + 1)
+      }
+    } catch {
+      // The list stays as it is.
+    }
   })
 
   const handleSortChange = (nextSortValue: string) => {
@@ -184,6 +212,8 @@ const CollectionMediaPage = () => {
         actionsClassName="justify-center sm:justify-start"
         actions={
           <MediaSelectionActions
+            // Closes its dialog, whose picks are gone.
+            key={listResets}
             selectionMode={selectionMode}
             onToggleSelectionMode={toggleSelectionMode}
             selectedIds={selectedIds}

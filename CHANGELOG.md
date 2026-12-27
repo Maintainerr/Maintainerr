@@ -1,3 +1,41 @@
+# [3.35.0](https://github.com/Maintainerr/Maintainerr/compare/v3.34.0...v3.35.0) (2026-12-27)
+
+
+## Highlights
+- Add media details view showing file size, file count, and path (#4316).
+- Enhance watch statistics to show all viewers and total watch time, with unplayed items sorted first (#4313).
+- Add total watch time rule property for Tautulli, Tracearr, and Streamystats (#4314).
+
+## Features
+- Add "Handle Collection" button to collection pages to trigger immediate processing (#4315).
+- Add support for qBittorrent authentication using API keys (#4284).
+
+## Fixes
+- Fix Sportarr and Sonarr actions to respect current media server matches rather than stale IDs (#4406, #4405).
+- Fix Emby rule handling for test media, air dates, and year parsing (#4404, #4383).
+- Fix collection management to prevent cross-contamination between rule groups (#4394, #4392).
+- Fix shared collection handling to prevent unauthorized item adoption (#4391, #4388).
+- Fix rule group editing logic for AND/OR sections and drag-and-drop saving (#4353, #4352).
+- Fix rule group media type persistence and API update handling (#4354, #4370).
+- Fix UI issues with clipboard copying and list page retries (#4393, #4359).
+- Fix collection sorting and link navigation (#4349, #4357).
+- Fix exclusion handling when media server IDs change or users are deleted (#4312, #4319).
+- Fix Plex watchlist reading and URL host parsing (#4257, #4323).
+- Fix Jellyfin startup connection checks and collection updates (#4324, #4326).
+- Fix settings persistence for API updates and URL path casing (#4308, #4305).
+- Fix Docker image Node.js vulnerability (CVE-2026-143945) (#4310).
+- Fix various minor bugs in rule execution, logging, and UI state (#4373, #4371).
+
+## Database migrations
+- Add `tmdbId` and `path` columns to the `exclusion` table.
+
+## Dependencies
+- Update 71 dependencies including TypeScript, Vite, and React-related packages.
+
+## New Contributors
+* @komachi made their first contribution in https://github.com/Maintainerr/Maintainerr/pull/4284
+* @v3DJG6GL made their first contribution in https://github.com/Maintainerr/Maintainerr/pull/4314
+
 # [3.34.0](https://github.com/Maintainerr/Maintainerr/compare/v3.33.0...v3.34.0) (2026-12-09)
 
 

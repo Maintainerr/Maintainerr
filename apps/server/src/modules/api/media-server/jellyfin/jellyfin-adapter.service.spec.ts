@@ -1030,6 +1030,18 @@ describe('JellyfinAdapterService', () => {
       expect(jellyfinCacheMocks.data.set).not.toHaveBeenCalled();
     });
 
+    it('reads past the cache and leaves it as it is when asked for a fresh copy', async () => {
+      jellyfinCacheMocks.data.get.mockReturnValue({
+        id: 'series-1',
+        title: 'Was',
+      });
+
+      await expect(
+        service.getMetadata('series-1', { fresh: true }),
+      ).resolves.toMatchObject({ title: 'A Show' });
+      expect(jellyfinCacheMocks.data.set).not.toHaveBeenCalled();
+    });
+
     it('drops the item entry on resetMetadataCache', async () => {
       jellyfinCacheMocks.data.keys.mockReturnValue([
         'jellyfin:metadata:item-1',
