@@ -175,7 +175,9 @@ const JobSettings = () => {
     ) {
       try {
         setOverlayPending(true)
-        const [, overlayUpdated] = await Promise.all([
+        // Save is free again once both are done: one still under way could
+        // overwrite what is saved next.
+        const [settingsSave, overlaySave] = await Promise.allSettled([
           updateSettings({
             collection_handler_job_cron: normalizedCollectionHandlerCron,
             rules_handler_job_cron: normalizedRuleHandlerCron,
@@ -184,14 +186,19 @@ const JobSettings = () => {
             cronSchedule: normalizedOverlayHandlerCron || null,
           }),
         ])
+        if (
+          settingsSave.status === 'rejected' ||
+          overlaySave.status === 'rejected'
+        ) {
+          showUpdateError()
+          return
+        }
         reset({
           collection_handler_job_cron: normalizedCollectionHandlerCron,
           rules_handler_job_cron: normalizedRuleHandlerCron,
-          overlay_handler_job_cron: overlayUpdated?.cronSchedule ?? '',
+          overlay_handler_job_cron: overlaySave.value?.cronSchedule ?? '',
         })
         showUpdated()
-      } catch {
-        showUpdateError()
       } finally {
         setOverlayPending(false)
       }
