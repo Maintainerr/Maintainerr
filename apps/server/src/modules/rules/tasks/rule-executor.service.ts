@@ -27,6 +27,7 @@ import { RecentlyHandledMediaService } from '../../collections/recently-handled-
 import {
   CollectionMediaAddedDto,
   CollectionMediaRemovedDto,
+  RuleGroupExecutedDto,
   RuleHandlerFailedDto,
 } from '../../events/events.dto';
 import { ServarrTagService } from '../../actions/servarr-tag.service';
@@ -209,6 +210,7 @@ export class RuleExecutorService {
 
     let failedPayload: RuleHandlerFailedDto | undefined;
     let result: RuleExecutionResult = { status: 'success' };
+    const membersBefore = await this.getMemberIds(ruleGroup);
 
     try {
       abortSignal.throwIfAborted();
@@ -483,7 +485,51 @@ export class RuleExecutorService {
       );
     }
 
+    await this.reportExecution(ruleGroup, result.status, membersBefore);
+
     return result;
+  }
+
+  private async getMemberIds(
+    ruleGroup: RuleGroupDto,
+  ): Promise<Set<string> | undefined> {
+    return ruleGroup.collection?.id
+      ? await this.collectionService.getCollectionMediaServerIds(
+          ruleGroup.collection.id,
+        )
+      : undefined;
+  }
+
+  /**
+   * Compares the members before and after instead of counting what the rule
+   * changed, so items the media server sync added or dropped are included.
+   */
+  private async reportExecution(
+    ruleGroup: RuleGroupDto,
+    status: RuleGroupExecutedDto['status'],
+    before: Set<string> | undefined,
+  ): Promise<void> {
+    const after = await this.getMemberIds(ruleGroup);
+    const collection = ruleGroup.collection;
+
+    this.eventEmitter.emit(
+      MaintainerrEvent.RuleGroup_Executed,
+      new RuleGroupExecutedDto(
+        ruleGroup.name,
+        status,
+        ruleGroup.notifications?.map((notification) => notification.id) ?? [],
+        collection?.manualCollection
+          ? collection.manualCollectionName
+          : collection?.title,
+        collection?.arrAction,
+        before &&
+          after && {
+            added: [...after].filter((id) => !before.has(id)).length,
+            removed: [...before].filter((id) => !after.has(id)).length,
+            total: after.size,
+          },
+      ),
+    );
   }
 
   private async syncManualMediaServerToCollectionDB(

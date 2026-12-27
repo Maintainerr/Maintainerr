@@ -3,6 +3,7 @@ import {
   MaintainerrEvent,
   MediaServerFeature,
   MediaServerType,
+  ServarrAction,
   supportsFeature as serverSupportsFeature,
 } from '@maintainerr/contracts';
 import { EventEmitter2 } from '@nestjs/event-emitter';
@@ -88,6 +89,9 @@ describe('RuleExecutorService', () => {
           manualMembershipSource: null,
         },
       ]),
+      getCollectionMediaServerIds: jest
+        .fn()
+        .mockResolvedValue(new Set<string>()),
       setCollectionMediaRuleEvaluationFailed: jest
         .fn()
         .mockResolvedValue(undefined),
@@ -327,6 +331,51 @@ describe('RuleExecutorService', () => {
       }),
     );
   });
+
+  it.each([
+    ['success', new AbortController().signal],
+    ['aborted', AbortSignal.abort()],
+  ])(
+    'reports the membership change of a run that ended as %s',
+    async (status, abortSignal) => {
+      const { service, rulesService, collectionService, eventEmitter } =
+        createService(MediaServerType.PLEX);
+      const ruleGroup = {
+        id: 10,
+        name: 'Unwatched',
+        isActive: true,
+        libraryId: 'library-1',
+        useRules: true,
+        rules: [],
+        collectionId: 1,
+        collection: {
+          id: 1,
+          title: 'Test Collection',
+          arrAction: ServarrAction.DO_NOTHING,
+        },
+        notifications: [{ id: 4 }],
+      };
+      rulesService.getRuleGroup.mockResolvedValue(ruleGroup as any);
+      rulesService.getRuleGroupById.mockResolvedValue(ruleGroup as any);
+      collectionService.getCollectionMediaServerIds
+        .mockResolvedValueOnce(new Set(['kept', 'dropped']))
+        .mockResolvedValueOnce(new Set(['kept', 'new-1', 'new-2']));
+
+      await service.executeForRuleGroups(10, abortSignal);
+
+      expect(eventEmitter.emit).toHaveBeenCalledWith(
+        MaintainerrEvent.RuleGroup_Executed,
+        {
+          name: 'Unwatched',
+          status,
+          notificationIds: [4],
+          collectionName: 'Test Collection',
+          action: ServarrAction.DO_NOTHING,
+          members: { added: 2, removed: 1, total: 3 },
+        },
+      );
+    },
+  );
 
   it('prefetches Tracearr history once for a rule group that uses Tracearr', async () => {
     const { service, rulesService, tracearrApi } = createService(

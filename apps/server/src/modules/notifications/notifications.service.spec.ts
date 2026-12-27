@@ -1,9 +1,10 @@
-import { MaintainerrEvent } from '@maintainerr/contracts';
+import { MaintainerrEvent, ServarrAction } from '@maintainerr/contracts';
 import { ServiceUnavailableException } from '@nestjs/common';
 import { createMediaItem, createMockLogger } from '../../../test/utils/data';
 import {
   CollectionMediaAddedDto,
   CollectionMediaRemovedDto,
+  RuleGroupExecutedDto,
 } from '../events/events.dto';
 import {
   NotificationAgentKey,
@@ -665,6 +666,101 @@ describe('NotificationService', () => {
       await expect(
         service.handleUpdateAvailableNotification('3.18.0', '3.19.0'),
       ).resolves.toBe(false);
+    });
+  });
+
+  describe('rule run finished notification', () => {
+    const agentFor = (
+      id: number,
+      types = [NotificationType.RULE_RUN_FINISHED],
+    ) => ({
+      shouldSend: () => true,
+      getSettings: () => ({ types }),
+      getNotification: () => ({ id }),
+      send: jest.fn().mockResolvedValue('Success'),
+    });
+
+    const run = (
+      service: NotificationService,
+      executions: RuleGroupExecutedDto[],
+    ) => {
+      const setQueue = (processingQueue: boolean) =>
+        (service as any).ruleQueueStatusChanged({ data: { processingQueue } });
+      setQueue(true);
+      for (const execution of executions) {
+        (service as any).ruleGroupExecuted(execution);
+      }
+      setQueue(false);
+    };
+
+    const movies = new RuleGroupExecutedDto(
+      'Movies $& rule',
+      'success',
+      [1, 2],
+      'Old movies',
+      ServarrAction.DO_NOTHING,
+      { added: 0, removed: 0, total: 12 },
+    );
+    const shows = new RuleGroupExecutedDto(
+      'Shows rule',
+      'failed',
+      [1],
+      'Old shows',
+      ServarrAction.DELETE,
+      { added: 3, removed: 1, total: 5 },
+    );
+
+    it('sends each agent one summary of the rule groups it is connected to', () => {
+      const { service } = createService();
+      const both = agentFor(1);
+      const moviesOnly = agentFor(2);
+      const unconnected = agentFor(3);
+      const unsubscribed = agentFor(1, [NotificationType.MEDIA_HANDLED]);
+      service.registerAgents(
+        [both, moviesOnly, unconnected, unsubscribed] as any,
+        true,
+      );
+
+      run(service, [movies, shows]);
+
+      expect(both.send).toHaveBeenCalledTimes(1);
+      expect(both.send.mock.calls[0][1].message).toBe(
+        '🏁 Rule run finished: 3 added, 1 removed, 1 failed.\n\n' +
+          '* Movies $& rule: 0 added, 0 removed, 12 in the collection (Do nothing) \n' +
+          '* Shows rule: failed, 3 added, 1 removed, 5 in the collection (Delete)',
+      );
+      // Nothing changed for this one, which is exactly what it wants to know.
+      expect(moviesOnly.send).toHaveBeenCalledTimes(1);
+      const payload = moviesOnly.send.mock.calls[0][1];
+      expect(payload.message).toBe(
+        '🏁 Rule run finished: no changes.\n\n' +
+          '* Movies $& rule: 0 added, 0 removed, 12 in the collection (Do nothing)',
+      );
+      const rules = payload.extra.find((e: any) => e.name === 'rules').value;
+      expect(JSON.parse(rules)).toEqual([
+        {
+          name: 'Movies $& rule',
+          collectionName: 'Old movies',
+          status: 'success',
+          action: 'DO_NOTHING',
+          added: 0,
+          removed: 0,
+          total: 12,
+        },
+      ]);
+      expect(unconnected.send).not.toHaveBeenCalled();
+      expect(unsubscribed.send).not.toHaveBeenCalled();
+    });
+
+    it('sends nothing for a queue that ran no rule, nor repeats the last run', () => {
+      const { service } = createService();
+      const agent = agentFor(1);
+      service.registerAgents([agent as any], true);
+
+      run(service, [movies]);
+      run(service, []);
+
+      expect(agent.send).toHaveBeenCalledTimes(1);
     });
   });
 

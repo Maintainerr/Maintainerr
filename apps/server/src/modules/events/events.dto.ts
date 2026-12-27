@@ -1,6 +1,6 @@
 // The types are split up so future additions to specific events will be easier
 
-import { MediaItem } from '@maintainerr/contracts';
+import { MediaItem, ServarrAction } from '@maintainerr/contracts';
 
 export interface NotificationMediaItem {
   mediaServerId: string;
@@ -15,6 +15,20 @@ export class RuleHandlerFailedDto {
   constructor(
     public collectionName?: string,
     public identifier?: { type: string; value: number },
+  ) {}
+}
+
+/** What one rule group's run did, reported once per queue run. */
+export class RuleGroupExecutedDto {
+  constructor(
+    public name: string,
+    public status: 'success' | 'failed' | 'aborted',
+    // Agents connected to the rule group; only these hear about it.
+    public notificationIds: number[],
+    public collectionName?: string,
+    public action?: ServarrAction,
+    // Absent when the members could not be read.
+    public members?: { added: number; removed: number; total: number },
   ) {}
 }
 
