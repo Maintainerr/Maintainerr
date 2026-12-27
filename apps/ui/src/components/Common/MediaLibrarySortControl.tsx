@@ -2,16 +2,17 @@ import { t as globalT } from '@lingui/core/macro'
 import { useLingui } from '@lingui/react/macro'
 import {
   compareMediaItemsBySort,
+  isTracearrSort,
   type CollectionMediaSortParams,
   type MediaItem,
   type MediaLibrary,
   type MediaLibrarySortKey,
   type MediaLibrarySortParams,
   type MediaSortOrder,
-  type WatchStatsSortField,
-  watchStatsSortFields,
 } from '@maintainerr/contracts'
+import { isAxiosError } from 'axios'
 import { useCallback, useState } from 'react'
+import { toast } from 'react-toastify'
 import { Select } from '../Forms/Select'
 import { SmallLoadingSpinner } from './LoadingSpinner'
 
@@ -178,7 +179,6 @@ const tracearrSortOptions = () =>
 export const getMediaLibrarySortConfig = (
   libraryType?: MediaLibrary['type'],
   includeStudioSort: boolean = false,
-  includeTracearrSorts: boolean = false,
 ): SortConfig<MediaLibrarySortParams> => {
   return {
     defaultValue: defaultOverviewSortValue,
@@ -193,7 +193,7 @@ export const getMediaLibrarySortConfig = (
       }),
       createMediaLibrarySortOption('manual.desc', globalT`Manual Added First`),
       createMediaLibrarySortOption('excluded.desc', globalT`Excluded First`),
-      ...(includeTracearrSorts ? tracearrSortOptions() : []),
+      ...tracearrSortOptions(),
     ],
   }
 }
@@ -202,6 +202,7 @@ export const getCollectionSortConfig = (
   libraryType?: MediaLibrary['type'],
   defaultLabel?: string,
   includeStudioSort: boolean = false,
+  includeTracearrSorts: boolean = false,
 ): SortConfig<MediaLibrarySortParams> => {
   return {
     defaultValue: defaultSortValue,
@@ -211,51 +212,7 @@ export const getCollectionSortConfig = (
         label: defaultLabel ?? globalT`Recently Excluded`,
       },
       ...getMediaLibrarySortOptions(libraryType, { includeStudioSort }),
-    ],
-  }
-}
-
-export interface WatchStatsSortParams {
-  sort: WatchStatsSortField
-  sortOrder: MediaSortOrder
-}
-
-export const isWatchStatsSort = (
-  sortParams: SortParams | undefined,
-): sortParams is WatchStatsSortParams =>
-  (watchStatsSortFields as readonly string[]).includes(sortParams?.sort ?? '')
-
-/**
- * Appends the sorts by Tracearr's totals. Those listings come from the
- * server's watch-stats endpoint instead.
- */
-export const withWatchStatsSortOptions = <TSortParams extends SortParams>(
-  config: SortConfig<TSortParams>,
-  tracearr: boolean,
-): SortConfig<TSortParams | WatchStatsSortParams> => {
-  if (!tracearr) return config
-  // A product name is never translated, so it rides in as a placeholder.
-  const service = 'Tracearr'
-  return {
-    defaultValue: config.defaultValue,
-    options: [
-      ...config.options,
-      createSortOption<WatchStatsSortField>(
-        'tracearrPlays.desc',
-        globalT`Most Played (${service})`,
-      ),
-      createSortOption<WatchStatsSortField>(
-        'tracearrPlays.asc',
-        globalT`Least Played (${service})`,
-      ),
-      createSortOption<WatchStatsSortField>(
-        'tracearrWatchTime.desc',
-        globalT`Most Watch Time (${service})`,
-      ),
-      createSortOption<WatchStatsSortField>(
-        'tracearrWatchTime.asc',
-        globalT`Least Watch Time (${service})`,
-      ),
+      ...(includeTracearrSorts ? tracearrSortOptions() : []),
     ],
   }
 }
@@ -273,6 +230,7 @@ export const getCollectionMediaSortConfig = (
   includeDeleteSoonest: boolean = false,
   includeStudioSort: boolean = false,
   includeStatusSorts: boolean = false,
+  includeTracearrSorts: boolean = false,
 ): SortConfig<CollectionMediaSortParams> => {
   const options = getCollectionSortConfig(
     libraryType,
@@ -322,6 +280,7 @@ export const getCollectionMediaSortConfig = (
             'excluded.desc',
             globalT`Excluded First`,
           ),
+          ...(includeTracearrSorts ? tracearrSortOptions() : []),
         ]
       : resolvedOptions,
   }
@@ -346,11 +305,31 @@ export const sortMediaItems = (
   )
 }
 
+/**
+ * Says so when a sort failed because Tracearr has no history, the server's 502.
+ * The caller leaves the sort then: asking again can mean reading all of it.
+ */
+export const reportMissingTracearrHistory = (
+  sort: string | undefined,
+  error: unknown,
+): boolean => {
+  const isMissing =
+    isTracearrSort(sort) &&
+    isAxiosError(error) &&
+    error.response?.status === 502
+  if (isMissing) {
+    toast.error(globalT`Tracearr has no play history to sort by at the moment.`)
+  }
+  return isMissing
+}
+
 interface MediaLibrarySortControlProps {
   ariaLabel: string
   options: ReadonlyArray<{ value: string; label: string; group?: string }>
   value: string
   onSortChange: (value: string) => void
+  /** Whether to offer the sorts that need a Tracearr, where there are any. */
+  hasTracearr?: boolean
   isLoading?: boolean
 }
 
@@ -398,10 +377,14 @@ export const MediaLibrarySortControl = ({
   options,
   value,
   onSortChange,
+  hasTracearr = false,
   isLoading = false,
 }: MediaLibrarySortControlProps) => {
   const { t } = useLingui()
-  const grouped = options.filter(({ group }) => group)
+  // The chosen one stays when Tracearr goes, as the list stays in its order.
+  const grouped = options.filter(
+    (option) => option.group && (hasTracearr || option.value === value),
+  )
   const renderOption = ({ value, label }: { value: string; label: string }) => (
     <option key={value} value={value}>
       {label}

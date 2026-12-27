@@ -1,4 +1,6 @@
+import { AxiosError, type AxiosResponse } from 'axios'
 import {
+  act,
   fireEvent,
   render,
   screen,
@@ -6,11 +8,15 @@ import {
 } from '../../../../test-utils/render'
 import { toast } from 'react-toastify'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { type ISettings, useSettings } from '../../../../api/settings'
 import { useMediaServerType } from '../../../../hooks/useMediaServerType'
+import { buildQuerySuccessResult } from '../../../../test-utils/queryResults'
 import GetApiHandler from '../../../../utils/ApiHandler'
 import type { ICollection } from '../..'
 import type { MediaActionOutcome } from '../../../Common/MediaActionModal'
 import CollectionExclusions from './index'
+
+vi.mock('../../../../api/settings', () => ({ useSettings: vi.fn() }))
 
 vi.mock('../../../../utils/ApiHandler', () => ({
   default: vi.fn(),
@@ -40,12 +46,6 @@ vi.mock('../../../Common/MediaActionModal', () => ({
 
 vi.mock('../../../../hooks/useMediaServerType', () => ({
   useMediaServerType: vi.fn(),
-}))
-
-let tracearrUrl: string | undefined
-
-vi.mock('../../../../api/settings', () => ({
-  useSettings: () => ({ data: { tracearr_url: tracearrUrl } }),
 }))
 
 vi.mock('react-toastify', () => ({
@@ -117,8 +117,10 @@ describe('CollectionExclusions bulk removal', () => {
   const getApiHandlerMock = vi.mocked(GetApiHandler)
 
   beforeEach(() => {
-    tracearrUrl = undefined
     getApiHandlerMock.mockReset()
+    vi.mocked(useSettings).mockReturnValue(
+      buildQuerySuccessResult({} as ISettings),
+    )
     submittedOutcome = {
       action: 'exclusion-remove',
       succeededIds: [],
@@ -129,8 +131,6 @@ describe('CollectionExclusions bulk removal', () => {
     vi.mocked(useMediaServerType).mockReturnValue({
       mediaServerType: undefined,
     } as unknown as ReturnType<typeof useMediaServerType>)
-    // The paginated list probes one page past the last, so only page 1
-    // carries items.
     getApiHandlerMock.mockImplementation(async (path: string) => ({
       totalSize: 2,
       items: path.includes('/content/1?')
@@ -142,11 +142,7 @@ describe('CollectionExclusions bulk removal', () => {
     }))
   })
 
-  const renderAndSelect = async (mediaServerIds: string[]) => {
-    render(<CollectionExclusions collection={collection} />)
-
-    await waitFor(() => expect(screen.getByText('Item movie-1')).toBeTruthy())
-
+  const openDialog = (mediaServerIds: string[]) => {
     fireEvent.click(screen.getByRole('button', { name: 'Select items' }))
     for (const mediaServerId of mediaServerIds) {
       fireEvent.click(screen.getByTestId(`select-${mediaServerId}`))
@@ -156,6 +152,14 @@ describe('CollectionExclusions bulk removal', () => {
         name: `Add/Exclude selected (${mediaServerIds.length})`,
       }),
     )
+  }
+
+  const renderAndSelect = async (mediaServerIds: string[]) => {
+    render(<CollectionExclusions collection={collection} />)
+
+    await waitFor(() => expect(screen.getByText('Item movie-1')).toBeTruthy())
+
+    openDialog(mediaServerIds)
   }
 
   // As on the media tab: the default kept the sort chosen before it (#2586).
@@ -174,6 +178,8 @@ describe('CollectionExclusions bulk removal', () => {
     }))
     render(<CollectionExclusions collection={collection} />)
     await screen.findByText('Item latest')
+    // Not without a Tracearr to ask.
+    expect(screen.queryByRole('option', { name: /Tracearr/ })).toBeNull()
 
     const sort = screen.getByRole('combobox')
     fireEvent.change(sort, { target: { value: 'title.desc' } })
@@ -183,55 +189,49 @@ describe('CollectionExclusions bulk removal', () => {
     expect(await screen.findByText('Item latest')).toBeTruthy()
   })
 
-  // The server ranks them and puts an exclusion whose item is gone last; the
-  // page keeps that order and still lists it.
-  it('shows the exclusions in the order Tracearr ranks them', async () => {
-    tracearrUrl = 'http://tracearr:3000'
-    getApiHandlerMock.mockImplementation(async (path: string) => {
-      if (path.startsWith('/collections/exclusions/')) {
-        return {
-          totalSize: 2,
-          items: path.includes('/content/1?')
-            ? [buildExclusion(11, 'a', 5), buildExclusion(12, 'b', 5)]
-            : [],
-        }
-      }
-      if (
-        path ===
-        '/watch-stats/collections/42/exclusions/1?size=30&sort=tracearrPlays&sortOrder=desc'
-      ) {
-        return {
-          totalSize: 3,
-          items: [
-            buildExclusion(12, 'b', 5),
-            buildExclusion(11, 'a', 5),
-            {
-              id: 13,
-              mediaServerId: 'gone-1',
-              ruleGroupId: 5,
-              parent: 0,
-              type: 'movie',
-              path: '/movies/Gone (2020)/Gone (2020).mkv',
-            },
-          ],
-        }
-      }
-      return { totalSize: 3, items: [] }
-    })
-    render(<CollectionExclusions collection={collection} />)
-    await screen.findByText('Item a')
-
-    fireEvent.change(screen.getByRole('combobox'), {
-      target: { value: 'tracearrPlays.desc' },
-    })
-
-    await waitFor(() =>
-      expect(
-        [...screen.getByTestId('exclusion-items').children].map(
-          (row) => row.firstChild?.textContent,
-        ),
-      ).toEqual(['Item b', 'Item a', 'Gone (2020).mkv']),
+  it('lists them in the order Tracearr gives, and as before without a history', async () => {
+    vi.mocked(useSettings).mockReturnValue(
+      buildQuerySuccessResult({
+        tracearr_url: 'http://tracearr.local',
+        tracearr_api_key: 'key',
+      } as ISettings),
     )
+    let fail: (error: unknown) => void
+    getApiHandlerMock.mockImplementation(async (path: string) => {
+      const ranked = path.includes('sort=tracearrPlays&sortOrder=asc')
+      return path.includes('/content/1?')
+        ? {
+            totalSize: ranked ? 60 : 2,
+            items: (ranked ? ['b', 'a'] : ['a', 'b']).map((id, index) =>
+              buildExclusion(index, id, 5),
+            ),
+          }
+        : new Promise((_, reject) => (fail = reject))
+    })
+    const shown = () =>
+      [...screen.getByTestId('exclusion-items').children].map(
+        (item) => item.firstChild?.textContent,
+      )
+    render(<CollectionExclusions collection={collection} />)
+    await waitFor(() => expect(shown()).toEqual(['Item a', 'Item b']))
+
+    const sort = screen.getByRole<HTMLSelectElement>('combobox')
+    fireEvent.change(sort, { target: { value: 'tracearrPlays.asc' } })
+    await waitFor(() => expect(shown()).toEqual(['Item b', 'Item a']))
+    openDialog(['b'])
+    expect(screen.getByTestId('media-action-submit')).toBeTruthy()
+
+    await act(async () =>
+      fail(
+        new AxiosError('', undefined, undefined, undefined, {
+          status: 502,
+        } as AxiosResponse),
+      ),
+    )
+
+    await waitFor(() => expect(shown()).toEqual(['Item a', 'Item b']))
+    expect(sort.value).toBe('')
+    expect(screen.queryByTestId('media-action-submit')).toBeNull()
   })
 
   // #4255: an exclusion whose movie is gone comes without media data.

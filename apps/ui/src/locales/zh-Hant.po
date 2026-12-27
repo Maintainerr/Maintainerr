@@ -4339,7 +4339,7 @@ msgstr "收藏集媒體總數"
 msgid "Total size not reported by this instance - only free space is accurate."
 msgstr "此執行個體未回報總容量，只有可用空間數值可靠。"
 
-#: src/components/Overview/index.tsx
+#: src/components/Common/MediaLibrarySortControl.tsx
 msgid "Tracearr has no play history to sort by at the moment."
 msgstr ""
 

@@ -45,6 +45,11 @@ const MediaSelectionActions = ({
 }: MediaSelectionActionsProps) => {
   const [modalOpen, setModalOpen] = useState(false)
   const selectedCount = selectedIds.size
+  // A list that changed under the dialog took its picks along: it would go on
+  // for no item at all.
+  if (modalOpen && selectedCount === 0) {
+    setModalOpen(false)
+  }
   // A collection takes one media type. Read it off the picked items rather than
   // the page: an exclusion list carries parent-type rows and search results
   // span types, so neither can be assumed from where the selection was made.
