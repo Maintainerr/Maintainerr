@@ -2343,13 +2343,18 @@ export class JellyfinAdapterService implements IMediaServerService {
     }
   }
 
-  async getCollectionChildren(collectionId: string): Promise<MediaItem[]> {
+  async getCollectionChildren(
+    collectionId: string,
+    { fresh, abortSignal }: MediaServerReadOptions = {},
+  ): Promise<MediaItem[]> {
     if (!this.api) {
       throw new Error('Jellyfin API not initialized');
     }
 
     const cacheKey = `${JELLYFIN_CACHE_KEYS.COLLECTIONS}:children:${collectionId}`;
-    let allCollectionChildren = this.cache.data.get<MediaItem[]>(cacheKey);
+    let allCollectionChildren = fresh
+      ? undefined
+      : this.cache.data.get<MediaItem[]>(cacheKey);
 
     if (!allCollectionChildren) {
       allCollectionChildren = [];
@@ -2363,20 +2368,23 @@ export class JellyfinAdapterService implements IMediaServerService {
         const response = await this.retryLibraryRequestOnce(
           `get Jellyfin collection children for ${collectionId}`,
           async () =>
-            await getLibraryApi(this.api!).getItems({
-              userId,
-              parentId: collectionId,
-              fields: [
-                ItemFields.ProviderIds,
-                ItemFields.Path,
-                ItemFields.DateCreated,
-                // Collection grids are sorted Maintainerr-side, so studio
-                // ordering needs the field on every hydrated child.
-                ItemFields.Studios,
-              ],
-              enableUserData: true,
-              recursive: false,
-            }),
+            await getLibraryApi(this.api!).getItems(
+              {
+                userId,
+                parentId: collectionId,
+                fields: [
+                  ItemFields.ProviderIds,
+                  ItemFields.Path,
+                  ItemFields.DateCreated,
+                  // Collection grids are sorted Maintainerr-side, so studio
+                  // ordering needs the field on every hydrated child.
+                  ItemFields.Studios,
+                ],
+                enableUserData: true,
+                recursive: false,
+              },
+              { signal: abortSignal },
+            ),
         );
 
         // If parentId approach returns nothing, try recursive search
@@ -2384,24 +2392,27 @@ export class JellyfinAdapterService implements IMediaServerService {
           const itemsResponse = await this.retryLibraryRequestOnce(
             `get Jellyfin collection children recursively for ${collectionId}`,
             async () =>
-              await getLibraryApi(this.api!).getItems({
-                userId,
-                parentId: collectionId,
-                recursive: true,
-                includeItemTypes: [
-                  BaseItemKind.Movie,
-                  BaseItemKind.Series,
-                  BaseItemKind.Season,
-                  BaseItemKind.Episode,
-                ],
-                fields: [
-                  ItemFields.ProviderIds,
-                  ItemFields.Path,
-                  ItemFields.DateCreated,
-                  ItemFields.Studios,
-                ],
-                enableUserData: true,
-              }),
+              await getLibraryApi(this.api!).getItems(
+                {
+                  userId,
+                  parentId: collectionId,
+                  recursive: true,
+                  includeItemTypes: [
+                    BaseItemKind.Movie,
+                    BaseItemKind.Series,
+                    BaseItemKind.Season,
+                    BaseItemKind.Episode,
+                  ],
+                  fields: [
+                    ItemFields.ProviderIds,
+                    ItemFields.Path,
+                    ItemFields.DateCreated,
+                    ItemFields.Studios,
+                  ],
+                  enableUserData: true,
+                },
+                { signal: abortSignal },
+              ),
           );
 
           if (itemsResponse.data.Items?.length) {
@@ -2418,6 +2429,7 @@ export class JellyfinAdapterService implements IMediaServerService {
         // Skip caching empty results: Jellyfin may briefly return [] for a
         // freshly-created collection while indexing.
         if (
+          !fresh &&
           allCollectionChildren.length > 0 &&
           changesBeforeRead === this.collectionChanges
         ) {
@@ -2428,6 +2440,8 @@ export class JellyfinAdapterService implements IMediaServerService {
           );
         }
       } catch (error) {
+        // A stopped read, not a failed one.
+        abortSignal?.throwIfAborted();
         if (
           isAxiosError(error) &&
           (error.response?.status === 400 || error.response?.status === 404)

@@ -2554,6 +2554,7 @@ describe('JellyfinAdapterService', () => {
           fields: expect.arrayContaining(['Studios']),
           recursive: false,
         }),
+        expect.anything(),
       );
       expect(jellyfinApiMocks.getItems).toHaveBeenNthCalledWith(
         2,
@@ -2561,6 +2562,7 @@ describe('JellyfinAdapterService', () => {
           fields: expect.arrayContaining(['Studios']),
           recursive: true,
         }),
+        expect.anything(),
       );
     });
 
@@ -2945,6 +2947,46 @@ describe('JellyfinAdapterService', () => {
           'jellyfin:collections:children:collection-1',
         );
       });
+
+      it('reads the children past the cache and leaves it as it is when asked to', async () => {
+        jellyfinApiMocks.getItems.mockResolvedValueOnce({
+          data: { Items: [{ Id: 'item-1', Type: 'Movie' }] },
+        });
+
+        const key = 'jellyfin:collections:children:collection-1';
+
+        const children = await service.getCollectionChildren('collection-1', {
+          fresh: true,
+        });
+
+        expect(children.map((child) => child.id)).toEqual(['item-1']);
+        const { get, set } = jellyfinCacheMocks.data;
+        expect([...get.mock.calls, ...set.mock.calls].flat()).not.toContain(
+          key,
+        );
+      });
+
+      it.each([1, 2])(
+        'stops reading the children during request %i when asked to',
+        async (during) => {
+          const stop = new AbortController();
+          const { getItems } = jellyfinApiMocks;
+          getItems.mockImplementation(
+            async (_query: unknown, options?: { signal?: AbortSignal }) => {
+              if (getItems.mock.calls.length === during) stop.abort();
+              options?.signal?.throwIfAborted();
+              return { data: { Items: [] } };
+            },
+          );
+
+          await expect(
+            service.getCollectionChildren('collection-1', {
+              abortSignal: stop.signal,
+            }),
+          ).rejects.toThrow('aborted');
+          expect(getItems).toHaveBeenCalledTimes(during);
+        },
+      );
 
       it('does not cache a children read that a removal overtook', async () => {
         type ItemsResponse = {
