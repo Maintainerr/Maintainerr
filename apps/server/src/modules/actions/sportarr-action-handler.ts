@@ -14,7 +14,10 @@ import {
 import { ServarrService } from '../api/servarr-api/servarr.service';
 import { Collection } from '../collections/entities/collection.entities';
 import { CollectionMedia } from '../collections/entities/collection_media.entities';
-import { ServarrAction } from '../collections/interfaces/collection.interface';
+import {
+  CheckedItem,
+  ServarrAction,
+} from '../collections/interfaces/collection.interface';
 import { MaintainerrLogger } from '../logging/logs.service';
 import { SettingsDataService } from '../settings/settings-data.service';
 
@@ -43,22 +46,25 @@ export class SportarrActionHandler {
   public async handleAction(
     collection: Collection,
     media: CollectionMedia,
+    checked?: CheckedItem,
   ): Promise<boolean> {
     const mediaServer = await this.mediaServerFactory.getService();
     const client = await this.servarrApi.getSportarrApiClient(
       collection.sportarrSettingsId,
     );
 
-    const mediaData = await mediaServer.getMetadata(media.mediaServerId);
+    const mediaData = checked
+      ? checked.item
+      : await mediaServer.getMetadata(media.mediaServerId);
 
     // Resolve the league from the ids Sportarr stamps on the show (its own
     // sportarr namespace, or the older tvdb alias), so follow a season/episode
     // member up to its show. Only season/episode items walk up: on Jellyfin/Emby
     // a show's own parent is the id-less library folder (the #3065 trap). No
     // fuzzy matching - it is an exact id lookup.
-    let show = mediaData;
-    if (mediaData?.type === 'season' || mediaData?.type === 'episode') {
-      const showId = mediaData.grandparentId ?? mediaData.parentId;
+    let show = checked ? checked.show : mediaData;
+    if (show?.type === 'season' || show?.type === 'episode') {
+      const showId = show.grandparentId ?? show.parentId;
       show = showId ? await mediaServer.getMetadata(showId) : undefined;
     }
     // The alias stored when the member joined names the former league once the

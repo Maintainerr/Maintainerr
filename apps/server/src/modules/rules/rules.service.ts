@@ -2705,6 +2705,9 @@ export class RulesService {
     // flush caches
     const mediaServer = await this.getMediaServer();
     mediaServer.resetMetadataCache(mediaId);
+    // Emby's reset keeps other items. An action takes the series from the show
+    // and the number from the item, so a former show must not outlive the test.
+    cacheManager.getCache('emby').data.flushAll();
     cacheManager.getCache('seerr').data.flushAll();
     // Drop the run-scoped Seerr request index too, so a single-item test rebuilds
     // it from a fresh /request sweep and agrees with a full run (#3152).

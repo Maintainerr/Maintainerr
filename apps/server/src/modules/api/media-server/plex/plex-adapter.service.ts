@@ -218,7 +218,7 @@ export class PlexAdapterService implements IMediaServerService {
     itemId: string,
     readOptions: MediaServerReadOptions = {},
   ): Promise<MediaItem | undefined> {
-    const metadata = await (readOptions.trashState
+    const metadata = await (readOptions.trashState || readOptions.fresh
       ? this.plexApi.getMetadata(itemId, false)
       : this.plexApi.getMetadata(itemId));
     if (!metadata) return undefined;
