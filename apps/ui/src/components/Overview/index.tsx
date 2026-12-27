@@ -1,16 +1,10 @@
-import { t as globalT } from '@lingui/core/macro'
 import { useLingui } from '@lingui/react/macro'
 import type {
   MediaItem,
   MediaLibrary,
   MediaLibrarySortParams,
 } from '@maintainerr/contracts'
-import {
-  isTracearrSort,
-  MediaServerFeature,
-  supportsFeature,
-} from '@maintainerr/contracts'
-import { isAxiosError } from 'axios'
+import { MediaServerFeature, supportsFeature } from '@maintainerr/contracts'
 import {
   useCallback,
   use,
@@ -20,13 +14,12 @@ import {
   useRef,
   useState,
 } from 'react'
-import { toast } from 'react-toastify'
-import { useSettings } from '../../api/settings'
 import SearchContext from '../../contexts/search-context'
 import useLibrarySelection from '../../hooks/useLibrarySelection'
 import useMediaSelection from '../../hooks/useMediaSelection'
 import { useMediaServerType } from '../../hooks/useMediaServerType'
 import { useRequestGeneration } from '../../hooks/useRequestGeneration'
+import { useTracearrConfigured } from '../../hooks/useTracearrConfigured'
 import { reportBulkOutcome } from '../../utils/bulkOutcome'
 import GetApiHandler from '../../utils/ApiHandler'
 import { waitAfterFailedPage } from '../../utils/uiBehavior'
@@ -38,6 +31,7 @@ import PageControlRow from '../Common/PageControlRow'
 import {
   getMediaLibrarySortConfig,
   MediaLibrarySortControl,
+  reportMissingTracearrHistory,
   sortMediaItems,
   useMediaLibrarySort,
 } from '../Common/MediaLibrarySortControl'
@@ -140,20 +134,12 @@ const Overview = () => {
     mediaServerType,
     MediaServerFeature.LIBRARY_STUDIO_SORT,
   )
-  const { data: settings } = useSettings()
+  const usesTracearr = useTracearrConfigured()
   // Not before a library is known, which the start page finds and cannot sort.
-  const canSortByTracearr =
-    !!effectiveSelectedLibraryId &&
-    !!settings?.tracearr_url &&
-    !!settings.tracearr_api_key
+  const canSortByTracearr = !!effectiveSelectedLibraryId && usesTracearr
   const sortConfig = useMemo(
-    () =>
-      getMediaLibrarySortConfig(
-        currentLibraryType,
-        supportsStudioSort,
-        canSortByTracearr,
-      ),
-    [currentLibraryType, supportsStudioSort, canSortByTracearr],
+    () => getMediaLibrarySortConfig(currentLibraryType, supportsStudioSort),
+    [currentLibraryType, supportsStudioSort],
   )
   const { sortValue, sortParams, onSortChange, resetSort } =
     useMediaLibrarySort(sortConfig)
@@ -314,16 +300,7 @@ const Overview = () => {
           setFetching(false)
         }
       } catch (error) {
-        // 502 is Tracearr without a history. Not asked again, as that can mean
-        // reading all of it.
-        if (
-          isTracearrSort(requestSortParams?.sort) &&
-          isAxiosError(error) &&
-          error.response?.status === 502
-        ) {
-          toast.error(
-            globalT`Tracearr has no play history to sort by at the moment.`,
-          )
+        if (reportMissingTracearrHistory(requestSortParams?.sort, error)) {
           setFetching(false)
           void fetchPage(libraryId, resetSort(), {
             replaceExisting: true,
@@ -671,6 +648,7 @@ const Overview = () => {
                   ariaLabel={t`Sort overview items`}
                   options={sortConfig.options}
                   value={sortValue}
+                  hasTracearr={canSortByTracearr}
                   onSortChange={handleSortChange}
                   isLoading={showRefreshing}
                 />

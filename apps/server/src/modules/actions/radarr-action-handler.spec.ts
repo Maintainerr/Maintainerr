@@ -3,6 +3,7 @@ import { TestBed } from '@suites/unit';
 import {
   createCollection,
   createCollectionMedia,
+  createMediaItem,
   createRadarrMovie,
 } from '../../../test/utils/data';
 import {
@@ -81,6 +82,28 @@ describe('RadarrActionHandler', () => {
       metadataService.resolveLookupCandidatesForService,
     ).toHaveBeenCalled();
     validateNoRadarrActionsTaken(mockedRadarrApi);
+  });
+
+  it('goes by the movie that was checked', async () => {
+    const collection = createCollection({
+      arrAction: ServarrAction.DELETE,
+      radarrSettingsId: 1,
+      type: 'movie',
+    });
+    const media = createCollectionMedia(collection, { tmdbId: 1 });
+    const item = createMediaItem({ type: 'movie' });
+    const radarr = mockRadarrApi(servarrService, logger);
+    jest
+      .spyOn(radarr, 'getMovieByTmdbId')
+      .mockImplementation(async (id) => createRadarrMovie({ id }));
+    metadataService.resolveLookupCandidatesForService.mockImplementation(
+      async (source) => [{ providerKey: 'tmdb', id: source === item ? 2 : 1 }],
+    );
+
+    const both = { item, show: item };
+    await radarrActionHandler.handleAction(collection, media, undefined, both);
+
+    expect(jest.mocked(radarr.deleteMovie).mock.lastCall?.[0]).toBe(2);
   });
 
   it('should do nothing when movie cannot be found and action is UNMONITOR', async () => {

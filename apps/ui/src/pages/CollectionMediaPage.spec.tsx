@@ -1,9 +1,13 @@
-import { fireEvent, render, screen, waitFor } from '../test-utils/render'
+import { AxiosError, type AxiosResponse } from 'axios'
+import type { ReactElement } from 'react'
+import { act, fireEvent, render, screen, waitFor } from '../test-utils/render'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { toast } from 'react-toastify'
+import { type ISettings, useSettings } from '../api/settings'
 import type { ICollection } from '../components/Collection'
 import type { MediaActionOutcome } from '../components/Common/MediaActionModal'
 import { useMediaServerType } from '../hooks/useMediaServerType'
+import { buildQuerySuccessResult } from '../test-utils/queryResults'
 import GetApiHandler from '../utils/ApiHandler'
 import CollectionMediaPage, {
   mapCollectionMediaItemsToMediaData,
@@ -20,6 +24,8 @@ const outletContext = {
   openMediaTestModal: vi.fn(),
 }
 
+vi.mock('../api/settings', () => ({ useSettings: vi.fn() }))
+
 vi.mock('../utils/ApiHandler', () => ({
   default: vi.fn(),
 }))
@@ -31,19 +37,24 @@ let submittedOutcome: MediaActionOutcome = {
   failedIds: [],
 }
 
+let answerAction: (outcome: MediaActionOutcome) => void
+
 vi.mock('../components/Common/MediaActionModal', () => ({
   default: ({
     onSubmitted,
   }: {
     onSubmitted: (outcome: MediaActionOutcome) => void
-  }) => (
-    <button
-      data-testid="media-action-submit"
-      onClick={() => onSubmitted(submittedOutcome)}
-    >
-      Submit
-    </button>
-  ),
+  }) => {
+    answerAction = onSubmitted
+    return (
+      <button
+        data-testid="media-action-submit"
+        onClick={() => onSubmitted(submittedOutcome)}
+      >
+        Submit
+      </button>
+    )
+  },
 }))
 
 vi.mock('../hooks/useMediaServerType', () => ({
@@ -164,11 +175,12 @@ describe('CollectionMediaPage', () => {
       }
       vi.mocked(toast.success).mockReset()
       vi.mocked(toast.error).mockReset()
+      vi.mocked(useSettings).mockReturnValue(
+        buildQuerySuccessResult({} as ISettings),
+      )
       vi.mocked(useMediaServerType).mockReturnValue({
         mediaServerType: undefined,
       } as unknown as ReturnType<typeof useMediaServerType>)
-      // The paginated list probes one page past the last, so only page 1
-      // carries items.
       getApiHandlerMock.mockImplementation(async (path: string) => ({
         totalSize: 2,
         items: path.includes('/content/1?')
@@ -177,11 +189,7 @@ describe('CollectionMediaPage', () => {
       }))
     })
 
-    const selectAndSubmit = async (ids: string[]) => {
-      render(<CollectionMediaPage />)
-
-      await waitFor(() => expect(screen.getByText('Item movie-1')).toBeTruthy())
-
+    const openDialog = (ids: string[]) => {
       fireEvent.click(screen.getByRole('button', { name: 'Select items' }))
       for (const id of ids) {
         fireEvent.click(screen.getByTestId(`select-${id}`))
@@ -191,6 +199,14 @@ describe('CollectionMediaPage', () => {
           name: `Add/Exclude selected (${ids.length})`,
         }),
       )
+    }
+
+    const selectAndSubmit = async (ids: string[]) => {
+      render(<CollectionMediaPage />)
+
+      await waitFor(() => expect(screen.getByText('Item movie-1')).toBeTruthy())
+
+      openDialog(ids)
       fireEvent.click(screen.getByTestId('media-action-submit'))
     }
 
@@ -204,6 +220,8 @@ describe('CollectionMediaPage', () => {
       }))
       render(<CollectionMediaPage />)
       await screen.findByText('Item latest')
+      // Not without a Tracearr to ask.
+      expect(screen.queryByRole('option', { name: /Tracearr/ })).toBeNull()
 
       const sort = screen.getByRole('combobox')
       fireEvent.change(sort, { target: { value: 'title.desc' } })
@@ -211,6 +229,139 @@ describe('CollectionMediaPage', () => {
       fireEvent.change(sort, { target: { value: '' } })
 
       expect(await screen.findByText('Item latest')).toBeTruthy()
+    })
+
+    describe('sorted by Tracearr', () => {
+      const MOST_PLAYED = 'tracearrPlays.desc'
+      const failure = (status: number) =>
+        new AxiosError('', undefined, undefined, undefined, {
+          status,
+        } as AxiosResponse)
+      const noHistory = () => failure(502)
+      const offered = () =>
+        screen
+          .queryAllByRole<HTMLOptionElement>('option', { name: /Tracearr/ })
+          .map((option) => option.value)
+      const shown = () =>
+        [...screen.getByTestId('collection-media-items').children].map(
+          (item) => item.textContent,
+        )
+      const choose = (value: string) =>
+        fireEvent.change(screen.getByRole('combobox'), { target: { value } })
+      const chosen = () => screen.getByRole<HTMLSelectElement>('combobox').value
+      // The default order is a, b; by plays it is b, a.
+      const answer = (byPlays: (path: string) => Promise<unknown>) =>
+        getApiHandlerMock.mockImplementation(async (path: string) =>
+          path.includes('sort=tracearrPlays&sortOrder=desc')
+            ? await byPlays(path)
+            : { totalSize: 2, items: ['a', 'b'].map(buildMediaItem) },
+        )
+      const ranked = async () => ({
+        totalSize: 2,
+        items: ['b', 'a'].map(buildMediaItem),
+      })
+
+      let rerender: (ui: ReactElement) => void
+
+      beforeEach(async () => {
+        vi.mocked(useSettings).mockReturnValue(
+          buildQuerySuccessResult({
+            tracearr_url: 'http://tracearr.local',
+            tracearr_api_key: 'key',
+          } as ISettings),
+        )
+        answer(ranked)
+        rerender = render(<CollectionMediaPage />).rerender
+        await waitFor(() => expect(shown()).toEqual(['Item a', 'Item b']))
+      })
+
+      it('shows the order it gives', async () => {
+        choose(MOST_PLAYED)
+
+        await waitFor(() => expect(shown()).toEqual(['Item b', 'Item a']))
+        expect(chosen()).toBe(MOST_PLAYED)
+      })
+
+      it('goes back to the default order without a history', async () => {
+        answer(() => Promise.reject(noHistory()))
+        choose(MOST_PLAYED)
+
+        await waitFor(() => expect(toast.error).toHaveBeenCalledTimes(1))
+        await waitFor(() => expect(shown()).toEqual(['Item a', 'Item b']))
+        expect(chosen()).toBe('')
+      })
+
+      it.each([
+        ['in another sort without a history', 'title.asc', 502],
+        ['when the server fails in another way', MOST_PLAYED, 500],
+      ])('stays %s', async (_, sort, status) => {
+        getApiHandlerMock.mockRejectedValueOnce(failure(status))
+        choose(sort)
+        await waitFor(() => expect(getApiHandlerMock).toHaveBeenCalledTimes(2))
+        await act(async () => {})
+
+        expect(toast.error).not.toHaveBeenCalled()
+        expect(chosen()).toBe(sort)
+      })
+
+      // Its next page would come in the default order otherwise.
+      it('stays in it when Tracearr is removed meanwhile', async () => {
+        choose(MOST_PLAYED)
+        await waitFor(() => expect(shown()).toEqual(['Item b', 'Item a']))
+
+        vi.mocked(useSettings).mockReturnValue(
+          buildQuerySuccessResult({} as ISettings),
+        )
+        rerender(<CollectionMediaPage />)
+
+        expect(chosen()).toBe(MOST_PLAYED)
+        expect(offered()).toEqual([MOST_PLAYED])
+        choose('')
+        expect(offered()).toEqual([])
+      })
+
+      // The dialog would go on for no item at all.
+      it('closes an open dialog when it goes back after a later page', async () => {
+        let fail: (error: unknown) => void
+        answer(async (path) =>
+          path.includes('/content/1?')
+            ? { ...(await ranked()), totalSize: 60 }
+            : new Promise((_, reject) => (fail = reject)),
+        )
+        choose(MOST_PLAYED)
+        await waitFor(() => expect(shown()).toEqual(['Item b', 'Item a']))
+        openDialog(['b'])
+        expect(screen.getByTestId('media-action-submit')).toBeTruthy()
+
+        await act(async () => fail(noHistory()))
+
+        await waitFor(() => expect(chosen()).toBe(''))
+        expect(screen.queryByTestId('media-action-submit')).toBeNull()
+
+        // Its action may still be under way: that outcome takes the selection
+        // back, so a dialog opened since must not go on with it.
+        const answerEarlier = answerAction
+        openDialog(['a'])
+        act(() => answerEarlier({ ...submittedOutcome, failedIds: ['b'] }))
+        expect(screen.queryByTestId('media-action-submit')).toBeNull()
+      })
+
+      it('stays when a request from before the last choice fails', async () => {
+        let fail: (error: unknown) => void
+        answer(() => new Promise((_, reject) => (fail = reject)))
+        choose(MOST_PLAYED)
+        await waitFor(() => expect(getApiHandlerMock).toHaveBeenCalledTimes(2))
+        choose('title.asc')
+        answer(ranked)
+        choose(MOST_PLAYED)
+        await waitFor(() => expect(shown()).toEqual(['Item b', 'Item a']))
+
+        await act(async () => fail(noHistory()))
+
+        expect(toast.error).not.toHaveBeenCalled()
+        expect(chosen()).toBe(MOST_PLAYED)
+        expect(shown()).toEqual(['Item b', 'Item a'])
+      })
     })
 
     // The item leaves this collection, and the grid holds its own state, so

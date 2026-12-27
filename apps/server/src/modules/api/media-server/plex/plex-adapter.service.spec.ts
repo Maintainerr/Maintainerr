@@ -679,6 +679,20 @@ describe('PlexAdapterService', () => {
   });
 
   describe('getCollectionChildren', () => {
+    it('reads past the cache and leaves it as it is when asked to', async () => {
+      plexApi.getCollectionChildren.mockResolvedValue([
+        createPlexLibraryItem('episode', { ratingKey: 'episode-1' }),
+      ]);
+
+      const children = await service.getCollectionChildren('col123', {
+        fresh: true,
+      });
+
+      expect(children.map((child) => child.id)).toEqual(['episode-1']);
+      expect(plexApi.getCollectionChildren.mock.calls[0][1]).toBe(false);
+      expect(plexApi.getMetadataBatch).not.toHaveBeenCalled();
+    });
+
     it('reads no metadata at all when the listing carries provider ids', async () => {
       plexApi.getCollectionChildren.mockResolvedValue([
         createPlexLibraryItem('movie', {
