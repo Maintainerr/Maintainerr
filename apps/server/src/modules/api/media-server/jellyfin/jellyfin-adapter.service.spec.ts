@@ -3201,6 +3201,21 @@ describe('JellyfinAdapterService', () => {
         await expect(service.itemExists('not-a-guid')).resolves.toBe(false);
       });
 
+      it.each([
+        ['no item list', {}],
+        ['other items', { Items: [{ Id: 'unrelated-item' }] }],
+      ])(
+        'throws when a 200 carries %s, as from a proxy',
+        async (what, data) => {
+          await initializeAdapter();
+          jellyfinApiMocks.getItems.mockResolvedValue({ data });
+
+          await expect(service.itemExists('a'.repeat(32))).rejects.toThrow(
+            what,
+          );
+        },
+      );
+
       // This route answers a missing item with an empty list, and 404 only for
       // a user Jellyfin no longer knows: reading that as "gone" emptied
       // exclusions and collections.

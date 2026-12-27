@@ -1658,6 +1658,18 @@ describe('EmbyAdapterService', () => {
       await expect(service.itemExists('3')).resolves.toBe(expected);
     });
 
+    it.each([
+      ['no item', {}],
+      [
+        'a folder nobody asked for',
+        { Id: '3', Type: 'CollectionFolder', IsFolder: true },
+      ],
+    ])('throws when a 200 carries %s, as from a proxy', async (_name, data) => {
+      http.get.mockResolvedValueOnce({ data });
+
+      await expect(service.itemExists('42')).rejects.toThrow('item 42');
+    });
+
     it('rethrows non-404 errors so overlay revert callers preserve backups', async () => {
       const error = createResponseError(500);
       http.get.mockRejectedValueOnce(error);
