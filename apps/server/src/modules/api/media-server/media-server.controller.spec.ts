@@ -396,6 +396,107 @@ describe('MediaServerController', () => {
       },
     );
 
+    describe('every library as one list', () => {
+      const libraryItems = {
+        movies: [
+          createMediaItem({
+            id: 'alpha',
+            title: 'Alpha',
+            type: 'movie',
+            addedAt: new Date('2026-01-01'),
+          }),
+          createMediaItem({
+            id: 'delta',
+            title: 'Delta',
+            type: 'movie',
+            addedAt: new Date('2026-04-01'),
+          }),
+        ],
+        shows: [
+          createMediaItem({
+            id: 'bravo',
+            title: 'Bravo',
+            type: 'show',
+            addedAt: new Date('2026-03-01'),
+          }),
+          createMediaItem({
+            id: 'charlie',
+            title: 'Charlie',
+            type: 'show',
+            addedAt: new Date('2026-02-01'),
+          }),
+        ],
+      };
+
+      beforeEach(() => {
+        mockMediaServerService.getLibraries.mockResolvedValue([
+          { id: 'movies', title: 'Movies', type: 'movie' },
+          { id: 'shows', title: 'Shows', type: 'show' },
+        ]);
+        mockMediaServerService.getLibraryContents.mockImplementation(
+          async (id: string, options?: { type?: string }) => {
+            // An adapter drops rows of another kind, so the wrong type is empty.
+            const items = libraryItems[id].filter(
+              (item: MediaItem) => item.type === options?.type,
+            );
+            return { items, totalSize: items.length, offset: 0, limit: 250 };
+          },
+        );
+        mediaItemEnrichmentService.enrichItems.mockImplementation(
+          async (items) =>
+            items.map((item) =>
+              item.id === 'delta'
+                ? { ...item, maintainerrExclusionId: 1 }
+                : item,
+            ),
+        );
+      });
+
+      it.each([
+        [undefined, undefined, ['alpha', 'bravo', 'charlie', 'delta']],
+        ['title', 'desc', ['delta', 'charlie', 'bravo', 'alpha']],
+        ['addedAt', 'desc', ['delta', 'bravo', 'charlie', 'alpha']],
+        ['excluded', 'desc', ['delta', 'alpha', 'bravo', 'charlie']],
+      ] as const)(
+        'sorts across them by %s %s',
+        async (sort, order, expected) => {
+          const ids: string[] = [];
+          for (const page of [1, 2]) {
+            const result = await controller.getLibraryContent(
+              'all',
+              page,
+              2,
+              undefined,
+              sort,
+              order,
+            );
+            expect(result.totalSize).toBe(4);
+            ids.push(...result.items.map(({ id }) => id));
+          }
+
+          expect(ids).toEqual(expected);
+        },
+      );
+
+      it('fails when one library cannot be read, instead of leaving it out', async () => {
+        mockMediaServerService.getLibraryContents.mockImplementation(
+          async (id: string) => {
+            if (id === 'shows') throw new Error('unreachable');
+            return {
+              items: libraryItems.movies,
+              totalSize: 2,
+              offset: 0,
+              limit: 250,
+            };
+          },
+        );
+
+        await expect(controller.getLibraryContent('all')).rejects.toThrow(
+          'unreachable',
+        );
+      });
+    });
+
     // A page comes back short when the adapter drops a row of a kind the query
     // did not ask for (#3550), so the next page re-reads the difference.
     it('does not duplicate the overlap after a short page', async () => {

@@ -58,7 +58,16 @@ vi.mock('react-toastify', () => ({
 }))
 
 vi.mock('../Common/LibrarySwitcher', () => ({
-  default: () => null,
+  default: ({
+    onLibraryChange,
+    shouldShowAllOption,
+  }: {
+    onLibraryChange: (libraryId: string) => void
+    shouldShowAllOption?: boolean
+  }) =>
+    shouldShowAllOption ? (
+      <button onClick={() => onLibraryChange('all')}>All libraries</button>
+    ) : null,
 }))
 
 vi.mock('../Common/LoadingSpinner', () => ({
@@ -440,6 +449,52 @@ describe('Overview', () => {
     expect(url.searchParams.get('type')).toBe('show')
     expect(url.searchParams.get('sort')).toBeNull()
     expect(url.searchParams.get('sortOrder')).toBeNull()
+  })
+
+  it('shows every library as one list and stays on it', async () => {
+    libraries = [
+      { id: 'movies-library', title: 'Movies', type: 'movie' } as MediaLibrary,
+      { id: 'shows-library', title: 'Shows', type: 'show' } as MediaLibrary,
+    ]
+    getApiHandlerMock.mockImplementation(async (path: string) => {
+      if (path.startsWith('/media-server/overview/bootstrap?')) {
+        return {
+          libraries,
+          selectedLibraryId: 'movies-library',
+          content: {
+            totalSize: 1,
+            items: [{ id: 'movie', title: 'A Movie', type: 'movie' }],
+          },
+        }
+      }
+      if (path.startsWith('/media-server/library/all/content?')) {
+        return {
+          totalSize: 2,
+          items: [
+            { id: 'movie', title: 'A Movie', type: 'movie' },
+            { id: 'show', title: 'A Show', type: 'show' },
+          ],
+        }
+      }
+      throw new Error(`Unexpected API request: ${path}`)
+    })
+
+    render(
+      <SearchContextProvider>
+        <Overview />
+      </SearchContextProvider>,
+    )
+
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'All libraries' }),
+    )
+
+    expect(await screen.findByText('A Show')).toBeTruthy()
+    expect(screen.getByText('A Movie')).toBeTruthy()
+    // One type would leave the other libraries' items out.
+    const lastPath = getApiHandlerMock.mock.lastCall?.[0] ?? ''
+    expect(lastPath).toContain('/media-server/library/all/content?')
+    expect(lastPath).not.toContain('type=')
   })
 
   it('refetches overview content with explicit title ascending params when switching back', async () => {

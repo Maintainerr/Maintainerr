@@ -55,6 +55,8 @@ const maintainerrServerSortBatchSize = 250;
 const maintainerrServerSortWarnThreshold = 5000;
 // ~2KB per MediaItem in V8 heap. 15,000 items ≈ 60MB with sort copy overhead.
 const maintainerrServerSortHardCap = 15000;
+// Takes the place of a library id to read every library as one list.
+const allLibrariesId = 'all';
 
 interface OverviewBootstrapResult {
   libraries: MediaLibrary[];
@@ -161,7 +163,10 @@ export class MediaServerController {
   ): Promise<PagedResult<MediaItem>> {
     this.assertLibrarySortSupported(mediaServer, sort);
 
-    if (!this.isStatusLibrarySort(sort)) {
+    const readsEveryLibrary = libraryId === allLibrariesId;
+    const sortsByStatus = this.isStatusLibrarySort(sort);
+
+    if (!readsEveryLibrary && !sortsByStatus) {
       const result = await mediaServer.getLibraryContents(libraryId, {
         offset,
         limit,
@@ -176,6 +181,61 @@ export class MediaServerController {
       };
     }
 
+    const libraries = readsEveryLibrary
+      ? await this.getLibrariesOrThrowUnavailable(mediaServer)
+      : [{ id: libraryId, type }];
+    let items: MediaItem[] = [];
+
+    for (const library of libraries) {
+      const maxItems = maintainerrServerSortHardCap - items.length;
+      if (maxItems <= 0) {
+        break;
+      }
+      items = items.concat(
+        await this.readWholeLibrary(
+          mediaServer,
+          library,
+          `${sort ?? 'title'}.${sortOrder ?? 'asc'}`,
+          maxItems,
+        ),
+      );
+    }
+
+    if (readsEveryLibrary) {
+      // Each library comes in title order, and a status sort keeps the incoming
+      // order for ties.
+      items.sort((leftItem, rightItem) =>
+        compareMediaItemsBySort(leftItem, rightItem, 'title', 'asc'),
+      );
+    }
+
+    if (sortsByStatus) {
+      items = await this.enrichItems(
+        isTracearrSort(sort)
+          ? await this.tracearrApiService.withPlayTotals(items)
+          : items,
+      );
+    }
+
+    const sortedItems = [...items].sort((leftItem, rightItem) =>
+      compareMediaItemsBySort(leftItem, rightItem, sort ?? 'title', sortOrder),
+    );
+    const pageItems = sortedItems.slice(offset, offset + limit);
+
+    return {
+      items: sortsByStatus ? pageItems : await this.enrichItems(pageItems),
+      totalSize: sortedItems.length,
+      offset,
+      limit,
+    };
+  }
+
+  private async readWholeLibrary(
+    mediaServer: IMediaServerService,
+    { id: libraryId, type }: { id: string; type?: MediaItemType },
+    sortLabel: string,
+    maxItems: number,
+  ): Promise<MediaItem[]> {
     const allItems: MediaItem[] = [];
     const seenIds = new Set<string>();
     let nextOffset = 0;
@@ -194,7 +254,7 @@ export class MediaServerController {
 
       if (nextOffset === 0 && totalSize > maintainerrServerSortWarnThreshold) {
         this.logger.warn(
-          `Status-sorted library request for ${libraryId} (${sort}.${sortOrder ?? 'asc'}) requires fetching ${totalSize} items before paging.`,
+          `Library request for ${libraryId} sorted by Maintainerr (${sortLabel}) requires fetching ${totalSize} items before paging.`,
         );
       }
 
@@ -221,29 +281,15 @@ export class MediaServerController {
       }
       nextOffset += result.items.length;
 
-      if (allItems.length >= maintainerrServerSortHardCap) {
+      if (allItems.length >= maxItems) {
         this.logger.warn(
-          `Status-sorted library request for ${libraryId} hit the ${maintainerrServerSortHardCap} item cap (library has ${totalSize} items). Results will be partial.`,
+          `Library request for ${libraryId} sorted by Maintainerr hit the ${maintainerrServerSortHardCap} item cap (library has ${totalSize} items). Results will be partial.`,
         );
         break;
       }
     }
 
-    const enrichedItems = await this.enrichItems(
-      isTracearrSort(sort)
-        ? await this.tracearrApiService.withPlayTotals(allItems)
-        : allItems,
-    );
-    const sortedItems = [...enrichedItems].sort((leftItem, rightItem) =>
-      compareMediaItemsBySort(leftItem, rightItem, sort, sortOrder),
-    );
-
-    return {
-      items: sortedItems.slice(offset, offset + limit),
-      totalSize: sortedItems.length,
-      offset,
-      limit,
-    };
+    return allItems.slice(0, maxItems);
   }
 
   private async getLibrariesOrThrowUnavailable(
