@@ -12,6 +12,7 @@ import { MediaServerFactory } from '../../api/media-server/media-server.factory'
 import {
   findPlaysOfOtherCopies,
   getPlaysOfItem,
+  getPlaysWithoutSeason,
   isBeforeHistoryCoverage,
   TracearrApiService,
   TracearrHistoryIndex,
@@ -90,7 +91,7 @@ export class TracearrGetterService {
         ruleGroup,
         historyIndex,
       );
-      const history = getPlaysOfItem(historyIndex, libItem);
+      const history = await this.getHistoryForItem(historyIndex, libItem);
       if (!history) {
         return undefined;
       }
@@ -166,6 +167,27 @@ export class TracearrGetterService {
       this.logger.debug(error);
       return undefined;
     }
+  }
+
+  /**
+   * A play that names no season is this one's when it is of one of its episodes.
+   * Left out, a watched season would read as never watched.
+   */
+  private async getHistoryForItem(
+    historyIndex: TracearrHistoryIndex,
+    libItem: MediaItem,
+  ): Promise<TracearrHistoryItem[] | undefined> {
+    const plays = getPlaysOfItem(historyIndex, libItem);
+    const playsWithoutSeason = getPlaysWithoutSeason(historyIndex, libItem);
+    if (!plays || playsWithoutSeason.length === 0) {
+      return plays;
+    }
+
+    const episodeIds = new Set(await this.tracearrApi.getEpisodeIds(libItem));
+    return [
+      ...plays,
+      ...playsWithoutSeason.filter((play) => episodeIds.has(play.rating_key)),
+    ];
   }
 
   private async getWatchedPercentOverride(
@@ -375,10 +397,10 @@ export class TracearrGetterService {
   }
 
   private getLatestViewedAt(history: TracearrHistoryItem[]): Date | null {
-    const timestamps = history
-      .map((item) => item.stopped_at)
-      .filter((value): value is string => value != null)
-      .map((value) => new Date(value).getTime());
+    // One still playing has no end yet.
+    const timestamps = history.map((item) =>
+      new Date(item.stopped_at ?? item.started_at).getTime(),
+    );
 
     return timestamps.length > 0 ? new Date(Math.max(...timestamps)) : null;
   }
@@ -393,7 +415,8 @@ export class TracearrGetterService {
       (item) => item.season_number != null && item.episode_number != null,
     );
     if (numberedHistory.length === 0) {
-      return null;
+      // Watched, but nothing says which episode is the newest.
+      return undefined;
     }
 
     const ordered = [...numberedHistory].sort((left, right) => {
@@ -403,15 +426,12 @@ export class TracearrGetterService {
       return right.episode_number - left.episode_number;
     });
     const newest = ordered[0];
-    const timestamps = ordered
-      .filter(
+    return this.getLatestViewedAt(
+      ordered.filter(
         (item) =>
           item.season_number === newest.season_number &&
-          item.episode_number === newest.episode_number &&
-          item.stopped_at != null,
-      )
-      .map((item) => new Date(item.stopped_at).getTime());
-
-    return timestamps.length > 0 ? new Date(Math.max(...timestamps)) : null;
+          item.episode_number === newest.episode_number,
+      ),
+    );
   }
 }
