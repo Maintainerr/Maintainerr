@@ -4341,7 +4341,7 @@ msgstr "Total des médias dans les collections"
 msgid "Total size not reported by this instance - only free space is accurate."
 msgstr "La taille totale n'est pas signalée par cette instance - seul l'espace libre est précis."
 
-#: src/components/Overview/index.tsx
+#: src/components/Common/MediaLibrarySortControl.tsx
 msgid "Tracearr has no play history to sort by at the moment."
 msgstr ""
 

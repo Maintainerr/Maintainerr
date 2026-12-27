@@ -20,6 +20,8 @@ interface UseInfinitePaginatedListOptions<TPageItem, TItem> {
   mapPageItems: (items: TPageItem[]) => TItem[]
   onAppendPageItems?: (items: TPageItem[]) => void
   onReset?: () => void
+  /** Not for a page that a reset has made obsolete. */
+  onPageError?: (error: unknown) => void
   scrollThreshold?: number
 }
 
@@ -34,6 +36,7 @@ const useInfinitePaginatedList = <TPageItem, TItem>({
   mapPageItems,
   onAppendPageItems,
   onReset,
+  onPageError,
   scrollThreshold = DEFAULT_INFINITE_SCROLL_THRESHOLD,
 }: UseInfinitePaginatedListOptions<TPageItem, TItem>) => {
   const [data, setData] = useState<TItem[]>([])
@@ -42,6 +45,7 @@ const useInfinitePaginatedList = <TPageItem, TItem>({
   const mapPageItemsRef = useRef(mapPageItems)
   const onAppendPageItemsRef = useRef(onAppendPageItems)
   const onResetRef = useRef(onReset)
+  const onPageErrorRef = useRef(onPageError)
   const fetchAmountRef = useRef(fetchAmount)
   const scrollThresholdRef = useRef(scrollThreshold)
   const pageDataRef = useRef<number>(0)
@@ -83,6 +87,7 @@ const useInfinitePaginatedList = <TPageItem, TItem>({
     mapPageItemsRef.current = mapPageItems
     onAppendPageItemsRef.current = onAppendPageItems
     onResetRef.current = onReset
+    onPageErrorRef.current = onPageError
     fetchAmountRef.current = fetchAmount
     scrollThresholdRef.current = scrollThreshold
   }, [
@@ -91,13 +96,12 @@ const useInfinitePaginatedList = <TPageItem, TItem>({
     mapPageItems,
     onAppendPageItems,
     onReset,
+    onPageError,
     scrollThreshold,
   ])
 
   const canLoadMoreData = useCallback(() => {
-    return (
-      fetchAmountRef.current * (pageDataRef.current - 1) < totalSizeRef.current
-    )
+    return fetchAmountRef.current * pageDataRef.current < totalSizeRef.current
   }, [])
 
   const isNearBottom = useCallback(() => {
@@ -145,7 +149,10 @@ const useInfinitePaginatedList = <TPageItem, TItem>({
         ]
         dataRef.current = nextData
         setData(nextData)
-      } catch {
+      } catch (error) {
+        if (requestGeneration === requestGenerationRef.current) {
+          onPageErrorRef.current?.(error)
+        }
         await waitAfterFailedPage()
       } finally {
         if (requestGeneration === requestGenerationRef.current) {
