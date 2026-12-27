@@ -794,6 +794,32 @@ describe('EmbyAdapterService', () => {
         }),
       );
     });
+
+    // Two pages, and the look-up of the collection that a folder in it asks for.
+    it.each([1, 2, 3])(
+      'stops during request %i when asked to',
+      async (during) => {
+        const stop = new AbortController();
+        http.get.mockImplementation(
+          async (_url: string, options?: { signal?: AbortSignal }) => {
+            if (http.get.mock.calls.length === during) stop.abort();
+            options?.signal?.throwIfAborted();
+            return {
+              data: {
+                Id: 'box-1',
+                Items: [{ Id: '1', Type: 'Folder', IsFolder: true }],
+                TotalRecordCount: 2,
+              },
+            };
+          },
+        );
+
+        await expect(
+          service.getCollectionChildren('box-1', { abortSignal: stop.signal }),
+        ).rejects.toThrow('aborted');
+        expect(http.get).toHaveBeenCalledTimes(during);
+      },
+    );
   });
 
   describe('getCollectionChildren', () => {

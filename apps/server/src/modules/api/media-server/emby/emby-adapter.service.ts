@@ -1462,7 +1462,10 @@ export class EmbyAdapterService implements IMediaServerService {
     }
   }
 
-  async getCollectionChildren(collectionId: string): Promise<MediaItem[]> {
+  async getCollectionChildren(
+    collectionId: string,
+    { abortSignal }: MediaServerReadOptions = {},
+  ): Promise<MediaItem[]> {
     if (!this.http) {
       throw new Error('Emby not initialized');
     }
@@ -1493,6 +1496,7 @@ export class EmbyAdapterService implements IMediaServerService {
             StartIndex: offset,
             EnableTotalRecordCount: true,
           },
+          signal: abortSignal,
         });
 
         const items = data.Items ?? [];
@@ -1508,8 +1512,11 @@ export class EmbyAdapterService implements IMediaServerService {
         throw new Error('The collection no longer exists on Emby');
       }
 
+      abortSignal?.throwIfAborted();
       return children;
     } catch (error) {
+      // A stopped read, not a failed one.
+      abortSignal?.throwIfAborted();
       this.logger.error(
         `Emby getCollectionChildren(${collectionId}) failed: ${formatConnectionFailureMessage(error, 'Connection failed')}`,
       );
