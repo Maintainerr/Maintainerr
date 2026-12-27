@@ -8,8 +8,8 @@ msgstr ""
 "Language: sv\n"
 "Project-Id-Version: \n"
 "Report-Msgid-Bugs-To: \n"
-"PO-Revision-Date: 2026-12-20 20:19+0000\n"
-"Last-Translator: Daniel Nylander <yeagersthlm2@users.noreply.hosted.weblate.org>\n"
+"PO-Revision-Date: 2026-12-27 15:43+0000\n"
+"Last-Translator: bittin1ddc447d824349b2 <bittin1ddc447d824349b2@users.noreply.hosted.weblate.org>\n"
 "Language-Team: Swedish <https://hosted.weblate.org/projects/maintainerr/app/sv/>\n"
 "Plural-Forms: nplurals=2; plural=n != 1;\n"
 
@@ -289,7 +289,7 @@ msgstr "{templateName} (standard)"
 
 #: src/components/Common/MediaCard/MediaModal/StreamystatsStatsPanel/index.tsx
 msgid "{totalEpisodes, plural, one {{watchedEpisodes}/# episode played} other {{watchedEpisodes}/# episodes played}}"
-msgstr ""
+msgstr "{totalEpisodes, plural, one {{watchedEpisodes}/# avsnitt spelat} other {{watchedEpisodes}/# avsnitt spelade}}"
 
 #: src/components/Calendar/index.tsx
 msgid "{totalScheduledCount, plural, one {# scheduled} other {# scheduled}}"
@@ -297,7 +297,7 @@ msgstr "{totalScheduledCount, plural, one {# schemalagd} other {# schemalagda}}"
 
 #: src/components/Common/MediaCard/MediaModal/StreamystatsStatsPanel/index.tsx
 msgid "{totalSeasons, plural, one {{watchedSeasons}/# season started} other {{watchedSeasons}/# seasons started}}"
-msgstr ""
+msgstr "{totalSeasons, plural, one {{watchedSeasons}/# säsong startad} other {{watchedSeasons}/# säsonger startade}}"
 
 #: src/components/Rules/RuleGroup/AddModal/ArrAction/index.tsx
 msgid "{type} server *"
@@ -313,7 +313,7 @@ msgstr "{usedSize} använt av {totalSize}"
 
 #: src/components/Common/MediaCard/MediaModal/WatchStatsPanel/index.tsx
 msgid "{userCount, plural, other {Show all # users}}"
-msgstr ""
+msgstr "{userCount, plural, other {Visa alla # användare}}"
 
 #: src/components/Settings/About/Releases/index.tsx
 msgid "{version} Changelog"
@@ -567,7 +567,7 @@ msgstr "Bilder som utelämnats återställs nästa gång överlagringen körs"
 
 #: src/components/Common/MediaLibrarySortControl.tsx
 msgid "As of the last rule run, or at most a day old"
-msgstr ""
+msgstr "Sedan den senaste regelkörningen, eller som mest ett dygn gammal"
 
 #: src/components/Collection/CollectionDetail/CollectionInfo/index.tsx
 msgid "Ascending"
@@ -575,7 +575,7 @@ msgstr "Stigande"
 
 #: src/components/Common/MediaCard/MediaModal/MediaStoragePanel.tsx
 msgid "At least {amount}"
-msgstr ""
+msgstr "Åtminstonde {amount}"
 
 #: src/components/Login/Plex/index.tsx
 msgid "Authenticate with Plex"
@@ -636,7 +636,7 @@ msgstr "Sortera automatiskt objekten i samlingen på {mediaServerName}. Att stä
 
 #: src/components/Common/MediaCard/MediaModal/WatchStatsPanel/index.tsx
 msgid "Avg. completion"
-msgstr ""
+msgstr "Genomsnittlig slutförandegrad"
 
 #: src/components/OverlayEditor/PropertiesPanel.tsx
 msgid "Background"
@@ -689,7 +689,7 @@ msgstr "nederkant"
 
 #: src/components/Common/MediaCard/MediaModal/MediaStoragePanel.tsx
 msgid "Calculate"
-msgstr ""
+msgstr "Beräkna"
 
 #: src/components/Layout/NavBar/index.tsx
 msgid "Calendar"
@@ -975,7 +975,7 @@ msgstr "Kopierat till urklipp"
 
 #: src/components/Common/MediaCard/MediaModal/MediaStoragePanel.tsx
 msgid "Copy path to clipboard"
-msgstr ""
+msgstr "Kopiera sökväg till urklipp"
 
 #: src/components/Collection/CollectionDetail/TestMediaItem/index.tsx
 msgid "Copy to clipboard"
@@ -1809,7 +1809,7 @@ msgstr "Bilden kunde inte laddas upp"
 
 #: src/components/Common/MediaCard/MediaModal/MediaStoragePanel.tsx
 msgid "Failed, try again"
-msgstr ""
+msgstr "Misslyckades, försök igen"
 
 #: src/components/Settings/DownloadClient/index.tsx
 msgid "Fallback seeding ratio"
@@ -1837,11 +1837,11 @@ msgstr "Filnamn"
 
 #: src/components/Common/MediaCard/MediaModal/MediaStoragePanel.tsx
 msgid "Files"
-msgstr ""
+msgstr "Filer"
 
 #: src/components/Common/MediaCard/MediaModal/MediaStoragePanel.tsx
 msgid "Files and Storage"
-msgstr ""
+msgstr "Filer och lagring"
 
 #: src/components/OverlayEditor/PropertiesPanel.tsx
 msgid "Fill"
@@ -1966,7 +1966,7 @@ msgstr "Uppfattat"
 
 #: src/components/Collection/CollectionDetail/HandleCollectionButton.tsx
 msgid "Handle Collection"
-msgstr ""
+msgstr "Handtagssamling"
 
 #: src/components/Collection/CollectionOverview/index.tsx
 msgid "Handle Collections"
@@ -2182,7 +2182,7 @@ msgstr "Språk"
 
 #: src/components/Settings/Main/NotificationLanguageSelector.tsx
 msgid "Language of the messages sent to your notification agents, for everyone who gets them. Untranslated text falls back to English."
-msgstr ""
+msgstr "Språk för de meddelanden som skickas till dina aviseringsmottagare, för alla som tar emot dem. Text som inte är översatt visas på engelska."
 
 #: src/components/StorageMetrics/index.tsx
 msgid "Largest collections"
@@ -2194,7 +2194,7 @@ msgstr "Senaste körtid"
 
 #: src/components/Common/MediaCard/MediaModal/WatchStatsPanel/index.tsx
 msgid "Last played"
-msgstr ""
+msgstr "Senast spelad"
 
 #: src/components/Settings/About/Releases/index.tsx
 msgid "Latest"
@@ -2207,11 +2207,11 @@ msgstr "Lager"
 
 #: src/components/Common/MediaLibrarySortControl.tsx
 msgid "Least Played ({tracearr})"
-msgstr ""
+msgstr "Minst spelad ({tracearr})"
 
 #: src/components/Common/MediaLibrarySortControl.tsx
 msgid "Least Watch Time ({tracearr})"
-msgstr ""
+msgstr "Minsta visningstid ({tracearr})"
 
 #: src/components/Common/MediaLibrarySortControl.tsx
 msgid "Least Watched"
@@ -2530,11 +2530,11 @@ msgstr "Månad"
 
 #: src/components/Common/MediaLibrarySortControl.tsx
 msgid "Most Played ({tracearr})"
-msgstr ""
+msgstr "Mest spelade ({tracearr})"
 
 #: src/components/Common/MediaLibrarySortControl.tsx
 msgid "Most Watch Time ({tracearr})"
-msgstr ""
+msgstr "Mest visningstid ({tracearr})"
 
 #: src/components/Common/MediaLibrarySortControl.tsx
 msgid "Most Watched"
@@ -2856,7 +2856,7 @@ msgstr "Aviseringsagenter"
 
 #: src/components/Settings/Main/NotificationLanguageSelector.tsx
 msgid "Notification language"
-msgstr ""
+msgstr "Aviseringsspråk"
 
 #: src/components/Settings/Notifications/index.tsx
 msgid "Notification settings - Maintainerr"
@@ -3432,7 +3432,7 @@ msgstr "Körs"
 
 #: src/components/Collection/CollectionDetail/HandleCollectionButton.tsx
 msgid "Runs the collection action on the items in this collection whose countdown has ended."
-msgstr ""
+msgstr "Utför insamlingsåtgärden för de objekt i denna samling vars nedräkning har avslutats."
 
 #: src/components/Rules/RuleGroup/AddModal/index.tsx
 msgid "Save"
@@ -3753,7 +3753,7 @@ msgstr "Serie + säsonger + avsnitt"
 
 #: src/components/Common/MediaCard/MediaModal/WatchStatsPanel/index.tsx
 msgid "Show fewer users"
-msgstr ""
+msgstr "Visa färre användare"
 
 #: src/components/Settings/MediaServerSelector/index.tsx
 msgid "Show incompatible rules ({skippedRules})"
@@ -4352,7 +4352,7 @@ msgstr "Total storlek rapporteras inte av den här instansen - endast ledigt utr
 
 #: src/components/Common/MediaLibrarySortControl.tsx
 msgid "Tracearr has no play history to sort by at the moment."
-msgstr ""
+msgstr "Tracearr har för tillfället ingen uppspelningshistorik att sortera efter."
 
 #: src/components/Settings/Tracearr/index.tsx
 msgid "Tracearr server"
