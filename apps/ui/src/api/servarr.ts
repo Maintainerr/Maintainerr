@@ -52,22 +52,18 @@ export const useQualityProfiles = (
 
 export type UseQualityProfilesResult = ReturnType<typeof useQualityProfiles>
 
-export const useServarrMediaLinks = (mediaId: number | string) => {
-  const normalizedId = String(mediaId)
-
-  return useQuery<ServarrMediaLink[]>({
-    queryKey: ['servarr', 'mediaLinks', normalizedId],
-    queryFn: async ({ signal }) => {
-      const links = await GetApiHandler<ServarrMediaLink[]>(
-        `/servarr/media/${encodeURIComponent(normalizedId)}/links`,
+/** Hook to fetch the pages an item has in the Radarr or Sonarr servers. */
+export const useServarrLinks = (type: 'radarr' | 'sonarr', mediaId?: string) =>
+  useQuery({
+    queryKey: ['servarr', 'links', type, mediaId],
+    // The signal cancels the read when the modal closes, as in useWatchStats.
+    queryFn: ({ signal }) =>
+      GetApiHandler<ServarrMediaLink[]>(
+        `/servarr/${type}/links/${mediaId}`,
         signal,
-      )
-
-      return Array.isArray(links) ? links : []
-    },
-    enabled: normalizedId.length > 0,
+      ),
     retry: false,
-    refetchOnWindowFocus: false,
-    staleTime: 60000,
+    // Not kept for the next opening: a server can be edited or gone by then.
+    gcTime: 0,
+    enabled: !!mediaId,
   })
-}

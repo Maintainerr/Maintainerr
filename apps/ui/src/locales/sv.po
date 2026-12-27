@@ -2898,6 +2898,7 @@ msgid "Open Job Settings"
 msgstr "Öppna jobbinställningarna"
 
 #: src/components/Common/MediaCard/MediaModal/index.tsx
+#: src/components/Common/MediaCard/MediaModal/ServarrLinks.tsx
 #: src/components/Common/MediaCard/MediaModal/WatchStatsPanel/index.tsx
 msgid "Open on {provider}"
 msgstr "Öppna på {provider}"

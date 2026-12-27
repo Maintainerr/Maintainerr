@@ -1,151 +1,103 @@
-import {
-  MediaItem,
-  ServarrMediaLink,
-  stripTrailingSlashes,
-} from '@maintainerr/contracts';
+import { ServarrMediaLink } from '@maintainerr/contracts';
 import { Injectable } from '@nestjs/common';
-import { chunk } from 'lodash';
-import { MaintainerrLogger } from '../../logging/logs.service';
+import { setTimeout } from 'node:timers/promises';
+import { ArrLibrary } from '../../metadata/interfaces/metadata-lookup-policy.interface';
 import { findMetadataLookupMatch } from '../../metadata/metadata-lookup.util';
 import { MetadataService } from '../../metadata/metadata.service';
-import { RadarrSettings } from '../../settings/entities/radarr_settings.entities';
-import { SonarrSettings } from '../../settings/entities/sonarr_settings.entities';
 import { SettingsDataService } from '../../settings/settings-data.service';
-import { MediaServerFactory } from '../media-server/media-server.factory';
+import { RadarrSettingRawDto } from "../../settings/dto's/radarr-setting.dto";
 import { ServarrService } from './servarr.service';
 
-const INSTANCE_LOOKUP_CONCURRENCY = 4;
+type ArrService = 'radarr' | 'sonarr';
+type ArrServer = RadarrSettingRawDto;
+
+// A server that is switched off must not hold back the links to the others.
+const ANSWER_DEADLINE_MS = 5000;
 
 @Injectable()
 export class ServarrMediaLinksService {
   constructor(
-    private readonly mediaServerFactory: MediaServerFactory,
+    private readonly servarrService: ServarrService,
     private readonly metadataService: MetadataService,
     private readonly settings: SettingsDataService,
-    private readonly servarr: ServarrService,
-    private readonly logger: MaintainerrLogger,
-  ) {
-    logger.setContext(ServarrMediaLinksService.name);
-  }
+  ) {}
 
-  async getLinks(mediaServerId: string): Promise<ServarrMediaLink[]> {
-    try {
-      const mediaServer = await this.mediaServerFactory.getService();
-      let item = await mediaServer.getMetadata(mediaServerId);
-
-      if (item?.type === 'season' || item?.type === 'episode') {
-        const showId =
-          item.type === 'season' ? item.parentId : item.grandparentId;
-        item = showId ? await mediaServer.getMetadata(showId) : undefined;
-        if (item?.type !== 'show') {
-          return [];
-        }
-      }
-
-      if (item?.type !== 'movie' && item?.type !== 'show') {
-        return [];
-      }
-
-      const service = item.type === 'movie' ? 'radarr' : 'sonarr';
-      const instances =
-        service === 'radarr'
-          ? await this.settings.getRadarrSettings()
-          : await this.settings.getSonarrSettings();
-
-      if (!Array.isArray(instances)) {
-        return [];
-      }
-
-      const links: ServarrMediaLink[] = [];
-      for (const batch of chunk(instances, INSTANCE_LOOKUP_CONCURRENCY)) {
-        const results = await Promise.all(
-          batch.map((instance) =>
-            this.getInstanceLink(item, service, instance),
-          ),
-        );
-        links.push(...results.filter((link) => link !== undefined));
-      }
-      return links;
-    } catch (error) {
-      this.logger.debug(error);
+  /** The page of a movie in every Radarr, or of a show in every Sonarr, that has it. */
+  async getLinks(
+    service: ArrService,
+    mediaServerId: string,
+  ): Promise<ServarrMediaLink[]> {
+    const servers =
+      service === 'radarr'
+        ? await this.settings.getRadarrSettings()
+        : await this.settings.getSonarrSettings();
+    if (!Array.isArray(servers) || servers.length === 0) {
       return [];
     }
+
+    const links = await Promise.all(
+      servers.map(async (server) => {
+        const page = await this.findPage(service, mediaServerId, server);
+        return page
+          ? {
+              serverId: server.id,
+              serverName: server.serverName,
+              url: buildLink(server.url, page),
+            }
+          : undefined;
+      }),
+    );
+    return links.filter((link) => link !== undefined);
   }
 
-  private async getInstanceLink(
-    item: MediaItem,
-    service: ServarrMediaLink['service'],
-    instance: RadarrSettings | SonarrSettings,
-  ): Promise<ServarrMediaLink | undefined> {
-    try {
-      const baseUrl = new URL(instance.url);
-      if (
-        (baseUrl.protocol !== 'http:' && baseUrl.protocol !== 'https:') ||
-        baseUrl.username ||
-        baseUrl.password
-      ) {
-        return undefined;
-      }
-      baseUrl.search = '';
-      baseUrl.hash = '';
+  private async findPage(
+    service: ArrService,
+    mediaServerId: string,
+    server: ArrServer,
+  ): Promise<string | undefined> {
+    const resolve = (library: ArrLibrary) =>
+      this.metadataService.resolveLookupCandidatesForService(
+        mediaServerId,
+        service,
+        {},
+        library,
+      );
 
-      let route: string | undefined;
-      if (service === 'radarr') {
-        const client = await this.servarr.getRadarrApiClient(instance.id);
-        const candidates =
-          await this.metadataService.resolveLookupCandidatesFromMediaItemForService(
-            item,
-            service,
-            {},
-            () => client.getMovies(),
-          );
-        const match = await findMetadataLookupMatch(candidates, {
+    // The client of these settings, not of the server's id, so that the link
+    // leads to the server that was asked, also when it is being edited.
+    if (service === 'radarr') {
+      const client = await this.servarrService.getRadarrApiClient(server);
+      const candidates = await resolve(() => inTime(client.getMovies()));
+      const movie = await inTime(
+        findMetadataLookupMatch(candidates, {
           tmdb: (id) => client.getMovieByTmdbId(id),
-        });
-        const movie = match?.result;
-        if (
-          movie?.id &&
-          Number.isSafeInteger(movie.tmdbId) &&
-          movie.tmdbId > 0
-        ) {
-          route = `movie/${movie.tmdbId}`;
-        }
-      } else {
-        const client = await this.servarr.getSonarrApiClient(instance.id);
-        const candidates =
-          await this.metadataService.resolveLookupCandidatesFromMediaItemForService(
-            item,
-            service,
-            {},
-            () => client.getSeries(),
-          );
-        const match = await findMetadataLookupMatch(candidates, {
-          tvdb: (id) => client.getSeriesByTvdbId(id),
-        });
-        const series = match?.result;
-        if (
-          series?.id &&
-          series.titleSlug &&
-          series.titleSlug !== '.' &&
-          series.titleSlug !== '..'
-        ) {
-          // The slug-only route works on older Sonarr versions too. Its UI
-          // redirects to the canonical slug/id route when one is required.
-          route = `series/${encodeURIComponent(series.titleSlug)}`;
-        }
-      }
-
-      return route
-        ? {
-            service,
-            serverId: instance.id,
-            serverName: instance.serverName,
-            url: `${stripTrailingSlashes(baseUrl.href)}/${route}`,
-          }
-        : undefined;
-    } catch (error) {
-      this.logger.debug(error);
-      return undefined;
+        }),
+      );
+      return movie?.result?.titleSlug && `movie/${movie.result.titleSlug}`;
     }
+
+    const client = await this.servarrService.getSonarrApiClient(server);
+    const candidates = await resolve(() => inTime(client.getSeries()));
+    const series = await inTime(
+      findMetadataLookupMatch(candidates, {
+        tvdb: (id) => client.getSeriesByTvdbId(id),
+      }),
+    );
+    return series?.result?.titleSlug && `series/${series.result.titleSlug}`;
   }
+}
+
+function inTime<T>(answer: Promise<T>): Promise<T | undefined> {
+  return Promise.race([
+    answer,
+    setTimeout(ANSWER_DEADLINE_MS, undefined, { ref: false }),
+  ]);
+}
+
+/** Without the user and password a saved URL can carry: a link gets shared. */
+function buildLink(serverUrl: string, page: string): string {
+  const url = new URL(`${serverUrl}/${page}`);
+  url.username = '';
+  url.password = '';
+  return url.href;
 }

@@ -4,8 +4,8 @@ import {
   ServarrMediaLink,
 } from '@maintainerr/contracts';
 import { Controller, Get, Param, ParseIntPipe } from '@nestjs/common';
-import { ServarrService } from './servarr.service';
 import { ServarrMediaLinksService } from './servarr-media-links.service';
+import { ServarrService } from './servarr.service';
 
 @Controller('api/servarr')
 export class ServarrApiController {
@@ -13,11 +13,6 @@ export class ServarrApiController {
     private readonly servarrService: ServarrService,
     private readonly mediaLinks: ServarrMediaLinksService,
   ) {}
-
-  @Get('media/:id/links')
-  async getMediaLinks(@Param('id') id: string): Promise<ServarrMediaLink[]> {
-    return this.mediaLinks.getLinks(id);
-  }
 
   @Get('sonarr/:id/diskspace')
   async getSonarrDiskspace(
@@ -57,5 +52,19 @@ export class ServarrApiController {
   ): Promise<QualityProfile[]> {
     const client = await this.servarrService.getSportarrApiClient(id);
     return (await client.getQualityProfiles()) ?? [];
+  }
+
+  @Get('radarr/links/:mediaServerId')
+  getRadarrLinks(
+    @Param('mediaServerId') mediaServerId: string,
+  ): Promise<ServarrMediaLink[]> {
+    return this.mediaLinks.getLinks('radarr', mediaServerId);
+  }
+
+  @Get('sonarr/links/:mediaServerId')
+  getSonarrLinks(
+    @Param('mediaServerId') mediaServerId: string,
+  ): Promise<ServarrMediaLink[]> {
+    return this.mediaLinks.getLinks('sonarr', mediaServerId);
   }
 }
