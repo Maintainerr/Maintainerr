@@ -32,7 +32,11 @@ import {
   CollectionMedia,
   hasCollectionMediaOwnMembership,
 } from '../collections/entities/collection_media.entities';
-import { OverlayAppliedDto, OverlayRevertedDto } from '../events/events.dto';
+import {
+  ALL_COLLECTIONS,
+  OverlayAppliedDto,
+  OverlayRevertedDto,
+} from '../events/events.dto';
 import { MaintainerrLogger } from '../logging/logs.service';
 import {
   OverlayRenderService,
@@ -986,14 +990,14 @@ export class OverlayProcessorService {
       if (appliedMediaItems.length > 0) {
         this.eventEmitter.emit(
           MaintainerrEvent.Overlay_Applied,
-          new OverlayAppliedDto(appliedMediaItems, 'All Collections'),
+          new OverlayAppliedDto(appliedMediaItems, ALL_COLLECTIONS),
         );
       }
 
       if (revertedMediaItems.length > 0) {
         this.eventEmitter.emit(
           MaintainerrEvent.Overlay_Reverted,
-          new OverlayRevertedDto(revertedMediaItems, 'All Collections'),
+          new OverlayRevertedDto(revertedMediaItems, ALL_COLLECTIONS),
         );
       }
 
@@ -1092,7 +1096,7 @@ export class OverlayProcessorService {
       if (revertedMediaItems.length > 0) {
         this.eventEmitter.emit(
           MaintainerrEvent.Overlay_Reverted,
-          new OverlayRevertedDto(revertedMediaItems, 'All Collections'),
+          new OverlayRevertedDto(revertedMediaItems, ALL_COLLECTIONS),
         );
       }
 

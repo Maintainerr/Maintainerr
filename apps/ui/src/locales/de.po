@@ -2180,6 +2180,10 @@ msgstr "Bezeichnung"
 msgid "Language"
 msgstr "Sprache"
 
+#: src/components/Settings/Main/NotificationLanguageSelector.tsx
+msgid "Language of the messages sent to your notification agents, for everyone who gets them. Untranslated text falls back to English."
+msgstr ""
+
 #: src/components/StorageMetrics/index.tsx
 msgid "Largest collections"
 msgstr "Größte Sammlungen"
@@ -2849,6 +2853,10 @@ msgstr "Solange dies deaktiviert ist, wird nichts gesendet."
 #: src/components/Rules/RuleGroup/AddModal/ConfigureNotificationModal/index.tsx
 msgid "Notification Agents"
 msgstr "Benachrichtigungsagenten"
+
+#: src/components/Settings/Main/NotificationLanguageSelector.tsx
+msgid "Notification language"
+msgstr ""
 
 #: src/components/Settings/Notifications/index.tsx
 msgid "Notification settings - Maintainerr"
@@ -4341,7 +4349,7 @@ msgstr "Medien insgesamt in Sammlungen"
 msgid "Total size not reported by this instance - only free space is accurate."
 msgstr "Die Gesamtgröße wird von dieser Instanz nicht gemeldet – nur der freie Speicherplatz ist korrekt."
 
-#: src/components/Overview/index.tsx
+#: src/components/Common/MediaLibrarySortControl.tsx
 msgid "Tracearr has no play history to sort by at the moment."
 msgstr ""
 

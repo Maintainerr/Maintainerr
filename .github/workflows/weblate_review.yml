@@ -13,6 +13,7 @@ on:
     branches: [development]
     paths:
       - 'apps/ui/src/locales/**'
+      - 'apps/server/src/modules/notifications/locales/**'
 
 permissions:
   contents: read
@@ -69,7 +70,9 @@ jobs:
           set -euo pipefail
           changed="$(gh api --paginate "repos/$REPO/pulls/$PR_NUMBER/files" \
             --jq '.[] | select(.status != "removed")
-                      | select(.filename | startswith("apps/ui/src/locales/"))
+                      | select(.filename
+                        | startswith("apps/ui/src/locales/")
+                          or startswith("apps/server/src/modules/notifications/locales/"))
                       | .filename')"
           for f in $changed; do
             # `*` in a case pattern matches slashes too, so the prefix alone
@@ -81,8 +84,9 @@ jobs:
                 exit 1
                 ;;
               apps/ui/src/locales/*.po) ;;
+              apps/server/src/modules/notifications/locales/*.po) ;;
               *)
-                echo "::error title=Unexpected file::Only .po files may live under apps/ui/src/locales: $f"
+                echo "::error title=Unexpected file::Only .po files may live beside the translation catalogs: $f"
                 exit 1
                 ;;
             esac

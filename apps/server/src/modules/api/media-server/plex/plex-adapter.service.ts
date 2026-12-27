@@ -653,13 +653,13 @@ export class PlexAdapterService implements IMediaServerService {
     collectionId: string,
     readOptions: MediaServerReadOptions = {},
   ): Promise<MediaItem[]> {
-    const { abortSignal, trashState } = readOptions;
+    const { abortSignal, trashState, fresh } = readOptions;
     // Throws on enumeration failure (plexApi rethrows) - [] would read as a
     // confirmed-empty collection downstream.
-    const children = await (trashState || abortSignal
+    const children = await (trashState || abortSignal || fresh
       ? this.plexApi.getCollectionChildren(
           collectionId,
-          !trashState,
+          !trashState && !fresh,
           abortSignal,
         )
       : this.plexApi.getCollectionChildren(collectionId));
@@ -675,7 +675,8 @@ export class PlexAdapterService implements IMediaServerService {
       .map((child) => child.id)
       .filter((id): id is string => Boolean(id));
 
-    if (idsWithoutProviderIds.length === 0) {
+    // What is resolved for them is cached, so a fresh read goes without.
+    if (idsWithoutProviderIds.length === 0 || fresh) {
       return mappedChildren;
     }
 

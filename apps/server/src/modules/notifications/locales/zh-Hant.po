@@ -1,0 +1,187 @@
+msgid ""
+msgstr ""
+"POT-Creation-Date: 2026-12-27 02:45+0000\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=utf-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"X-Generator: @lingui/cli\n"
+"Language: zh-Hant\n"
+
+#. js-lingui-explicit-id
+#: src/modules/notifications/notifications.service.ts
+msgid "⚠️ Couldn't finish handling one or more items in ''{collection_name}''. Check the Maintainerr logs for details."
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/modules/notifications/notifications.service.ts
+msgid "⚠️ Couldn't finish handling one or more items. Check the Maintainerr logs for details."
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/modules/notifications/notifications.service.ts
+msgid "All Collections"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/modules/notifications/notifications.service.ts
+msgid "Release notes: {url}"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/modules/notifications/notifications.service.ts
+msgid "Test Notification"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/modules/notifications/notifications.service.ts
+msgid "🔍 Just checking if this thing works... if you're seeing this, success! If not, well... we have a problem!"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/modules/notifications/notifications.service.ts
+msgid "Collection Handling Failed"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/modules/notifications/notifications.service.ts
+msgid "Rule Handling Failed"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/modules/notifications/notifications.service.ts
+msgid "⚠️ Oops! Something went wrong while processing your rules."
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/modules/notifications/notifications.service.ts
+msgid "Media About to be Handled"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/modules/notifications/notifications.service.ts
+msgid "⏰ Reminder: ''{media_title}''{requested_by} will be handled in {days, plural, one {{days} days} other {{days} days}}. If you want to keep it, make sure to take action before it's gone. Don’t miss out!"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/modules/notifications/notifications.service.ts
+msgid "Media Added to Collection"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/modules/notifications/notifications.service.ts
+msgid "📂 ''{media_title}'' has been added to ''{collection_name}''."
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/modules/notifications/notifications.service.ts
+msgid "Media Removed from Collection"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/modules/notifications/notifications.service.ts
+msgid "📂 ''{media_title}'' has been removed from ''{collection_name}''."
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/modules/notifications/notifications.service.ts
+msgid "Media Handled"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/modules/notifications/notifications.service.ts
+msgid "✅ ''{media_title}'' has been handled by ''{collection_name}''."
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/modules/notifications/notifications.service.ts
+msgid "Overlay Applied"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/modules/notifications/notifications.service.ts
+msgid "🖼️ Overlay has been applied to ''{media_title}'' in ''{collection_name}''."
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/modules/notifications/notifications.service.ts
+msgid "Overlay Reverted"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/modules/notifications/notifications.service.ts
+msgid "↩️ Overlay has been reverted for ''{media_title}'' in ''{collection_name}''."
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/modules/notifications/notifications.service.ts
+msgid "Update Available"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/modules/notifications/notifications.service.ts
+msgid "📦 Maintainerr {new_version} is available. You're running {current_version}.{release_notes}\n"
+"\n"
+"How to update: {docs_url}"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/modules/notifications/notifications.service.ts
+msgid "⏰ Reminder: These media items will be handled in {days, plural, one {{days} days} other {{days} days}}. If you want to keep them, make sure to take action before they're gone. Don’t miss out!\n"
+"\n"
+"{media_items}"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/modules/notifications/notifications.service.ts
+msgid "📂 These media items have been added to ''{collection_name}''.\n"
+"\n"
+"{media_items}"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/modules/notifications/notifications.service.ts
+msgid "📂 These media items have been removed from ''{collection_name}''.\n"
+"\n"
+"{media_items}"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/modules/notifications/notifications.service.ts
+msgid "✅ These media items have been handled by ''{collection_name}''.\n"
+"\n"
+"{media_items}"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/modules/notifications/notifications.service.ts
+msgid "🖼️ Overlays have been applied to these media items in ''{collection_name}''.\n"
+"\n"
+"{media_items}"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/modules/notifications/notifications.service.ts
+msgid "↩️ Overlays have been reverted for these media items in ''{collection_name}''.\n"
+"\n"
+"{media_items}"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/modules/notifications/notifications.service.ts
+msgid "(requested by {names})"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/modules/notifications/notifications.service.ts
+msgid "{count, plural, one {{count} item that no longer exists in the media server} other {{count} items that no longer exist in the media server}}"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/modules/notifications/notifications.service.ts
+msgid "{show} - season {season} - episode {episode}"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/modules/notifications/notifications.service.ts
+msgid "{show} - season {season}"
+msgstr ""

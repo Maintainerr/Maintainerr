@@ -1,3 +1,4 @@
+import { once } from 'node:events';
 import {
   additionalArrInstanceManager,
   BasicResponseDto,
@@ -116,6 +117,8 @@ const BULK_COLLECTION_ACTION_CONCURRENCY = 5;
 // One bound parameter per id, so a collection with very many markers would
 // otherwise trip SQLite's 32766-variable cap (#3431).
 const RULE_REMOVAL_MARKER_CHUNK = 500;
+// As long as a media server gets for one answer.
+const ARRIVED_ADDS_TIMEOUT_MS = 30000;
 
 interface SharedManualCollectionReconciliationOptions {
   addedMediaServerIds?: Set<string>;
@@ -4766,6 +4769,36 @@ export class CollectionsService {
   }
 
   /**
+   * Whether all of these are in the media server collection by now. Best-effort:
+   * a list that cannot be read leaves their adds unanswered.
+   */
+  private async haveArrived(
+    mediaServerCollectionId: string,
+    mediaServerIds: string[],
+  ): Promise<boolean> {
+    try {
+      const mediaServer = await this.getMediaServer();
+      const abortSignal = AbortSignal.timeout(ARRIVED_ADDS_TIMEOUT_MS);
+      const children = await Promise.race([
+        // Kept, a list from before they show up would answer the next read.
+        mediaServer.getCollectionChildren(mediaServerCollectionId, {
+          fresh: true,
+          abortSignal,
+        }),
+        once(abortSignal, 'abort').then(() => {
+          throw abortSignal.reason;
+        }),
+      ]);
+      const childIds = new Set(children.map((child) => child.id));
+
+      return mediaServerIds.every((id) => childIds.has(id));
+    } catch (error) {
+      this.logger.debug(error);
+      return false;
+    }
+  }
+
+  /**
    * Returns the ids the media server rejected (drives the empty-collection
    * heal) and the ids whose local membership was persisted (drives the
    * added notification). An item missing from both sets was accepted by
@@ -4845,7 +4878,29 @@ export class CollectionsService {
       }
     }
 
-    for (const childMedia of childrenMedia) {
+    // The unanswered ones last: a restart while they are looked for must find
+    // the rows of the others.
+    const unanswered = new Set(unconfirmedAddIds);
+    const answeredFirst = [
+      ...childrenMedia.filter((media) => !unanswered.has(media.mediaServerId)),
+      ...childrenMedia.filter((media) => unanswered.has(media.mediaServerId)),
+    ];
+    let looked = false;
+
+    for (const childMedia of answeredFirst) {
+      // Most unanswered adds did arrive. They go on as answered, all or none: a
+      // few of them would keep a collection linked whose next run then drops the
+      // markers of the rest. A row clears its marker.
+      if (!looked && unanswered.has(childMedia.mediaServerId)) {
+        looked = true;
+        if (
+          await this.haveArrived(collectionIds.mediaServerId, unconfirmedAddIds)
+        ) {
+          unconfirmedAddIds = [];
+          failedItemIds = refusedIds;
+        }
+      }
+
       if (failedItemIds.has(childMedia.mediaServerId)) {
         this.logger.warn(
           `Couldn't add media ${childMedia.mediaServerId} to collection`,

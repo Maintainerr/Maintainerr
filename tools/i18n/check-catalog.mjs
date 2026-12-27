@@ -8,7 +8,7 @@
  *
  * Leaves the working tree exactly as it found it.
  *
- * Usage: node tools/i18n/check-catalog.mjs [catalogDir]
+ * Usage: node tools/i18n/check-catalog.mjs [workspace] [catalogDir]
  */
 import { execFileSync } from 'node:child_process';
 import { cpSync, mkdtempSync, readdirSync, rmSync } from 'node:fs';
@@ -20,10 +20,9 @@ import { readPo } from './po.mjs';
 // Resolved from this file, so the script behaves the same whether it is run
 // from the repo root or from inside the workspace.
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
-const uiDir = path.join(repoRoot, 'apps/ui');
-const catalogDir = process.argv[2]
-  ? path.resolve(process.argv[2])
-  : path.join(uiDir, 'src/locales');
+const [workspace = 'ui', catalogs = 'src/locales'] = process.argv.slice(2);
+const workspaceDir = path.join(repoRoot, 'apps', workspace);
+const catalogDir = path.join(workspaceDir, catalogs);
 
 const messageIds = (dir, file) =>
   new Set(readPo(path.join(dir, file)).map((entry) => entry.msgid));
@@ -39,7 +38,7 @@ cpSync(catalogDir, snapshot, { recursive: true });
 let failed = false;
 try {
   execFileSync('yarn', ['lingui', 'extract', '--clean'], {
-    cwd: uiDir,
+    cwd: workspaceDir,
     stdio: ['ignore', 'ignore', 'inherit'],
   });
 
@@ -76,7 +75,9 @@ try {
 }
 
 if (failed) {
-  console.error('\nRun `yarn workspace @maintainerr/ui i18n:extract` and commit the result.');
+  console.error(
+    `\nRun \`yarn workspace @maintainerr/${workspace} i18n:extract\` and commit the result.`,
+  );
   process.exit(1);
 }
 

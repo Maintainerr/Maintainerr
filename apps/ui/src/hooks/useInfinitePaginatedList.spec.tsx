@@ -1,4 +1,4 @@
-import { act, renderHook, waitFor } from '../test-utils/render'
+import { act, fireEvent, renderHook, waitFor } from '../test-utils/render'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('lodash-es', () => ({
@@ -192,6 +192,8 @@ describe('useInfinitePaginatedList', () => {
     // Give the post-append effect a chance to run before asserting no
     // additional calls were made.
     await new Promise((resolve) => setTimeout(resolve, 50))
+    // Nor for a page past the last one when somebody scrolls.
+    fireEvent.scroll(window)
     expect(fetchPage).toHaveBeenCalledTimes(1)
   })
 })

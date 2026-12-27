@@ -16,6 +16,15 @@ interface NtfyPayload {
   message: string;
 }
 
+/**
+ * HTTP header values travel as Latin-1, so a title with accents or emoji would
+ * arrive garbled. ntfy decodes RFC 2047 encoded words (`=?UTF-8?B?...?=`).
+ */
+export const encodeHeaderValue = (value: string): string =>
+  value.split('').every((char) => char.charCodeAt(0) < 128)
+    ? value
+    : `=?UTF-8?B?${Buffer.from(value, 'utf8').toString('base64')}?=`;
+
 class NtfyAgent implements NotificationAgent {
   public constructor(
     private readonly appSettings: SettingsDataService,
@@ -90,7 +99,7 @@ class NtfyAgent implements NotificationAgent {
       const endpoint = `${baseUrl}/${topic}`;
       const notificationPayload = this.getNotificationPayload(type, payload);
       const headers: Record<string, string> = {
-        Title: notificationPayload.title,
+        Title: encodeHeaderValue(notificationPayload.title),
         'Content-Type': 'text/plain; charset=utf-8',
       };
 

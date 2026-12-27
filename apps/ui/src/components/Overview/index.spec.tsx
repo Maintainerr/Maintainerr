@@ -550,8 +550,20 @@ describe('Overview', () => {
     )
 
     it('says so and goes back to the title order without a history', async () => {
-      await chooseSort('tracearrPlays.desc', () =>
-        Promise.reject(
+      let fail: (error: unknown) => void
+      await chooseSort(
+        'tracearrPlays.desc',
+        () => new Promise((_, reject) => (fail = reject)),
+      )
+      fireEvent.click(screen.getByRole('button', { name: 'Select items' }))
+      fireEvent.click(screen.getByTestId('overview-select-A'))
+      fireEvent.click(
+        screen.getByRole('button', { name: 'Add/Exclude selected (1)' }),
+      )
+      expect(screen.getByTestId('media-action-submit')).toBeTruthy()
+
+      await act(async () =>
+        fail(
           new AxiosError('', undefined, undefined, undefined, {
             status: 502,
           } as AxiosResponse),
@@ -567,11 +579,14 @@ describe('Overview', () => {
       expect(
         screen.getByLabelText<HTMLSelectElement>('Sort overview items').value,
       ).toBe('title.asc')
+      // The dialog would go on for no item at all.
+      expect(screen.queryByTestId('media-action-submit')).toBeNull()
     })
 
     // The start page cannot sort: it is what finds the library.
     it.each([
       ['Tracearr has no key', 'shows-library', { tracearr_url: 'http://t' }],
+      ['Tracearr has no URL', 'shows-library', { tracearr_api_key: 'key' }],
       [
         'there is no library',
         undefined,
