@@ -1,5 +1,6 @@
 import {
   collectionMediaSortFields,
+  tracearrSortFields,
   type CollectionMediaSortField,
   type MediaLibrarySortField,
   type MediaLibrarySortKey,
@@ -112,7 +113,7 @@ const compareByDisplayHierarchy = (
 // end regardless of direction - sorting "oldest air date first" must not put
 // an item with no air date ahead of one from 1995; and (2) within-group ties
 // fall back to the show-aware title order so the listing stays stable A→Z.
-export const compareNumericWithTitleFallback = (
+const compareNumericWithTitleFallback = (
   leftItem: MediaItem,
   rightItem: MediaItem,
   getValue: (item: MediaItem) => number | undefined,
@@ -213,6 +214,20 @@ export const compareMediaItemsBySort = (
         getStudio,
         direction,
       )
+    case 'tracearrPlays':
+      return compareNumericWithTitleFallback(
+        leftItem,
+        rightItem,
+        (item) => item.tracearrPlays,
+        direction,
+      )
+    case 'tracearrWatchTime':
+      return compareNumericWithTitleFallback(
+        leftItem,
+        rightItem,
+        (item) => item.tracearrWatchTimeMs,
+        direction,
+      )
     case 'manual':
       return compareMaintainerrState(
         leftItem,
@@ -238,6 +253,9 @@ export const compareMediaItemsBySort = (
       return 0
   }
 }
+
+export const isTracearrSort = (sort?: string): boolean =>
+  (tracearrSortFields as readonly string[]).includes(sort ?? '')
 
 export const parseCollectionSortKey = (
   key: string,

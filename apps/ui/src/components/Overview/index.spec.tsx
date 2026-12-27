@@ -7,6 +7,7 @@ import {
   waitFor,
 } from '../../test-utils/render'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { AxiosError, type AxiosResponse } from 'axios'
 import { toast } from 'react-toastify'
 import { SearchContextProvider } from '../../contexts/search-context'
 import { useMediaServerType } from '../../hooks/useMediaServerType'
@@ -24,10 +25,10 @@ vi.mock('../../hooks/useMediaServerType', () => ({
   useMediaServerType: vi.fn(),
 }))
 
-let tracearrUrl: string | undefined
+let settings: { tracearr_url?: string; tracearr_api_key?: string } = {}
 
 vi.mock('../../api/settings', () => ({
-  useSettings: () => ({ data: { tracearr_url: tracearrUrl } }),
+  useSettings: () => ({ data: settings }),
 }))
 
 // The shared modal has its own spec; this only hands back an outcome.
@@ -131,7 +132,7 @@ describe('Overview', () => {
 
   beforeEach(() => {
     libraries = undefined
-    tracearrUrl = undefined
+    settings = {}
     getApiHandlerMock.mockReset()
     submittedOutcome = {
       action: 'exclusion-add',
@@ -485,66 +486,111 @@ describe('Overview', () => {
     )
   })
 
-  // Tracearr ranks the whole library on the server; the page shows its order
-  // as it comes, never sorted again by title.
-  it('shows the library in the order Tracearr ranks it', async () => {
-    libraries = [
-      { id: 'shows-library', title: 'Shows', type: 'show' } as MediaLibrary,
-    ]
-    tracearrUrl = 'http://tracearr:3000'
+  describe('sorted by Tracearr', () => {
     const show = (id: string) => ({ id, title: `Show ${id}` })
-    getApiHandlerMock.mockImplementation(async (path: string) => {
-      if (path.startsWith('/media-server/overview/bootstrap?')) {
-        return {
-          libraries,
-          selectedLibraryId: 'shows-library',
-          content: { totalSize: 3, items: ['A', 'B', 'C'].map(show) },
-        }
-      }
-      if (
-        path ===
-        '/watch-stats/library/shows-library/content?page=1&limit=30&type=show&sort=tracearrWatchTime&sortOrder=desc'
-      ) {
-        return { totalSize: 3, items: ['B', 'C', 'A'].map(show) }
-      }
-      throw new Error(`Unexpected API request: ${path}`)
-    })
-    render(
-      <SearchContextProvider>
-        <Overview />
-      </SearchContextProvider>,
-    )
-    await waitFor(() =>
-      expect(screen.getByTestId('overview-items').textContent).toContain(
-        'Show A',
-      ),
+    const shownTitles = () =>
+      [...screen.getByTestId('overview-items').children].map(
+        (row) => row.firstChild?.textContent,
+      )
+    const chooseSort = async (
+      sort: string,
+      answer: (path: string) => Promise<unknown>,
+    ) => {
+      libraries = [
+        { id: 'shows-library', title: 'Shows', type: 'show' } as MediaLibrary,
+      ]
+      settings = { tracearr_url: 'http://t', tracearr_api_key: 'key' }
+      const inTitleOrder = { totalSize: 3, items: ['A', 'B', 'C'].map(show) }
+      getApiHandlerMock.mockImplementation(async (path: string) =>
+        path.startsWith('/media-server/overview/bootstrap?')
+          ? {
+              libraries,
+              selectedLibraryId: 'shows-library',
+              content: inTitleOrder,
+            }
+          : path.includes('sort=tracearr')
+            ? answer(path)
+            : inTitleOrder,
+      )
+      render(
+        <SearchContextProvider>
+          <Overview />
+        </SearchContextProvider>,
+      )
+      await screen.findByText('Show A')
+      fireEvent.change(screen.getByLabelText('Sort overview items'), {
+        target: { value: sort },
+      })
+    }
+
+    it.each([
+      ['Most Played (Tracearr)', 'tracearrPlays', 'desc'],
+      ['Least Played (Tracearr)', 'tracearrPlays', 'asc'],
+      ['Most Watch Time (Tracearr)', 'tracearrWatchTime', 'desc'],
+      ['Least Watch Time (Tracearr)', 'tracearrWatchTime', 'asc'],
+    ])(
+      'shows the order the server gives for %s',
+      async (label, sort, order) => {
+        await chooseSort(`${sort}.${order}`, async (path) => ({
+          totalSize: 3,
+          items: (path.includes(`sort=${sort}&sortOrder=${order}`)
+            ? ['B', 'C', 'A']
+            : []
+          ).map(show),
+        }))
+
+        await waitFor(() =>
+          expect(shownTitles()).toEqual(['Show B', 'Show C', 'Show A']),
+        )
+        expect(
+          screen.getByRole<HTMLOptionElement>('option', { name: label })
+            .selected,
+        ).toBe(true)
+      },
     )
 
-    fireEvent.change(screen.getByLabelText('Sort overview items'), {
-      target: { value: 'tracearrWatchTime.desc' },
-    })
-
-    await waitFor(() =>
-      expect(
-        [...screen.getByTestId('overview-items').children].map(
-          (row) => row.firstChild?.textContent,
+    it('says so and goes back to the title order without a history', async () => {
+      await chooseSort('tracearrPlays.desc', () =>
+        Promise.reject(
+          new AxiosError('', undefined, undefined, undefined, {
+            status: 502,
+          } as AxiosResponse),
         ),
-      ).toEqual(['Show B', 'Show C', 'Show A']),
-    )
-  })
+      )
 
-  it('offers the Tracearr sorts only while Tracearr is configured', async () => {
-    libraries = [
-      { id: 'shows-library', title: 'Shows', type: 'show' } as MediaLibrary,
-    ]
-    render(
-      <SearchContextProvider>
-        <Overview />
-      </SearchContextProvider>,
-    )
-    await waitFor(() => expect(getApiHandlerMock).toHaveBeenCalledTimes(1))
+      await waitFor(() => expect(toast.error).toHaveBeenCalledTimes(1))
+      await waitFor(() =>
+        expect(getApiHandlerMock.mock.lastCall?.[0]).toContain(
+          'sort=title&sortOrder=asc',
+        ),
+      )
+      expect(
+        screen.getByLabelText<HTMLSelectElement>('Sort overview items').value,
+      ).toBe('title.asc')
+    })
 
-    expect(screen.queryByRole('option', { name: /Tracearr/ })).toBeNull()
+    // The start page cannot sort: it is what finds the library.
+    it.each([
+      ['Tracearr has no key', 'shows-library', { tracearr_url: 'http://t' }],
+      [
+        'there is no library',
+        undefined,
+        { tracearr_url: 'http://t', tracearr_api_key: 'key' },
+      ],
+    ])('is not offered while %s', async (_, libraryId, stored) => {
+      settings = stored
+      libraries = libraryId
+        ? [{ id: libraryId, title: 'Shows', type: 'show' } as MediaLibrary]
+        : []
+      render(
+        <SearchContextProvider>
+          <Overview />
+        </SearchContextProvider>,
+      )
+      await waitFor(() => expect(getApiHandlerMock).toHaveBeenCalledTimes(1))
+
+      expect(screen.queryByRole('option', { name: /Tracearr/ })).toBeNull()
+    })
   })
 
   it('clears selected items when changing the overview sort', async () => {

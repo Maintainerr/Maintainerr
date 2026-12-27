@@ -22,6 +22,7 @@ import {
   createCollectionMedia,
   createMediaItem,
 } from '../../../test/utils/data';
+import { TracearrApiService } from '../api/tracearr-api/tracearr-api.service';
 import { ServarrTagService } from '../actions/servarr-tag.service';
 import {
   ENRICHMENT_ID_CHUNK,
@@ -62,6 +63,7 @@ describe('CollectionsService', () => {
   let collectionPosterService: Mocked<CollectionPosterService>;
   let overlayProcessor: Mocked<OverlayProcessorService>;
   let servarrTagService: Mocked<ServarrTagService>;
+  let tracearrApi: Mocked<TracearrApiService>;
   let eventEmitter: Mocked<EventEmitter2>;
   let logger: Mocked<MaintainerrLogger>;
 
@@ -72,6 +74,7 @@ describe('CollectionsService', () => {
     service = unit;
     mediaServerFactory = unitRef.get(MediaServerFactory);
     servarrTagService = unitRef.get(ServarrTagService);
+    tracearrApi = unitRef.get(TracearrApiService);
     dataSource = unitRef.get(DataSource);
     collectionRepo = unitRef.get(getRepositoryToken(Collection) as string);
     collectionMediaRepo = unitRef.get(
@@ -3564,6 +3567,78 @@ describe('CollectionsService', () => {
       );
     },
   );
+
+  describe('sorted by Tracearr', () => {
+    const pages = [
+      ['media', 'getCollectionMediaWithServerDataAndPaging'],
+      ['exclusions', 'getCollectionExclusionsWithServerDataAndPaging'],
+    ] as const;
+    const played = {
+      often: { tracearrPlays: 9, tracearrWatchTimeMs: 90 },
+      long: { tracearrPlays: 1, tracearrWatchTimeMs: 6000 },
+    };
+
+    beforeEach(() => {
+      // By title in neither order what the two totals give.
+      const items = [
+        ['unknown', 'B'],
+        ['long', 'C'],
+        ['often', 'A'],
+      ].map(([id, title]) => createMediaItem({ id, type: 'movie', title }));
+      const entities = items.map(({ id }, index) => ({
+        id: index + 1,
+        mediaServerId: id,
+        type: 'movie',
+      }));
+      const queryBuilder: any = {
+        getCount: jest.fn().mockResolvedValue(entities.length),
+        getRawAndEntities: jest.fn().mockResolvedValue({ entities }),
+      };
+      for (const step of ['where', 'andWhere', 'orderBy', 'addOrderBy']) {
+        queryBuilder[step] = jest.fn().mockReturnValue(queryBuilder);
+      }
+      queryBuilder.clone = jest.fn().mockReturnValue(queryBuilder);
+      collectionMediaRepo.createQueryBuilder.mockReturnValue(queryBuilder);
+      exclusionRepo.createQueryBuilder.mockReturnValue(queryBuilder);
+      ruleGroupRepo.findOne.mockResolvedValue({
+        id: 10,
+        dataType: 'movie',
+      } as RuleGroup);
+      mediaServer.getMetadataBatch.mockResolvedValue(items);
+    });
+
+    it.each(
+      pages.flatMap(([page, read]) => [
+        [page, 'tracearrPlays', read, ['often', 'long', 'unknown']] as const,
+        [
+          page,
+          'tracearrWatchTime',
+          read,
+          ['long', 'often', 'unknown'],
+        ] as const,
+      ]),
+    )("sorts a collection's %s by %s", async (_, sort, read, expected) => {
+      tracearrApi.withPlayTotals.mockImplementation(async (items) =>
+        items.map((item) => ({ ...item, ...played[item.id] })),
+      );
+
+      const page = await service[read](22, { sort, sortOrder: 'desc' });
+
+      expect(page.items.map((item) => item.mediaServerId)).toEqual(expected);
+    });
+
+    // An empty page would end the list without a word.
+    it.each(pages)(
+      "fails for a collection's %s without a history",
+      async (_, read) => {
+        tracearrApi.withPlayTotals.mockRejectedValue(new BadGatewayException());
+
+        await expect(
+          service[read](22, { sort: 'tracearrPlays', sortOrder: 'desc' }),
+        ).rejects.toThrow(BadGatewayException);
+      },
+    );
+  });
 
   it('uses hydrated exclusion count for sorted exclusion totals', async () => {
     const exclusions = [

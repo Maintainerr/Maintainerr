@@ -1,3 +1,8 @@
+export const tracearrSortFields = [
+  'tracearrPlays',
+  'tracearrWatchTime',
+] as const
+
 export const mediaLibrarySortFields = [
   'title',
   'airDate',
@@ -7,11 +12,17 @@ export const mediaLibrarySortFields = [
   'manual',
   'excluded',
   'studio',
+  ...tracearrSortFields,
 ] as const
 
 export type MediaLibrarySortField = (typeof mediaLibrarySortFields)[number]
 
-export const mediaLibraryStatusSortFields = ['manual', 'excluded'] as const
+// No media server knows these, so Maintainerr sorts by them itself.
+export const mediaLibraryStatusSortFields = [
+  'manual',
+  'excluded',
+  ...tracearrSortFields,
+] as const
 
 export type MediaLibraryStatusSortField =
   (typeof mediaLibraryStatusSortFields)[number]

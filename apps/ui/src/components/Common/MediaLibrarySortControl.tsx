@@ -8,10 +8,8 @@ import {
   type MediaLibrarySortKey,
   type MediaLibrarySortParams,
   type MediaSortOrder,
-  type WatchStatsSortField,
-  watchStatsSortFields,
 } from '@maintainerr/contracts'
-import { useState } from 'react'
+import { useCallback, useState } from 'react'
 import { Select } from '../Forms/Select'
 import { SmallLoadingSpinner } from './LoadingSpinner'
 
@@ -29,6 +27,8 @@ type SortParams = {
 interface SortOption<TSortParams extends SortParams = MediaLibrarySortParams> {
   value: string
   label: string
+  /** The heading it stands under in the menu. */
+  group?: string
   sortParams?: TSortParams
 }
 
@@ -147,9 +147,36 @@ const getMediaLibrarySortOptions = (
   return options
 }
 
+// A product name is never translated, so it rides in as a placeholder.
+const tracearr = 'Tracearr'
+
+const tracearrSortOptions = () =>
+  [
+    createMediaLibrarySortOption(
+      'tracearrPlays.desc',
+      globalT`Most Played (${tracearr})`,
+    ),
+    createMediaLibrarySortOption(
+      'tracearrPlays.asc',
+      globalT`Least Played (${tracearr})`,
+    ),
+    createMediaLibrarySortOption(
+      'tracearrWatchTime.desc',
+      globalT`Most Watch Time (${tracearr})`,
+    ),
+    createMediaLibrarySortOption(
+      'tracearrWatchTime.asc',
+      globalT`Least Watch Time (${tracearr})`,
+    ),
+  ].map((option) => ({
+    ...option,
+    group: globalT`As of the last rule run, or at most a day old`,
+  }))
+
 export const getMediaLibrarySortConfig = (
   libraryType?: MediaLibrary['type'],
   includeStudioSort: boolean = false,
+  includeTracearrSorts: boolean = false,
 ): SortConfig<MediaLibrarySortParams> => {
   return {
     defaultValue: defaultOverviewSortValue,
@@ -164,6 +191,7 @@ export const getMediaLibrarySortConfig = (
       }),
       createMediaLibrarySortOption('manual.desc', globalT`Manual Added First`),
       createMediaLibrarySortOption('excluded.desc', globalT`Excluded First`),
+      ...(includeTracearrSorts ? tracearrSortOptions() : []),
     ],
   }
 }
@@ -181,51 +209,6 @@ export const getCollectionSortConfig = (
         label: defaultLabel ?? globalT`Recently Excluded`,
       },
       ...getMediaLibrarySortOptions(libraryType, { includeStudioSort }),
-    ],
-  }
-}
-
-export interface WatchStatsSortParams {
-  sort: WatchStatsSortField
-  sortOrder: MediaSortOrder
-}
-
-export const isWatchStatsSort = (
-  sortParams: SortParams | undefined,
-): sortParams is WatchStatsSortParams =>
-  (watchStatsSortFields as readonly string[]).includes(sortParams?.sort ?? '')
-
-/**
- * Appends the sorts by Tracearr's totals. Those listings come from the
- * server's watch-stats endpoint instead.
- */
-export const withWatchStatsSortOptions = <TSortParams extends SortParams>(
-  config: SortConfig<TSortParams>,
-  tracearr: boolean,
-): SortConfig<TSortParams | WatchStatsSortParams> => {
-  if (!tracearr) return config
-  // A product name is never translated, so it rides in as a placeholder.
-  const service = 'Tracearr'
-  return {
-    defaultValue: config.defaultValue,
-    options: [
-      ...config.options,
-      createSortOption<WatchStatsSortField>(
-        'tracearrPlays.desc',
-        globalT`Most Played (${service})`,
-      ),
-      createSortOption<WatchStatsSortField>(
-        'tracearrPlays.asc',
-        globalT`Least Played (${service})`,
-      ),
-      createSortOption<WatchStatsSortField>(
-        'tracearrWatchTime.desc',
-        globalT`Most Watch Time (${service})`,
-      ),
-      createSortOption<WatchStatsSortField>(
-        'tracearrWatchTime.asc',
-        globalT`Least Watch Time (${service})`,
-      ),
     ],
   }
 }
@@ -318,7 +301,7 @@ export const sortMediaItems = (
 
 interface MediaLibrarySortControlProps {
   ariaLabel: string
-  options: ReadonlyArray<{ value: string; label: string }>
+  options: ReadonlyArray<{ value: string; label: string; group?: string }>
   value: string
   onSortChange: (value: string) => void
   isLoading?: boolean
@@ -349,10 +332,17 @@ export const useMediaLibrarySort = <TSortParams extends SortParams>(
     return nextSortOption
   }
 
+  /** Back to the default sort, whose params it returns. */
+  const resetSort = useCallback(() => {
+    setSortValue(config.defaultValue)
+    return getSortOptionByValue(config.options, config.defaultValue)?.sortParams
+  }, [config])
+
   return {
     sortValue: resolvedSortOption.value,
     sortParams: resolvedSortOption.sortParams,
     onSortChange,
+    resetSort,
   }
 }
 
@@ -364,6 +354,12 @@ export const MediaLibrarySortControl = ({
   isLoading = false,
 }: MediaLibrarySortControlProps) => {
   const { t } = useLingui()
+  const grouped = options.filter(({ group }) => group)
+  const renderOption = ({ value, label }: { value: string; label: string }) => (
+    <option key={value} value={value}>
+      {label}
+    </option>
+  )
 
   return (
     <div className="relative w-full">
@@ -374,11 +370,12 @@ export const MediaLibrarySortControl = ({
         onChange={(event) => onSortChange(event.target.value)}
         className={isLoading ? 'pr-14' : undefined}
       >
-        {options.map((option) => (
-          <option key={option.value} value={option.value}>
-            {option.label}
-          </option>
-        ))}
+        {options.filter(({ group }) => !group).map(renderOption)}
+        {grouped.length > 0 ? (
+          <optgroup label={grouped[0].group}>
+            {grouped.map(renderOption)}
+          </optgroup>
+        ) : null}
       </Select>
       {isLoading ? (
         <div

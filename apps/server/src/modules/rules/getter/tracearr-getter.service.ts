@@ -11,7 +11,8 @@ import { Repository } from 'typeorm';
 import { MediaServerFactory } from '../../api/media-server/media-server.factory';
 import {
   findPlaysOfOtherCopies,
-  keepPlaysOfShowOrSeason,
+  getPlaysOfItem,
+  isBeforeHistoryCoverage,
   TracearrApiService,
   TracearrHistoryIndex,
 } from '../../api/tracearr-api/tracearr-api.service';
@@ -89,13 +90,13 @@ export class TracearrGetterService {
         ruleGroup,
         historyIndex,
       );
-      const history = this.getHistoryForItem(historyIndex, libItem);
+      const history = getPlaysOfItem(historyIndex, libItem);
       if (!history) {
         return undefined;
       }
       if (
         history.length === 0 &&
-        this.isBeforeHistoryCoverage(libItem, historyIndex)
+        isBeforeHistoryCoverage(libItem, historyIndex)
       ) {
         return undefined;
       }
@@ -208,22 +209,6 @@ export class TracearrGetterService {
     return !property.showType || property.showType.includes(libItem.type);
   }
 
-  private getHistoryForItem(
-    historyIndex: TracearrHistoryIndex,
-    libItem: MediaItem,
-  ): TracearrHistoryItem[] | undefined {
-    if (libItem.type === 'movie' || libItem.type === 'episode') {
-      return historyIndex.rowsByRatingKey.get(libItem.id) ?? [];
-    }
-
-    const showRatingKey =
-      libItem.type === 'show' ? libItem.id : libItem.parentId;
-    return keepPlaysOfShowOrSeason(
-      historyIndex.rowsByShowRatingKey.get(showRatingKey ?? '') ?? [],
-      libItem,
-    );
-  }
-
   private async wasRemovedCopyPlayed(
     historyIndex: TracearrHistoryIndex,
     movie: MediaItem,
@@ -265,14 +250,6 @@ export class TracearrGetterService {
     }
 
     return history.watched;
-  }
-
-  private isBeforeHistoryCoverage(
-    libItem: MediaItem,
-    historyIndex: TracearrHistoryIndex,
-  ): boolean {
-    const addedAt = libItem.addedAt.getTime();
-    return Number.isNaN(addedAt) || addedAt < historyIndex.earliestStartedAt;
   }
 
   /**

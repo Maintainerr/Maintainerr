@@ -121,8 +121,6 @@ integrations, and production static serving.
   progress.
 - `src/modules/version/` resolves the running build against GitHub, for the
   version indicator and the update-available notification.
-- `src/modules/watch-stats/` ranks a library by Tracearr plays and watch
-  time, which no media server can sort by, before paging it for the Overview.
 - `src/modules/overlays/`, `src/modules/metadata/`,
   `src/modules/notifications/`, `src/modules/logging/`, and
   `src/modules/storage-metrics/` own their respective feature areas.
@@ -173,9 +171,10 @@ Maintainerr integrates with:
 - Streamystats for Jellyfin item-level analytics surfaced on the media modal.
   Authentication reuses the configured Jellyfin API key. Emby is not supported
   upstream.
-- Tracearr for watch-history rule data on Plex, Jellyfin, and Emby, and
-  per-item watch statistics on the media modal. Everything is read by rating
-  key from the one Tracearr server bound to the managed media server.
+- Tracearr for watch-history rule data on Plex, Jellyfin, and Emby, sorting
+  the Overview by the history those rules read, and per-item watch statistics
+  on the media modal. Everything is read by rating key from the one Tracearr
+  server bound to the managed media server.
 - TMDB and TVDB for metadata resolution, and the Sportarr metadata API for
   Sportarr leagues, which answers ahead of the primary provider for a show
   that carries a Sportarr id. It reads the configured Sportarr connections,

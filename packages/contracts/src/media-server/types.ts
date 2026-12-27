@@ -134,6 +134,9 @@ export interface MediaItem {
   maintainerrUnavailable?: boolean
   maintainerrIsManual?: boolean
   maintainerrCollections?: string[]
+  /** Only set to sort by them, and left out when the total is not known. */
+  tracearrPlays?: number
+  tracearrWatchTimeMs?: number
 }
 
 export interface MaintainerrMediaStatusEntry {

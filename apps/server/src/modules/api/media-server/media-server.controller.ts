@@ -2,6 +2,7 @@ import {
   CollectionVisibilitySettings,
   compareMediaItemsBySort,
   CreateCollectionParams,
+  isTracearrSort,
   MaintainerrMediaStatusDetails,
   MediaCollection,
   MediaItem,
@@ -41,6 +42,7 @@ import {
 import { ZodValidationPipe } from 'nestjs-zod';
 import { z } from 'zod';
 import { MaintainerrLogger } from '../../logging/logs.service';
+import { TracearrApiService } from '../tracearr-api/tracearr-api.service';
 import { MediaServerSetupGuard } from './guards';
 import { MediaItemEnrichmentService } from './media-item-enrichment.service';
 import { MediaServerFactory } from './media-server.factory';
@@ -75,6 +77,7 @@ export class MediaServerController {
     private readonly mediaServerFactory: MediaServerFactory,
     private readonly logger: MaintainerrLogger,
     private readonly mediaItemEnrichmentService: MediaItemEnrichmentService,
+    private readonly tracearrApiService: TracearrApiService,
   ) {
     this.logger.setContext(MediaServerController.name);
   }
@@ -226,7 +229,11 @@ export class MediaServerController {
       }
     }
 
-    const enrichedItems = await this.enrichItems(allItems);
+    const enrichedItems = await this.enrichItems(
+      isTracearrSort(sort)
+        ? await this.tracearrApiService.withPlayTotals(allItems)
+        : allItems,
+    );
     const sortedItems = [...enrichedItems].sort((leftItem, rightItem) =>
       compareMediaItemsBySort(leftItem, rightItem, sort, sortOrder),
     );

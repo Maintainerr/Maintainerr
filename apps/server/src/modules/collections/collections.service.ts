@@ -11,6 +11,7 @@ import {
   ECollectionLogType,
   getCollectionDeleteDate,
   isMediaType,
+  isTracearrSort,
   MaintainerrEvent,
   MediaCollection,
   MediaItem,
@@ -43,6 +44,7 @@ import {
 } from '../api/media-server/media-item-enrichment.service';
 import { MediaServerFactory } from '../api/media-server/media-server.factory';
 import { IMediaServerService } from '../api/media-server/media-server.interface';
+import { TracearrApiService } from '../api/tracearr-api/tracearr-api.service';
 import {
   CollectionMediaAddedDto,
   CollectionMediaRemovedDto,
@@ -197,6 +199,7 @@ export class CollectionsService {
     private readonly collectionPosterService: CollectionPosterService,
     private readonly overlayProcessor: OverlayProcessorService,
     private readonly servarrTagService: ServarrTagService,
+    private readonly tracearrApi: TracearrApiService,
     private readonly logger: MaintainerrLogger,
   ) {
     logger.setContext(CollectionsService.name);
@@ -1368,9 +1371,10 @@ export class CollectionsService {
       return metadataByMediaServerId;
     }
 
-    const enrichedItems = await this.mediaItemEnrichmentService.enrichItems([
-      ...metadataByMediaServerId.values(),
-    ]);
+    const items = [...metadataByMediaServerId.values()];
+    const enrichedItems = isTracearrSort(sort)
+      ? await this.tracearrApi.withPlayTotals(items)
+      : await this.mediaItemEnrichmentService.enrichItems(items);
 
     return new Map(enrichedItems.map((item) => [item.id, item]));
   }
@@ -1791,6 +1795,7 @@ export class CollectionsService {
         ),
       };
     } catch (error) {
+      if (error instanceof BadGatewayException) throw error;
       this.logger.warn('An error occurred while performing collection actions');
       this.logger.debug(error);
       return undefined;
@@ -1928,17 +1933,24 @@ export class CollectionsService {
       );
 
       // A row without media data has nothing to sort by, so it goes last.
+      const sortableItems = entitiesWithMediaData.filter(
+        (item) => item.mediaData,
+      );
+      const sortMetadata = await this.withMaintainerrStatusForSort(
+        sort,
+        new Map(
+          sortableItems.map((item) => [item.mediaServerId, item.mediaData]),
+        ),
+      );
       const sortedItems = [
-        ...entitiesWithMediaData
-          .filter((item) => item.mediaData)
-          .sort((leftItem, rightItem) =>
-            compareMediaItemsBySort(
-              leftItem.mediaData,
-              rightItem.mediaData,
-              sort,
-              sortOrder,
-            ),
+        ...sortableItems.sort((leftItem, rightItem) =>
+          compareMediaItemsBySort(
+            sortMetadata.get(leftItem.mediaServerId),
+            sortMetadata.get(rightItem.mediaServerId),
+            sort,
+            sortOrder,
           ),
+        ),
         ...entitiesWithMediaData.filter((item) => !item.mediaData),
       ].slice(offset, offset + size);
 
@@ -1947,6 +1959,7 @@ export class CollectionsService {
         items: sortedItems ?? [],
       };
     } catch (error) {
+      if (error instanceof BadGatewayException) throw error;
       this.logger.warn('An error occurred while performing collection actions');
       this.logger.debug(error);
       return undefined;

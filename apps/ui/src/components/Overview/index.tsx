@@ -1,10 +1,16 @@
+import { t as globalT } from '@lingui/core/macro'
 import { useLingui } from '@lingui/react/macro'
 import type {
   MediaItem,
   MediaLibrary,
   MediaLibrarySortParams,
 } from '@maintainerr/contracts'
-import { MediaServerFeature, supportsFeature } from '@maintainerr/contracts'
+import {
+  isTracearrSort,
+  MediaServerFeature,
+  supportsFeature,
+} from '@maintainerr/contracts'
+import { isAxiosError } from 'axios'
 import {
   useCallback,
   use,
@@ -14,6 +20,7 @@ import {
   useRef,
   useState,
 } from 'react'
+import { toast } from 'react-toastify'
 import { useSettings } from '../../api/settings'
 import SearchContext from '../../contexts/search-context'
 import useLibrarySelection from '../../hooks/useLibrarySelection'
@@ -30,12 +37,9 @@ import type { MediaActionOutcome } from '../Common/MediaActionModal'
 import PageControlRow from '../Common/PageControlRow'
 import {
   getMediaLibrarySortConfig,
-  isWatchStatsSort,
   MediaLibrarySortControl,
   sortMediaItems,
   useMediaLibrarySort,
-  withWatchStatsSortOptions,
-  type WatchStatsSortParams,
 } from '../Common/MediaLibrarySortControl'
 import { invalidateMaintainerrStatusDetails } from '../Common/MediaCard/maintainerrStatus'
 import OverviewContent from './Content'
@@ -58,7 +62,7 @@ export const buildLibraryContentQuery = ({
   page: number
   limit: number
   libraryType?: MediaLibrary['type']
-  sortParams?: MediaLibrarySortParams | WatchStatsSortParams
+  sortParams?: MediaLibrarySortParams
 }) => {
   return new URLSearchParams({
     page: `${page}`,
@@ -125,17 +129,22 @@ const Overview = () => {
     mediaServerType,
     MediaServerFeature.LIBRARY_STUDIO_SORT,
   )
-  const librarySortConfig = useMemo(
-    () => getMediaLibrarySortConfig(currentLibraryType, supportsStudioSort),
-    [currentLibraryType, supportsStudioSort],
-  )
   const { data: settings } = useSettings()
-  const sortConfig = withWatchStatsSortOptions(
-    librarySortConfig,
-    // They rank one library, so there is nothing to rank before one is chosen.
-    !!settings?.tracearr_url && !!effectiveSelectedLibraryId,
+  // Not before a library is known, which the start page finds and cannot sort.
+  const canSortByTracearr =
+    !!effectiveSelectedLibraryId &&
+    !!settings?.tracearr_url &&
+    !!settings.tracearr_api_key
+  const sortConfig = useMemo(
+    () =>
+      getMediaLibrarySortConfig(
+        currentLibraryType,
+        supportsStudioSort,
+        canSortByTracearr,
+      ),
+    [currentLibraryType, supportsStudioSort, canSortByTracearr],
   )
-  const { sortValue, sortParams, onSortChange } =
+  const { sortValue, sortParams, onSortChange, resetSort } =
     useMediaLibrarySort(sortConfig)
 
   const fetchAmount = 30
@@ -268,9 +277,7 @@ const Overview = () => {
           items: MediaItem[]
         }>(() =>
           GetApiHandler(
-            isWatchStatsSort(requestSortParams)
-              ? `/watch-stats/library/${libraryId}/content?${query.toString()}`
-              : `/media-server/library/${libraryId}/content?${query.toString()}`,
+            `/media-server/library/${libraryId}/content?${query.toString()}`,
           ),
         )
 
@@ -295,7 +302,25 @@ const Overview = () => {
           setLoading(false)
           setFetching(false)
         }
-      } catch {
+      } catch (error) {
+        // 502 is Tracearr without a history. Not asked again, as that can mean
+        // reading all of it.
+        if (
+          isTracearrSort(requestSortParams?.sort) &&
+          isAxiosError(error) &&
+          error.response?.status === 502
+        ) {
+          toast.error(
+            globalT`Tracearr has no play history to sort by at the moment.`,
+          )
+          setFetching(false)
+          void fetchPage(libraryId, resetSort(), {
+            replaceExisting: true,
+            preservedPageCount: options?.preservedPageCount,
+          })
+          return
+        }
+
         const wait = await guardedFetch(waitAfterFailedPage)
         if (wait.status === 'stale') {
           return
@@ -317,6 +342,7 @@ const Overview = () => {
       effectiveSelectedLibraryId,
       guardedFetch,
       libraries,
+      resetSort,
       selectedLibraryRef,
       sortParams,
     ],
@@ -347,13 +373,7 @@ const Overview = () => {
               setSearchUsed(true)
               setTotalSize(result.data.length)
               pageDataRef.current = result.data.length * 50
-              // A search is never ranked by a statistics service.
-              setData(
-                sortMediaItems(
-                  result.data,
-                  isWatchStatsSort(nextSortParams) ? undefined : nextSortParams,
-                ),
-              )
+              setData(sortMediaItems(result.data, nextSortParams))
               clearSelection()
               setLoading(false)
             }

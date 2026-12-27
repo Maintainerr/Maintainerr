@@ -565,6 +565,10 @@ msgstr "Are you sure?"
 msgid "Artwork left out is restored on the next overlay run"
 msgstr "Artwork left out is restored on the next overlay run"
 
+#: src/components/Common/MediaLibrarySortControl.tsx
+msgid "As of the last rule run, or at most a day old"
+msgstr "As of the last rule run, or at most a day old"
+
 #: src/components/Collection/CollectionDetail/CollectionInfo/index.tsx
 msgid "Ascending"
 msgstr "Ascending"
@@ -2198,12 +2202,12 @@ msgid "Layers"
 msgstr "Layers"
 
 #: src/components/Common/MediaLibrarySortControl.tsx
-msgid "Least Played ({service})"
-msgstr "Least Played ({service})"
+msgid "Least Played ({tracearr})"
+msgstr "Least Played ({tracearr})"
 
 #: src/components/Common/MediaLibrarySortControl.tsx
-msgid "Least Watch Time ({service})"
-msgstr "Least Watch Time ({service})"
+msgid "Least Watch Time ({tracearr})"
+msgstr "Least Watch Time ({tracearr})"
 
 #: src/components/Common/MediaLibrarySortControl.tsx
 msgid "Least Watched"
@@ -2521,12 +2525,12 @@ msgid "Month"
 msgstr "Month"
 
 #: src/components/Common/MediaLibrarySortControl.tsx
-msgid "Most Played ({service})"
-msgstr "Most Played ({service})"
+msgid "Most Played ({tracearr})"
+msgstr "Most Played ({tracearr})"
 
 #: src/components/Common/MediaLibrarySortControl.tsx
-msgid "Most Watch Time ({service})"
-msgstr "Most Watch Time ({service})"
+msgid "Most Watch Time ({tracearr})"
+msgstr "Most Watch Time ({tracearr})"
 
 #: src/components/Common/MediaLibrarySortControl.tsx
 msgid "Most Watched"
@@ -4336,6 +4340,10 @@ msgstr "Total Media in Collections"
 #: src/components/StorageMetrics/StorageUsageBar.tsx
 msgid "Total size not reported by this instance - only free space is accurate."
 msgstr "Total size not reported by this instance - only free space is accurate."
+
+#: src/components/Overview/index.tsx
+msgid "Tracearr has no play history to sort by at the moment."
+msgstr "Tracearr has no play history to sort by at the moment."
 
 #: src/components/Settings/Tracearr/index.tsx
 msgid "Tracearr server"

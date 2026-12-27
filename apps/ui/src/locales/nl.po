@@ -565,6 +565,10 @@ msgstr "Weet u het zeker?"
 msgid "Artwork left out is restored on the next overlay run"
 msgstr "Overgeslagen artwork wordt hersteld bij de volgende overlay-run"
 
+#: src/components/Common/MediaLibrarySortControl.tsx
+msgid "As of the last rule run, or at most a day old"
+msgstr ""
+
 #: src/components/Collection/CollectionDetail/CollectionInfo/index.tsx
 msgid "Ascending"
 msgstr "Oplopend"
@@ -2198,11 +2202,11 @@ msgid "Layers"
 msgstr "Lagen"
 
 #: src/components/Common/MediaLibrarySortControl.tsx
-msgid "Least Played ({service})"
+msgid "Least Played ({tracearr})"
 msgstr ""
 
 #: src/components/Common/MediaLibrarySortControl.tsx
-msgid "Least Watch Time ({service})"
+msgid "Least Watch Time ({tracearr})"
 msgstr ""
 
 #: src/components/Common/MediaLibrarySortControl.tsx
@@ -2521,11 +2525,11 @@ msgid "Month"
 msgstr "Maand"
 
 #: src/components/Common/MediaLibrarySortControl.tsx
-msgid "Most Played ({service})"
+msgid "Most Played ({tracearr})"
 msgstr ""
 
 #: src/components/Common/MediaLibrarySortControl.tsx
-msgid "Most Watch Time ({service})"
+msgid "Most Watch Time ({tracearr})"
 msgstr ""
 
 #: src/components/Common/MediaLibrarySortControl.tsx
@@ -4336,6 +4340,10 @@ msgstr "Totaal aantal media in collecties"
 #: src/components/StorageMetrics/StorageUsageBar.tsx
 msgid "Total size not reported by this instance - only free space is accurate."
 msgstr "Totale grootte wordt niet gerapporteerd door deze instantie - alleen de vrije ruimte is nauwkeurig."
+
+#: src/components/Overview/index.tsx
+msgid "Tracearr has no play history to sort by at the moment."
+msgstr ""
 
 #: src/components/Settings/Tracearr/index.tsx
 msgid "Tracearr server"
