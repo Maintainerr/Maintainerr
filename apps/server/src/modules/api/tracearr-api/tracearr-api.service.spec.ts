@@ -878,6 +878,31 @@ describe('TracearrApiService', () => {
     });
   });
 
+  // Jellyfin lists a special in the season it aired in too, and an episode of
+  // the same season in another folder under that folder's season id.
+  it.each([
+    [1, ['e1', 'other-folder']],
+    [0, ['e1', 'other-folder', 'special']],
+  ])(
+    'counts a special among the episodes of its own season only: %i',
+    async (index, expected) => {
+      const mediaServer = await mediaServerFactory.getService();
+      jest.mocked(mediaServer.getChildrenMetadata).mockResolvedValue(
+        [
+          { id: 'e1', parentId: 'season', parentIndex: 1 },
+          { id: 'other-folder', parentId: 'another', parentIndex: 1 },
+          { id: 'special', parentId: 'specials', parentIndex: 0 },
+        ].map((item) => createMediaItem({ type: 'episode', ...item })),
+      );
+
+      await expect(
+        service.getEpisodeIds(
+          createMediaItem({ id: 'season', type: 'season', index }),
+        ),
+      ).resolves.toEqual(expected);
+    },
+  );
+
   describe('withPlayTotals', () => {
     const DAY_MS = 24 * 60 * 60 * 1000;
     const play = (id: string, overrides: Partial<TracearrHistoryItem>) => ({
@@ -936,6 +961,35 @@ describe('TracearrApiService', () => {
         [2, 1_200_000],
         [1, 600_000],
         [0, 0],
+      ]);
+    });
+
+    it('leaves a season without a total when a play of its show may be of it', async () => {
+      const [season, another] = [1, 2].map((index) =>
+        createMediaItem({
+          id: `season-${index}`,
+          type: 'season',
+          parentId: 'show',
+          index,
+          addedAt: new Date('2026-02-01'),
+        }),
+      );
+      const ofShow = { rating_key: 'e1', grandparent_rating_key: 'show' };
+      const plays = [
+        play('1', { ...ofShow, season_number: 1 }),
+        play('2', { ...ofShow, parent_rating_key: 'season-1' }),
+      ];
+      answerHistory(...plays);
+      expect(await totals(season, another)).toEqual([
+        [2, 1_200_000],
+        [0, 0],
+      ]);
+
+      service.invalidateHistory();
+      answerHistory(...plays, play('3', ofShow));
+      expect(await totals(season, another)).toEqual([
+        [undefined, undefined],
+        [undefined, undefined],
       ]);
     });
 

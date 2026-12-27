@@ -54,14 +54,16 @@ const sameSecond = (left: Date | undefined, right: number): boolean =>
 
 /**
  * The plays of a show that belong to this show, or to this season of it.
- * Undefined when the item cannot be placed: a season is only told apart by
- * its show and its number, and one without either must not read as unwatched.
+ * Undefined when the item cannot be placed: a season is told apart by its show
+ * and its number, and one without either must not read as unwatched. Tracearr
+ * does not get the number of every play on Jellyfin; the season's id then does.
  */
 export const keepPlaysOfShowOrSeason = <
   T extends Pick<
     TracearrHistoryItem,
     'grandparent_rating_key' | 'season_number'
-  >,
+  > &
+    Partial<Pick<TracearrHistoryItem, 'parent_rating_key'>>,
 >(
   plays: T[],
   item: MediaItem,
@@ -74,7 +76,10 @@ export const keepPlaysOfShowOrSeason = <
   return plays.filter(
     (play) =>
       play.grandparent_rating_key === showRatingKey &&
-      (item.type === 'show' || play.season_number === item.index),
+      (item.type === 'show' ||
+        (play.season_number === null
+          ? play.parent_rating_key === item.id
+          : play.season_number === item.index)),
   );
 };
 
@@ -172,6 +177,18 @@ export const getPlaysOfItem = (
   );
 };
 
+/** Plays that may be of this season: Tracearr knows neither number nor id. */
+export const getPlaysWithoutSeason = (
+  historyIndex: TracearrHistoryIndex,
+  item: MediaItem,
+): TracearrHistoryItem[] =>
+  item.type === 'season'
+    ? (historyIndex.rowsByShowRatingKey.get(item.parentId ?? '') ?? []).filter(
+        (play) =>
+          play.season_number === null && play.parent_rating_key === null,
+      )
+    : [];
+
 export const isBeforeHistoryCoverage = (
   item: MediaItem,
   historyIndex: TracearrHistoryIndex,
@@ -204,6 +221,7 @@ const countPlays = (
     const plays = getPlaysOfItem(historyIndex, item);
     if (
       !plays ||
+      getPlaysWithoutSeason(historyIndex, item).length > 0 ||
       (plays.length === 0 && isBeforeHistoryCoverage(item, historyIndex))
     ) {
       return item;
@@ -1231,8 +1249,17 @@ export class TracearrApiService {
     const descendants = await resolveDescendants(libItem, (parentId, type) =>
       mediaServer.getChildrenMetadata(parentId, type, true),
     );
-    return descendants
-      .filter((item) => item.type === 'episode')
-      .map((item) => item.id);
+    return (
+      descendants
+        .filter((item) => item.type === 'episode')
+        // Jellyfin also lists the specials that aired during a season.
+        .filter(
+          (item) =>
+            libItem.type === 'show' ||
+            item.parentIndex !== 0 ||
+            libItem.index === 0,
+        )
+        .map((item) => item.id)
+    );
   }
 }
