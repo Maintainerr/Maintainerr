@@ -39,10 +39,10 @@
     "@semantic-release/core": "^1.0.0",
     "@semantic-release/exec": "^8.0.0",
     "@semantic-release/git": "^12.0.0",
+    "@semantic-release/github": "^13.0.2",
     "@types/node": "^26.6.12",
     "knip": "^6.57.0",
     "pofile-ts": "^4.0.3",
-    "semantic-release": "^26.0.3",
     "turbo": "^2.11.17",
     "typescript": "^6.0.3",
     "yaml": "^2.9.1"
@@ -56,12 +56,11 @@
           "changelogFile": "CHANGELOG.md"
         }
       ],
-      "@semantic-release/npm",
       [
         "@semantic-release/exec",
         {
           "generateNotesCmd": "NEXT_RELEASE_VERSION=\"${nextRelease.version}\" LAST_RELEASE_GITTAG=\"${lastRelease.gitTag}\" NEXT_RELEASE_GITHEAD=\"${nextRelease.gitHead}\" node tools/generate-release-notes.mjs",
-          "prepareCmd": "yarn --cwd apps/server version ${nextRelease.version} && yarn --cwd apps/ui version ${nextRelease.version}"
+          "prepareCmd": "yarn version ${nextRelease.version} && yarn --cwd apps/server version ${nextRelease.version} && yarn --cwd apps/ui version ${nextRelease.version}"
         }
       ],
       [
@@ -94,10 +93,7 @@
   "resolutions": {
     "dompurify@npm:3.4.17": "^3",
     "minimatch@npm:11.0.9": "^11.0.10",
-    "minimatch@npm:^10.0.3": "^11.0.10",
     "minimatch@npm:^10.2.2": "^11.0.10",
-    "minimatch@npm:^10.2.5": "^11.0.10",
-    "minimatch@npm:^10.2.6": "^11.0.10",
     "picomatch": ">=4.0.7",
     "postcss": ">=8.5.23",
     "postcss-selector-parser@npm:6.0.10": "^7.1.6",
@@ -108,7 +104,6 @@
     "ajv@8.17.1": "8.20.0",
     "undici@^5.25.4": "6.29.1",
     "glob@npm:^10.4.1": "^14.0.2",
-    "glob@npm:^13.0.0": "^14.0.2",
     "glob@npm:^13.0.6": "^14.0.2",
     "uuid@^9.0.1": "11.1.1",
     "js-yaml@5.2.1": "5.2.3",

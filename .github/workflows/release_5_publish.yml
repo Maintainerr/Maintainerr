@@ -97,9 +97,9 @@ jobs:
         run: |
           if [ "$DRY_RUN" == "true" ]; then
             echo "Dry run enabled."
-            npx semantic-release --dry-run
+            node tools/release.mjs --dry-run
           else
-            npx semantic-release
+            node tools/release.mjs
           fi
 
   sync_back_release_commit:
