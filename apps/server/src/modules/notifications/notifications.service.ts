@@ -16,6 +16,7 @@ import { DataSource, Repository } from 'typeorm';
 import { getErrorMessage } from '../../utils/connection-error';
 import { MediaServerFactory } from '../api/media-server/media-server.factory';
 import { IMediaServerService } from '../api/media-server/media-server.interface';
+import { CollectionMedia } from '../collections/entities/collection_media.entities';
 import {
   ALL_COLLECTIONS,
   CollectionHandlerFailedDto,
@@ -769,6 +770,10 @@ export class NotificationService implements OnModuleInit {
       dayAmount,
     );
 
+    if (type === NotificationType.RULE_RUN_FINISHED) {
+      payload.message += await this.describeCollections();
+    }
+
     // add extra fields
     payload.extra = [];
     payload.extra.push({ name: 'collectionName', value: collectionName });
@@ -1079,6 +1084,40 @@ export class NotificationService implements OnModuleInit {
       /*i18n*/ '{count, plural, one {{count} item that no longer exists in the media server} other {{count} items that no longer exist in the media server}}',
       { count },
     );
+  }
+
+  /** What the collections of the active rule groups hold, one line for each. */
+  private async describeCollections(): Promise<string> {
+    try {
+      const collections = await this.ruleGroupRepo
+        .createQueryBuilder('ruleGroup')
+        .innerJoin('ruleGroup.collection', 'collection')
+        .leftJoin(
+          CollectionMedia,
+          'media',
+          'media.collectionId = collection.id',
+        )
+        .select('collection.title', 'title')
+        .addSelect('COUNT(media.id)', 'count')
+        .where('ruleGroup.isActive = :isActive', { isActive: true })
+        .groupBy('collection.id')
+        .orderBy('collection.title')
+        .getRawMany<{ title: string; count: number }>();
+
+      const lines = collections.map(
+        ({ title, count }) =>
+          `* ${this.translate(
+            /*i18n*/ '{collection_name}: {count, plural, one {{count} item} other {{count} items}}',
+            { collection_name: title, count: Number(count) },
+          )}`,
+      );
+      return lines.length ? `\n\n${lines.join(' \n')}` : '';
+    } catch (error) {
+      // The run has finished all the same, so that is still sent.
+      this.logger.error("Couldn't read what the collections hold");
+      this.logger.debug(error);
+      return '';
+    }
   }
 
   private getTitle(item: MediaItem): string {

@@ -12,6 +12,11 @@ msgstr ""
 
 #. js-lingui-explicit-id
 #: src/modules/notifications/notifications.service.ts
+msgid "{collection_name}: {count, plural, one {{count} item} other {{count} items}}"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/modules/notifications/notifications.service.ts
 msgid "⚠️ Couldn't finish handling one or more items in ''{collection_name}''. Check the Maintainerr logs for details."
 msgstr ""
 

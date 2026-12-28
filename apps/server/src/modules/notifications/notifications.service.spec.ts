@@ -3,12 +3,15 @@ import { ServiceUnavailableException } from '@nestjs/common';
 import { EventEmitter2, EventEmitterModule } from '@nestjs/event-emitter';
 import { Test } from '@nestjs/testing';
 import fs from 'node:fs';
+import { DataSource, EntitySchema } from 'typeorm';
 import { createMediaItem, createMockLogger } from '../../../test/utils/data';
+import { CollectionMedia } from '../collections/entities/collection_media.entities';
 import {
   ALL_COLLECTIONS,
   CollectionMediaAddedDto,
   CollectionMediaRemovedDto,
 } from '../events/events.dto';
+import { RuleGroup } from '../rules/entities/rule-group.entities';
 import {
   NotificationAgentKey,
   NotificationType,
@@ -20,12 +23,12 @@ const ABOUT_TO_BE_HANDLED =
   "⏰ Reminder: ''{media_title}''{requested_by} will be handled in {days, plural, one {{days} days} other {{days} days}}. If you want to keep it, make sure to take action before it's gone. Don’t miss out!";
 
 describe('NotificationService', () => {
-  const createService = (locale?: string) => {
+  const createService = (
+    locale?: string,
+    ruleGroupRepo: unknown = { findOne: jest.fn().mockResolvedValue(null) },
+  ) => {
     const notificationRepo = {
       find: jest.fn().mockResolvedValue([]),
-    };
-    const ruleGroupRepo = {
-      findOne: jest.fn().mockResolvedValue(null),
     };
     const mediaServerFactory = {
       getService: jest.fn().mockResolvedValue({
@@ -860,6 +863,84 @@ describe('NotificationService', () => {
     expect(await runQueue()).toEqual([]);
 
     await module.close();
+  });
+
+  it('lists what the collections of the active rule groups hold after a rule run', async () => {
+    const id = { type: 'integer', primary: true, generated: true } as const;
+    const dataSource = await new DataSource({
+      type: 'better-sqlite3',
+      database: ':memory:',
+      synchronize: true,
+      // Mirrored, as the real entities bring the whole relation graph.
+      entities: [
+        new EntitySchema<any>({
+          name: 'RuleGroup',
+          target: RuleGroup,
+          tableName: 'rule_group',
+          columns: { id, isActive: { type: 'boolean' } },
+          relations: {
+            collection: {
+              type: 'one-to-one',
+              target: 'Collection',
+              joinColumn: true,
+              cascade: true,
+            },
+          },
+        }),
+        new EntitySchema<any>({
+          name: 'Collection',
+          tableName: 'collection',
+          columns: { id, title: { type: 'varchar' } },
+        }),
+        new EntitySchema<any>({
+          name: 'CollectionMedia',
+          target: CollectionMedia,
+          tableName: 'collection_media',
+          columns: { id, collectionId: { type: 'integer' } },
+        }),
+      ],
+    }).initialize();
+
+    try {
+      const ruleGroupRepo = dataSource.getRepository(RuleGroup);
+      const addGroup = async (
+        title: string,
+        items: number,
+        isActive = true,
+      ) => {
+        const { collection } = await ruleGroupRepo.save({
+          isActive,
+          collection: { title },
+        } as any);
+        await dataSource.getRepository(CollectionMedia).insert(
+          Array.from({ length: items }, () => ({
+            collectionId: collection.id,
+          })),
+        );
+      };
+      await addGroup('Watched movies', 2);
+      await addGroup('Old shows', 1);
+      await addGroup('Never watched', 0);
+      await addGroup('Switched off', 3, false);
+
+      const { service } = createService(undefined, ruleGroupRepo);
+      const send = jest.fn();
+      const types = [NotificationType.RULE_RUN_FINISHED];
+      service.registerAgents(
+        [
+          { shouldSend: () => true, getSettings: () => ({ types }), send },
+        ] as any,
+        true,
+      );
+      await service.handleNotification(NotificationType.RULE_RUN_FINISHED);
+
+      expect(send.mock.calls[0][1].message).toBe(
+        '🏁 The rule run has finished.\n\n' +
+          '* Never watched: 0 items \n* Old shows: 1 item \n* Watched movies: 2 items',
+      );
+    } finally {
+      await dataSource.destroy();
+    }
   });
 
   describe('registerConfiguredAgents', () => {
