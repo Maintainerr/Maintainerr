@@ -1590,6 +1590,7 @@
     "POST /api/v3/system/shutdown",
     "POST /api/v3/tag",
     "POST /login",
+    "POST /logout/backchannel",
     "PUT /api/v3/autotagging/{id}",
     "PUT /api/v3/collection",
     "PUT /api/v3/collection/{id}",
