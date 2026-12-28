@@ -568,6 +568,10 @@ describe('CollectionHandler', () => {
     ['gone', 'radarr', [movie], [], [movie, movie]],
     ['rematched', 'radarr', [movie], [otherMovie]],
     ['excluded', 'radarr', [movie], [movie]],
+    ['excluded and gone', 'radarr', [movie], []],
+    ['excluded and gone', 'sonarr', [show], []],
+    ['excluded, gone and never read', 'radarr', [movie], []],
+    ['gone, its show excluded', 'sonarr', pair, []],
     ['unreadable', 'sportarr', [show], []],
     ['excluded', 'sonarr', pair, pair],
     ['rematched, no library listed', 'none', [show], [rematched]],
@@ -601,10 +605,11 @@ describe('CollectionHandler', () => {
       settings.seerrConfigured.mockReturnValue(true);
       const ids = { type: 'tv' as const, tmdb: 7 };
       metadataService.resolveIdsForService.mockResolvedValue(ids);
-      mediaServer.itemExists.mockResolvedValue(what !== 'gone');
+      mediaServer.itemExists.mockResolvedValue(!what.includes('gone'));
       let compared = false;
       mediaServer.getMetadata.mockImplementation(async (asked, options) => {
-        const answer = (options?.fresh ? now : cached)[asked === id ? 0 : 1];
+        const answers = what.includes('never read') ? [] : cached;
+        const answer = (options?.fresh ? now : answers)[asked === id ? 0 : 1];
         // What is read once it was compared can be another answer again.
         if (compared) return { ...show, index: -7 };
         compared = !!options?.fresh && asked === id;
@@ -620,7 +625,10 @@ describe('CollectionHandler', () => {
         collection,
         createCollectionMedia(collection, { mediaServerId: id }),
         undefined,
-        () => what === 'excluded',
+        (item) =>
+          what.includes('its show excluded')
+            ? item.grandparentId === show.id
+            : what.includes('excluded') && item.id === id,
       );
 
       const acts = goesBy && goesBy !== 'nothing';

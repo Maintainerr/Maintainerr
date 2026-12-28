@@ -2,25 +2,24 @@ import { i18n } from '@lingui/core'
 
 export const SOURCE_LOCALE = 'en'
 
+const catalogs = import.meta.glob<typeof import('*.po')>('./locales/*.po')
+
 // Display names stay in their own language: someone looking for Swedish scans
-// the list for "Svenska", not "Swedish". English first, then alphabetical.
+// the list for "Svenska", not "Swedish".
+const displayName = (locale: string): string => {
+  const name = new Intl.DisplayNames(locale, { type: 'language' }).of(locale)!
+  return name.charAt(0).toLocaleUpperCase(locale) + name.slice(1)
+}
+
+// Every catalog on disk, English first, then alphabetical.
 export const SUPPORTED_LOCALES: Record<string, string> = {
-  en: 'English',
-  cs: 'Čeština',
-  da: 'Dansk',
-  de: 'Deutsch',
-  es: 'Español',
-  fr: 'Français',
-  it: 'Italiano',
-  nl: 'Nederlands',
-  nb: 'Norsk bokmål',
-  pl: 'Polski',
-  pt: 'Português',
-  ro: 'Română',
-  fi: 'Suomi',
-  sv: 'Svenska',
-  ru: 'Русский',
-  'zh-Hant': '繁體中文',
+  [SOURCE_LOCALE]: displayName(SOURCE_LOCALE),
+  ...Object.fromEntries(
+    Object.keys(catalogs)
+      .map((file) => file.slice('./locales/'.length, -'.po'.length))
+      .map((locale) => [locale, displayName(locale)])
+      .sort(([, a], [, b]) => a.localeCompare(b, SOURCE_LOCALE)),
+  ),
 }
 
 const STORAGE_KEY = 'maintainerr.locale'
@@ -36,10 +35,17 @@ export const detectLocale = (): string => {
   }
 
   for (const tag of window.navigator.languages ?? []) {
-    const separator = tag.indexOf('-')
-    const base = separator === -1 ? tag : tag.slice(0, separator)
-    if (isSupportedLocale(base)) {
-      return base
+    try {
+      // The script finds zh-Hant for a browser that asks for zh-TW.
+      const { language, script } = new Intl.Locale(tag).maximize()
+      const match = [tag, `${language}-${script}`, language].find(
+        isSupportedLocale,
+      )
+      if (match) {
+        return match
+      }
+    } catch {
+      // Not a language tag, which would keep the app from starting.
     }
   }
 
@@ -56,11 +62,12 @@ export const storeLocale = (locale: string): void => {
 // displays translated text must therefore call `useLingui()`, or it keeps the
 // language it mounted with.
 export const loadCatalog = async (locale: string): Promise<void> => {
-  const { messages } = await import(`./locales/${locale}.po`)
+  const { messages } = await catalogs[`./locales/${locale}.po`]()
   i18n.loadAndActivate({ locale, messages })
   // index.html ships lang="en". Without this every other locale would render
   // Swedish or Polish text while still declaring English, so a screen reader
   // picks the wrong voice and the browser offers to translate the page.
-  // Every supported locale is left-to-right, so `dir` needs no handling.
+  // Weblate's language filter keeps right-to-left languages out, so `dir` needs
+  // no handling.
   document.documentElement.lang = locale
 }

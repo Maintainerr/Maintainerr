@@ -283,7 +283,6 @@ const MediaModalContent: React.FC<ModalContentProps> = memo(
     const canTriggerRuleAction =
       collection != null &&
       collection.arrAction !== ServarrAction.DO_NOTHING &&
-      !isManual &&
       exclusionType == null
     // Postpone only makes sense when the item is actually on a deletion
     // countdown: the collection has a grace period and an action to run, and the
