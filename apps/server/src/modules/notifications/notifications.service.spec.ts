@@ -943,6 +943,20 @@ describe('NotificationService', () => {
     }
   });
 
+  it('does not read the collections after a rule run when no agent wants to know', async () => {
+    const ruleGroupRepo = { createQueryBuilder: jest.fn() };
+    const { service } = createService(undefined, ruleGroupRepo);
+    const types = [NotificationType.UPDATE_AVAILABLE];
+    service.registerAgents(
+      [{ shouldSend: () => true, getSettings: () => ({ types }) }] as any,
+      true,
+    );
+
+    await service.handleNotification(NotificationType.RULE_RUN_FINISHED);
+
+    expect(ruleGroupRepo.createQueryBuilder).not.toHaveBeenCalled();
+  });
+
   describe('registerConfiguredAgents', () => {
     it('keeps the registered agents when the configurations cannot be read', async () => {
       const { service, notificationRepo } = createService();
