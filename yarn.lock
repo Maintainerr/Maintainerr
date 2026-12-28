@@ -4264,19 +4264,19 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@semantic-release/exec@npm:^8.0.0":
-  version: 8.0.0
-  resolution: "@semantic-release/exec@npm:8.0.0"
+"@semantic-release/exec@npm:^8.0.1":
+  version: 8.0.1
+  resolution: "@semantic-release/exec@npm:8.0.1"
   dependencies:
     "@semantic-release/error": "npm:^4.0.0"
     aggregate-error: "npm:^3.0.0"
     debug: "npm:^4.0.0"
-    execa: "npm:^9.0.0"
+    execa: "npm:^10.0.0"
     lodash-es: "npm:^4.17.21"
     parse-json: "npm:^8.0.0"
   peerDependencies:
     "@semantic-release/core": ">=1.0.0"
-  checksum: 10c0/788d27d8b74a48bbdcae87e8a1d1cba46570d76e0a7eb5818d1ee2c1e5ae6bed9c6cd31441ff3f37cc3e64522c4ba8e649070c7046d2bd29b55377061e791403
+  checksum: 10c0/9281df3f54d569234e9218fe33dff285234ff83e6cef0a05dc6185050b9220d6223e5f5ce279aa689f12bf63f510e1f5182efb765ce5c82fc8bf466045089a7c
   languageName: node
   linkType: hard
 
@@ -7995,26 +7995,6 @@ __metadata:
   languageName: node
   linkType: hard
 
-"execa@npm:^9.0.0":
-  version: 9.1.0
-  resolution: "execa@npm:9.1.0"
-  dependencies:
-    "@sindresorhus/merge-streams": "npm:^4.0.0"
-    cross-spawn: "npm:^7.0.3"
-    figures: "npm:^6.1.0"
-    get-stream: "npm:^9.0.0"
-    human-signals: "npm:^7.0.0"
-    is-plain-obj: "npm:^4.1.0"
-    is-stream: "npm:^4.0.1"
-    npm-run-path: "npm:^5.2.0"
-    pretty-ms: "npm:^9.0.0"
-    signal-exit: "npm:^4.1.0"
-    strip-final-newline: "npm:^4.0.0"
-    yoctocolors: "npm:^2.0.0"
-  checksum: 10c0/9a4810b93d098eb0bed48793b61c3aa3e5804867c2c5808cd2a597a6e71738151a74dc792909085ce1d38e89f4b0e078d93ffd165aaca2d9a6728f3616f8e5c0
-  languageName: node
-  linkType: hard
-
 "exit-x@npm:^0.2.2":
   version: 0.2.2
   resolution: "exit-x@npm:0.2.2"
@@ -8495,7 +8475,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"get-stream@npm:^9.0.0, get-stream@npm:^9.0.1":
+"get-stream@npm:^9.0.1":
   version: 9.0.1
   resolution: "get-stream@npm:9.0.1"
   dependencies:
@@ -8815,13 +8795,6 @@ __metadata:
   version: 5.0.0
   resolution: "human-signals@npm:5.0.0"
   checksum: 10c0/5a9359073fe17a8b58e5a085e9a39a950366d9f00217c4ff5878bd312e09d80f460536ea6a3f260b5943a01fe55c158d1cea3fc7bee3d0520aeef04f6d915c82
-  languageName: node
-  linkType: hard
-
-"human-signals@npm:^7.0.0":
-  version: 7.0.0
-  resolution: "human-signals@npm:7.0.0"
-  checksum: 10c0/ce0c6d62d2e9bfe529d48f7c7fdf4b8c70fce950eef7850719b4e3f5bc71795ae7d61a3699ce13262bed7847705822601cc81f1921ea6a2906852e16228a94ab
   languageName: node
   linkType: hard
 
@@ -10225,7 +10198,7 @@ __metadata:
     "@semantic-release/changelog": "npm:^8.0.0"
     "@semantic-release/commit-analyzer": "npm:^14.0.0"
     "@semantic-release/core": "npm:^1.0.0"
-    "@semantic-release/exec": "npm:^8.0.0"
+    "@semantic-release/exec": "npm:^8.0.1"
     "@semantic-release/git": "npm:^12.0.0"
     "@semantic-release/github": "npm:^13.0.2"
     "@types/node": "npm:^26.6.12"
@@ -11041,7 +11014,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"npm-run-path@npm:^5.1.0, npm-run-path@npm:^5.2.0":
+"npm-run-path@npm:^5.1.0":
   version: 5.3.0
   resolution: "npm-run-path@npm:5.3.0"
   dependencies:
@@ -11820,7 +11793,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"pretty-ms@npm:^9.0.0, pretty-ms@npm:^9.3.0":
+"pretty-ms@npm:^9.3.0":
   version: 9.3.0
   resolution: "pretty-ms@npm:9.3.0"
   dependencies:
@@ -14383,7 +14356,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"yoctocolors@npm:^2.0.0, yoctocolors@npm:^2.1.1, yoctocolors@npm:^2.1.2":
+"yoctocolors@npm:^2.1.1, yoctocolors@npm:^2.1.2":
   version: 2.2.0
   resolution: "yoctocolors@npm:2.2.0"
   checksum: 10c0/ca179aa83401aa0711f268fda38145a44c828e612a5f5265439efb5796cd63c46ca6b786bae3b74c75440a48518c36b5b23cba7fbb76ea8af5a9f85f830a5754
