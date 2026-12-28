@@ -8,8 +8,8 @@ msgstr ""
 "Language: sv\n"
 "Project-Id-Version: \n"
 "Report-Msgid-Bugs-To: \n"
-"PO-Revision-Date: 2026-12-27 15:43+0000\n"
-"Last-Translator: bittin1ddc447d824349b2 <bittin1ddc447d824349b2@users.noreply.hosted.weblate.org>\n"
+"PO-Revision-Date: 2026-12-28 00:14+0000\n"
+"Last-Translator: Maintainerr <maintainerr@users.noreply.hosted.weblate.org>\n"
 "Language-Team: Swedish <https://hosted.weblate.org/projects/maintainerr/app/sv/>\n"
 "Plural-Forms: nplurals=2; plural=n != 1;\n"
 
@@ -575,7 +575,7 @@ msgstr "Stigande"
 
 #: src/components/Common/MediaCard/MediaModal/MediaStoragePanel.tsx
 msgid "At least {amount}"
-msgstr "Åtminstonde {amount}"
+msgstr "Minst {amount}"
 
 #: src/components/Login/Plex/index.tsx
 msgid "Authenticate with Plex"
@@ -1966,7 +1966,7 @@ msgstr "Uppfattat"
 
 #: src/components/Collection/CollectionDetail/HandleCollectionButton.tsx
 msgid "Handle Collection"
-msgstr "Handtagssamling"
+msgstr "Hantera samling"
 
 #: src/components/Collection/CollectionOverview/index.tsx
 msgid "Handle Collections"
@@ -3432,7 +3432,7 @@ msgstr "Körs"
 
 #: src/components/Collection/CollectionDetail/HandleCollectionButton.tsx
 msgid "Runs the collection action on the items in this collection whose countdown has ended."
-msgstr "Utför insamlingsåtgärden för de objekt i denna samling vars nedräkning har avslutats."
+msgstr "Utför samlingsåtgärden för de objekt i denna samling vars nedräkning har avslutats."
 
 #: src/components/Rules/RuleGroup/AddModal/index.tsx
 msgid "Save"
