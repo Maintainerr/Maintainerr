@@ -2926,6 +2926,7 @@ msgid "Open Job Settings"
 msgstr "Ouvrir les paramètres des tâches"
 
 #: src/components/Common/MediaCard/MediaModal/index.tsx
+#: src/components/Common/MediaCard/MediaModal/ServarrLinks.tsx
 #: src/components/Common/MediaCard/MediaModal/WatchStatsPanel/index.tsx
 msgid "Open on {provider}"
 msgstr "Ouvrir sur {provider}"
