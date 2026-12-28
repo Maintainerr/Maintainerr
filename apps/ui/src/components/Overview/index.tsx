@@ -370,7 +370,11 @@ const Overview = () => {
         libraryId ?? selectedLibraryRef.current ?? effectiveSelectedLibraryId
       const hasExistingData = dataRef.current.length > 0
       const preservedPageCount =
-        !searchUsed && hasExistingData ? Math.max(pageDataRef.current, 1) : 1
+        !searchUsed &&
+        hasExistingData &&
+        nextLibraryId === selectedLibraryRef.current
+          ? Math.max(pageDataRef.current, 1)
+          : 1
 
       setSearchUsed(false)
       pageDataRef.current = 0
@@ -416,8 +420,13 @@ const Overview = () => {
 
   const onSwitchLibrary = useCallback(
     (libraryId: string) => {
-      if (SearchCtx.search.text === '' && shouldSkipLibrarySwitch(libraryId)) {
-        return
+      if (SearchCtx.search.text === '') {
+        if (shouldSkipLibrarySwitch(libraryId)) {
+          return
+        }
+
+        // Or the sync effect asks for the same page once more.
+        lastAutoSyncKeyRef.current = `library:${libraryId}`
       }
 
       void performOverviewSync(libraryId)
@@ -544,6 +553,11 @@ const Overview = () => {
       return
     }
 
+    // A library can be chosen before this has run for the render it was in.
+    if (selectedLibrary !== selectedLibraryRef.current) {
+      return
+    }
+
     const nextLibraryId = effectiveSelectedLibraryId
     const nextSyncKey =
       SearchCtx.search.text !== ''
@@ -558,7 +572,13 @@ const Overview = () => {
 
     lastAutoSyncKeyRef.current = nextSyncKey
     void syncOverviewData(nextLibraryId)
-  }, [SearchCtx.search.text, effectiveSelectedLibraryId, fetchBootstrapData])
+  }, [
+    SearchCtx.search.text,
+    effectiveSelectedLibraryId,
+    fetchBootstrapData,
+    selectedLibrary,
+    selectedLibraryRef,
+  ])
 
   useEffect(() => {
     // "All" can be chosen before this has run for the libraries it came with.
