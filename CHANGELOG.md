@@ -1,3 +1,38 @@
+# [3.36.0](https://github.com/Maintainerr/Maintainerr/compare/v3.35.0...v3.36.0) (2026-12-28)
+
+
+## Highlights
+- Add "All" option to Overview library menu to view all libraries combined (#4414).
+- Add Tracearr-based sorting (Most/Least Played, Most/Least Watch Time) to Overview and Collections (#4317, #4396).
+- Add direct links to Radarr and Sonarr items in media details (#4226).
+
+## Features
+- Add "Rule Run Finished" notification type (#4415).
+- Allow "Trigger Rule Action" for manually added collection items (#4413).
+- Add notification language setting to General settings (#4380).
+
+## Fixes
+- Prevent duplicate rule group creation on save (#4410).
+- Report save failures in General, Jobs, and Plex settings instead of success (#4411).
+- Correctly count Tracearr plays that do not specify a season (#4412).
+- Prevent acting on former media matches after correction (#4416).
+- Ensure collection rule groups correctly identify unanswered additions (#4418).
+
+## Performance
+- Optimize library switching in Overview to load data once (#4423).
+
+## Internal
+- Load languages from disk catalogs instead of hardcoded lists (#4419).
+- Remove email-templates dependency for email notifications (#4420).
+
+## Dependencies
+- Updated 1 dependency.
+
+## New Contributors
+* @simonmb13 made their first contribution in https://github.com/Maintainerr/Maintainerr/pull/4380
+* @spyhunter493 made their first contribution in https://github.com/Maintainerr/Maintainerr/pull/4226
+* @shafrir made their first contribution in https://github.com/Maintainerr/Maintainerr/pull/4413
+
 # [3.35.0](https://github.com/Maintainerr/Maintainerr/compare/v3.34.0...v3.35.0) (2026-12-27)
 
 
