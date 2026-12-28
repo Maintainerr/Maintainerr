@@ -8,7 +8,7 @@ msgstr ""
 "Language: sv\n"
 "Project-Id-Version: \n"
 "Report-Msgid-Bugs-To: \n"
-"PO-Revision-Date: 2026-12-28 00:14+0000\n"
+"PO-Revision-Date: 2026-12-28 02:59+0000\n"
 "Last-Translator: Maintainerr <maintainerr@users.noreply.hosted.weblate.org>\n"
 "Language-Team: Swedish <https://hosted.weblate.org/projects/maintainerr/app/sv/>\n"
 "Plural-Forms: nplurals=2; plural=n != 1;\n"
@@ -567,7 +567,7 @@ msgstr "Bilder som utelämnats återställs nästa gång överlagringen körs"
 
 #: src/components/Common/MediaLibrarySortControl.tsx
 msgid "As of the last rule run, or at most a day old"
-msgstr "Sedan den senaste regelkörningen, eller som mest ett dygn gammal"
+msgstr "Från den senaste regelkörningen, eller högst ett dygn gammalt"
 
 #: src/components/Collection/CollectionDetail/CollectionInfo/index.tsx
 msgid "Ascending"
@@ -2182,7 +2182,7 @@ msgstr "Språk"
 
 #: src/components/Settings/Main/NotificationLanguageSelector.tsx
 msgid "Language of the messages sent to your notification agents, for everyone who gets them. Untranslated text falls back to English."
-msgstr "Språk för de meddelanden som skickas till dina aviseringsmottagare, för alla som tar emot dem. Text som inte är översatt visas på engelska."
+msgstr "Språk för de meddelanden som skickas till dina aviseringsagenter, för alla som tar emot dem. Text som inte är översatt visas på engelska."
 
 #: src/components/StorageMetrics/index.tsx
 msgid "Largest collections"
@@ -2207,11 +2207,11 @@ msgstr "Lager"
 
 #: src/components/Common/MediaLibrarySortControl.tsx
 msgid "Least Played ({tracearr})"
-msgstr "Minst spelad ({tracearr})"
+msgstr "Minst spelade ({tracearr})"
 
 #: src/components/Common/MediaLibrarySortControl.tsx
 msgid "Least Watch Time ({tracearr})"
-msgstr "Minsta visningstid ({tracearr})"
+msgstr "Minst visningstid ({tracearr})"
 
 #: src/components/Common/MediaLibrarySortControl.tsx
 msgid "Least Watched"
@@ -4392,7 +4392,7 @@ msgstr "Stäng av under inställningar"
 
 #: src/components/Settings/DownloadClient/index.tsx
 msgid "Turn off if you cross-seed."
-msgstr "Stäng av om du delar samma data via flera tjänster."
+msgstr "Stäng av om du seedar samma data på flera trackers."
 
 #: src/components/Calendar/index.tsx
 #: src/components/StorageMetrics/index.tsx
