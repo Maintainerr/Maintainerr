@@ -770,7 +770,10 @@ export class NotificationService implements OnModuleInit {
       dayAmount,
     );
 
-    if (type === NotificationType.RULE_RUN_FINISHED) {
+    if (
+      type === NotificationType.RULE_RUN_FINISHED &&
+      this.hasSubscribers(type)
+    ) {
       payload.message += await this.describeCollections();
     }
 
