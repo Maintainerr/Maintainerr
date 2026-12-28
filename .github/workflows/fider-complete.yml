@@ -1,0 +1,55 @@
+name: Fider - Complete
+
+# Marks feature requests as completed, with a link to the pull request that
+# delivers each. The triage only suggests this; which ones are done is decided
+# by whoever starts it. Fider tells everyone who voted.
+
+on:
+  workflow_dispatch:
+    inputs:
+      requests:
+        description: "Request and pull request, comma separated: 279=4414,277=4415"
+        type: string
+        required: true
+      dry_run:
+        description: "Log what would be completed without writing to Fider"
+        type: boolean
+        default: true
+
+# Two at once would both read "open", and the second would replace the answer.
+concurrency:
+  group: fider-complete
+  cancel-in-progress: false
+
+jobs:
+  guard_manual_run:
+    uses: ./.github/workflows/guard-manual.yml
+    permissions:
+      contents: read
+    with:
+      enabled: true
+      actor: ${{ github.actor }}
+      source: manual workflow run
+
+  complete:
+    needs: guard_manual_run
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+
+      - name: Complete the requests
+        env:
+          FIDER_HOST: ${{ vars.FIDER_HOST || 'https://features.maintainerr.info' }}
+          FIDER_API_KEY: ${{ secrets.FIDER_API_KEY }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          REQUESTS: ${{ inputs.requests }}
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: node tools/fider-complete.mjs
