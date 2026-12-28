@@ -14,6 +14,7 @@ import type { MediaActionOutcome } from '../components/Common/MediaActionModal'
 import {
   getCollectionMediaSortConfig,
   MediaLibrarySortControl,
+  reportMissingTracearrHistory,
   useMediaLibrarySort,
 } from '../components/Common/MediaLibrarySortControl'
 import PageControlRow from '../components/Common/PageControlRow'
@@ -22,6 +23,7 @@ import { useEvent } from '../contexts/events-context'
 import useInfinitePaginatedList from '../hooks/useInfinitePaginatedList'
 import useMediaSelection from '../hooks/useMediaSelection'
 import { useMediaServerType } from '../hooks/useMediaServerType'
+import { useTracearrConfigured } from '../hooks/useTracearrConfigured'
 import { reportBulkOutcome } from '../utils/bulkOutcome'
 import type { CollectionDetailOutletContext } from './CollectionDetailPage'
 import GetApiHandler from '../utils/ApiHandler'
@@ -63,7 +65,9 @@ const CollectionMediaPage = () => {
     collection.deleteAfterDays != null,
     supportsFeature(mediaServerType, MediaServerFeature.LIBRARY_STUDIO_SORT),
     true,
+    true,
   )
+  const hasTracearr = useTracearrConfigured()
   const { sortValue, sortParams, onSortChange } =
     useMediaLibrarySort(sortConfig)
 
@@ -128,12 +132,16 @@ const CollectionMediaPage = () => {
     mapPageItems: mapCollectionMediaItems,
     onAppendPageItems: appendMediaPage,
     onReset: resetMedia,
+    onPageError: (error) => {
+      if (reportMissingTracearrHistory(sortParams?.sort, error)) {
+        handleSortChange(sortConfig.defaultValue)
+      }
+    },
   })
 
   // A run can take items off this list, also along with those of another
   // collection. When all of them are still members, the picks, the scroll
   // position and open dialogs have to stay.
-  const [listResets, setListResets] = useState(0)
   useEvent(MaintainerrEvent.CollectionHandler_Finished, async () => {
     // A page still under way can have been answered before the run took items.
     const isPageUnderWay = isLoading || isLoadingExtra
@@ -148,7 +156,6 @@ const CollectionMediaPage = () => {
       ) {
         await refresh()
         resetSelection()
-        setListResets((resets) => resets + 1)
       }
     } catch {
       // The list stays as it is.
@@ -212,8 +219,6 @@ const CollectionMediaPage = () => {
         actionsClassName="justify-center sm:justify-start"
         actions={
           <MediaSelectionActions
-            // Closes its dialog, whose picks are gone.
-            key={listResets}
             selectionMode={selectionMode}
             onToggleSelectionMode={toggleSelectionMode}
             selectedIds={selectedIds}
@@ -228,6 +233,7 @@ const CollectionMediaPage = () => {
             ariaLabel={t`Sort collection items`}
             options={sortConfig.options}
             value={sortValue}
+            hasTracearr={hasTracearr}
             onSortChange={handleSortChange}
             isLoading={showRefreshing}
           />

@@ -565,6 +565,10 @@ msgstr "Bist du sicher?"
 msgid "Artwork left out is restored on the next overlay run"
 msgstr ""
 
+#: src/components/Common/MediaLibrarySortControl.tsx
+msgid "As of the last rule run, or at most a day old"
+msgstr ""
+
 #: src/components/Collection/CollectionDetail/CollectionInfo/index.tsx
 msgid "Ascending"
 msgstr "Aufsteigend"
@@ -2176,6 +2180,10 @@ msgstr "Bezeichnung"
 msgid "Language"
 msgstr "Sprache"
 
+#: src/components/Settings/Main/NotificationLanguageSelector.tsx
+msgid "Language of the messages sent to your notification agents, for everyone who gets them. Untranslated text falls back to English."
+msgstr ""
+
 #: src/components/StorageMetrics/index.tsx
 msgid "Largest collections"
 msgstr "Größte Sammlungen"
@@ -2196,6 +2204,14 @@ msgstr "Neueste"
 #: src/pages/OverlayTemplateEditorPage.tsx
 msgid "Layers"
 msgstr "Ebenen"
+
+#: src/components/Common/MediaLibrarySortControl.tsx
+msgid "Least Played ({tracearr})"
+msgstr ""
+
+#: src/components/Common/MediaLibrarySortControl.tsx
+msgid "Least Watch Time ({tracearr})"
+msgstr ""
 
 #: src/components/Common/MediaLibrarySortControl.tsx
 msgid "Least Watched"
@@ -2511,6 +2527,14 @@ msgstr "Fehlende Plex-Client-ID. Aktualisiere die Seite und versuche es erneut."
 #: src/components/Calendar/index.tsx
 msgid "Month"
 msgstr "Monat"
+
+#: src/components/Common/MediaLibrarySortControl.tsx
+msgid "Most Played ({tracearr})"
+msgstr ""
+
+#: src/components/Common/MediaLibrarySortControl.tsx
+msgid "Most Watch Time ({tracearr})"
+msgstr ""
 
 #: src/components/Common/MediaLibrarySortControl.tsx
 msgid "Most Watched"
@@ -2830,6 +2854,10 @@ msgstr "Solange dies deaktiviert ist, wird nichts gesendet."
 msgid "Notification Agents"
 msgstr "Benachrichtigungsagenten"
 
+#: src/components/Settings/Main/NotificationLanguageSelector.tsx
+msgid "Notification language"
+msgstr ""
+
 #: src/components/Settings/Notifications/index.tsx
 msgid "Notification settings - Maintainerr"
 msgstr "Benachrichtigungseinstellungen – Maintainerr"
@@ -2898,6 +2926,7 @@ msgid "Open Job Settings"
 msgstr "Auftragseinstellungen öffnen"
 
 #: src/components/Common/MediaCard/MediaModal/index.tsx
+#: src/components/Common/MediaCard/MediaModal/ServarrLinks.tsx
 #: src/components/Common/MediaCard/MediaModal/WatchStatsPanel/index.tsx
 msgid "Open on {provider}"
 msgstr "Bei {provider} öffnen"
@@ -4320,6 +4349,10 @@ msgstr "Medien insgesamt in Sammlungen"
 #: src/components/StorageMetrics/StorageUsageBar.tsx
 msgid "Total size not reported by this instance - only free space is accurate."
 msgstr "Die Gesamtgröße wird von dieser Instanz nicht gemeldet – nur der freie Speicherplatz ist korrekt."
+
+#: src/components/Common/MediaLibrarySortControl.tsx
+msgid "Tracearr has no play history to sort by at the moment."
+msgstr ""
 
 #: src/components/Settings/Tracearr/index.tsx
 msgid "Tracearr server"

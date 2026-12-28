@@ -505,6 +505,23 @@ describe('JellyfinAdapterService', () => {
       );
     });
 
+    // A rule run reads its library through this too, and must not see another's.
+    it.each([
+      ['library-1', 'library-1'],
+      ['all', undefined],
+    ])('lists library %s below %s', async (id, parentId) => {
+      jellyfinApiMocks.getItems.mockResolvedValue({
+        data: { Items: [], TotalRecordCount: 0 },
+      });
+
+      await service.getLibraryContents(id);
+
+      expect(jellyfinApiMocks.getItems.mock.lastCall?.[0]).toMatchObject({
+        parentId,
+        includeItemTypes: ['Movie', 'Series'],
+      });
+    });
+
     it('uses Jellyfin native studio sorting', async () => {
       jellyfinApiMocks.getItems.mockResolvedValue({
         data: { Items: [], TotalRecordCount: 0 },
@@ -2554,6 +2571,7 @@ describe('JellyfinAdapterService', () => {
           fields: expect.arrayContaining(['Studios']),
           recursive: false,
         }),
+        expect.anything(),
       );
       expect(jellyfinApiMocks.getItems).toHaveBeenNthCalledWith(
         2,
@@ -2561,6 +2579,7 @@ describe('JellyfinAdapterService', () => {
           fields: expect.arrayContaining(['Studios']),
           recursive: true,
         }),
+        expect.anything(),
       );
     });
 
@@ -2946,6 +2965,46 @@ describe('JellyfinAdapterService', () => {
         );
       });
 
+      it('reads the children past the cache and leaves it as it is when asked to', async () => {
+        jellyfinApiMocks.getItems.mockResolvedValueOnce({
+          data: { Items: [{ Id: 'item-1', Type: 'Movie' }] },
+        });
+
+        const key = 'jellyfin:collections:children:collection-1';
+
+        const children = await service.getCollectionChildren('collection-1', {
+          fresh: true,
+        });
+
+        expect(children.map((child) => child.id)).toEqual(['item-1']);
+        const { get, set } = jellyfinCacheMocks.data;
+        expect([...get.mock.calls, ...set.mock.calls].flat()).not.toContain(
+          key,
+        );
+      });
+
+      it.each([1, 2])(
+        'stops reading the children during request %i when asked to',
+        async (during) => {
+          const stop = new AbortController();
+          const { getItems } = jellyfinApiMocks;
+          getItems.mockImplementation(
+            async (_query: unknown, options?: { signal?: AbortSignal }) => {
+              if (getItems.mock.calls.length === during) stop.abort();
+              options?.signal?.throwIfAborted();
+              return { data: { Items: [] } };
+            },
+          );
+
+          await expect(
+            service.getCollectionChildren('collection-1', {
+              abortSignal: stop.signal,
+            }),
+          ).rejects.toThrow('aborted');
+          expect(getItems).toHaveBeenCalledTimes(during);
+        },
+      );
+
       it('does not cache a children read that a removal overtook', async () => {
         type ItemsResponse = {
           data: { Items: { Id: string; Type: string }[] };
@@ -3200,6 +3259,21 @@ describe('JellyfinAdapterService', () => {
 
         await expect(service.itemExists('not-a-guid')).resolves.toBe(false);
       });
+
+      it.each([
+        ['no item list', {}],
+        ['other items', { Items: [{ Id: 'unrelated-item' }] }],
+      ])(
+        'throws when a 200 carries %s, as from a proxy',
+        async (what, data) => {
+          await initializeAdapter();
+          jellyfinApiMocks.getItems.mockResolvedValue({ data });
+
+          await expect(service.itemExists('a'.repeat(32))).rejects.toThrow(
+            what,
+          );
+        },
+      );
 
       // This route answers a missing item with an empty list, and 404 only for
       // a user Jellyfin no longer knows: reading that as "gone" emptied

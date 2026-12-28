@@ -7,6 +7,7 @@ import {
   waitFor,
 } from '../../test-utils/render'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { AxiosError, type AxiosResponse } from 'axios'
 import { toast } from 'react-toastify'
 import { SearchContextProvider } from '../../contexts/search-context'
 import { useMediaServerType } from '../../hooks/useMediaServerType'
@@ -22,6 +23,12 @@ vi.mock('../../utils/ApiHandler', () => ({
 
 vi.mock('../../hooks/useMediaServerType', () => ({
   useMediaServerType: vi.fn(),
+}))
+
+let settings: { tracearr_url?: string; tracearr_api_key?: string } = {}
+
+vi.mock('../../api/settings', () => ({
+  useSettings: () => ({ data: settings }),
 }))
 
 // The shared modal has its own spec; this only hands back an outcome.
@@ -51,7 +58,23 @@ vi.mock('react-toastify', () => ({
 }))
 
 vi.mock('../Common/LibrarySwitcher', () => ({
-  default: () => null,
+  default: ({
+    onLibraryChange,
+    selectedLibraryId,
+    shouldShowAllOption,
+  }: {
+    onLibraryChange: (libraryId: string) => void
+    selectedLibraryId?: string
+    shouldShowAllOption?: boolean
+  }) =>
+    shouldShowAllOption ? (
+      <button
+        aria-pressed={selectedLibraryId === 'all'}
+        onClick={() => onLibraryChange('all')}
+      >
+        All libraries
+      </button>
+    ) : null,
 }))
 
 vi.mock('../Common/LoadingSpinner', () => ({
@@ -125,6 +148,7 @@ describe('Overview', () => {
 
   beforeEach(() => {
     libraries = undefined
+    settings = {}
     getApiHandlerMock.mockReset()
     submittedOutcome = {
       action: 'exclusion-add',
@@ -434,6 +458,69 @@ describe('Overview', () => {
     expect(url.searchParams.get('sortOrder')).toBeNull()
   })
 
+  it.each([
+    ['movie', 'Release Date Descending'],
+    ['show', 'First Air Date Descending'],
+  ])('shows a %s and a show library as one list', async (type, airDate) => {
+    libraries = [
+      { id: 'movies-library', title: 'Movies', type } as MediaLibrary,
+      { id: 'shows-library', title: 'Shows', type: 'show' } as MediaLibrary,
+    ]
+    getApiHandlerMock.mockImplementation(async (path: string) => {
+      if (path.startsWith('/media-server/overview/bootstrap?')) {
+        return {
+          libraries,
+          selectedLibraryId: 'movies-library',
+          content: {
+            totalSize: 1,
+            items: [{ id: 'movie', title: 'A Movie', type: 'movie' }],
+          },
+        }
+      }
+      if (path.startsWith('/media-server/library/all/content?')) {
+        return {
+          totalSize: 2,
+          items: [
+            { id: 'movie', title: 'A Movie', type: 'movie' },
+            { id: 'show', title: 'A Show', type: 'show' },
+          ],
+        }
+      }
+      throw new Error(`Unexpected API request: ${path}`)
+    })
+
+    // Chosen the moment it is there, before the effects of that render ran.
+    const seen = new MutationObserver(() => {
+      const all = screen.queryByRole('button', { name: 'All libraries' })
+      if (all) {
+        seen.disconnect()
+        fireEvent.click(all)
+      }
+    })
+    seen.observe(document.body, { childList: true, subtree: true })
+
+    render(
+      <SearchContextProvider>
+        <Overview />
+      </SearchContextProvider>,
+    )
+
+    expect(await screen.findByText('A Show')).toBeTruthy()
+    expect(screen.getByText('A Movie')).toBeTruthy()
+    expect(screen.getByRole('button', { pressed: true })).toBeTruthy()
+    expect(screen.getByRole('option', { name: airDate })).toBeTruthy()
+
+    // It stays on them.
+    fireEvent.change(screen.getByLabelText('Sort overview items'), {
+      target: { value: 'rating.desc' },
+    })
+    await waitFor(() =>
+      expect(getApiHandlerMock.mock.lastCall?.[0]).toMatch(
+        /library\/all\/content\?.*sort=rating/,
+      ),
+    )
+  })
+
   it('refetches overview content with explicit title ascending params when switching back', async () => {
     libraries = [
       {
@@ -476,6 +563,128 @@ describe('Overview', () => {
     expect(getApiHandlerMock.mock.calls[2]?.[0]).toContain(
       'sort=title&sortOrder=asc',
     )
+  })
+
+  describe('sorted by Tracearr', () => {
+    const show = (id: string) => ({ id, title: `Show ${id}` })
+    const shownTitles = () =>
+      [...screen.getByTestId('overview-items').children].map(
+        (row) => row.firstChild?.textContent,
+      )
+    const chooseSort = async (
+      sort: string,
+      answer: (path: string) => Promise<unknown>,
+    ) => {
+      libraries = [
+        { id: 'shows-library', title: 'Shows', type: 'show' } as MediaLibrary,
+      ]
+      settings = { tracearr_url: 'http://t', tracearr_api_key: 'key' }
+      const inTitleOrder = { totalSize: 3, items: ['A', 'B', 'C'].map(show) }
+      getApiHandlerMock.mockImplementation(async (path: string) =>
+        path.startsWith('/media-server/overview/bootstrap?')
+          ? {
+              libraries,
+              selectedLibraryId: 'shows-library',
+              content: inTitleOrder,
+            }
+          : path.includes('sort=tracearr')
+            ? answer(path)
+            : inTitleOrder,
+      )
+      render(
+        <SearchContextProvider>
+          <Overview />
+        </SearchContextProvider>,
+      )
+      await screen.findByText('Show A')
+      fireEvent.change(screen.getByLabelText('Sort overview items'), {
+        target: { value: sort },
+      })
+    }
+
+    it.each([
+      ['Most Played (Tracearr)', 'tracearrPlays', 'desc'],
+      ['Least Played (Tracearr)', 'tracearrPlays', 'asc'],
+      ['Most Watch Time (Tracearr)', 'tracearrWatchTime', 'desc'],
+      ['Least Watch Time (Tracearr)', 'tracearrWatchTime', 'asc'],
+    ])(
+      'shows the order the server gives for %s',
+      async (label, sort, order) => {
+        await chooseSort(`${sort}.${order}`, async (path) => ({
+          totalSize: 3,
+          items: (path.includes(`sort=${sort}&sortOrder=${order}`)
+            ? ['B', 'C', 'A']
+            : []
+          ).map(show),
+        }))
+
+        await waitFor(() =>
+          expect(shownTitles()).toEqual(['Show B', 'Show C', 'Show A']),
+        )
+        expect(
+          screen.getByRole<HTMLOptionElement>('option', { name: label })
+            .selected,
+        ).toBe(true)
+      },
+    )
+
+    it('says so and goes back to the title order without a history', async () => {
+      let fail: (error: unknown) => void
+      await chooseSort(
+        'tracearrPlays.desc',
+        () => new Promise((_, reject) => (fail = reject)),
+      )
+      fireEvent.click(screen.getByRole('button', { name: 'Select items' }))
+      fireEvent.click(screen.getByTestId('overview-select-A'))
+      fireEvent.click(
+        screen.getByRole('button', { name: 'Add/Exclude selected (1)' }),
+      )
+      expect(screen.getByTestId('media-action-submit')).toBeTruthy()
+
+      await act(async () =>
+        fail(
+          new AxiosError('', undefined, undefined, undefined, {
+            status: 502,
+          } as AxiosResponse),
+        ),
+      )
+
+      await waitFor(() => expect(toast.error).toHaveBeenCalledTimes(1))
+      await waitFor(() =>
+        expect(getApiHandlerMock.mock.lastCall?.[0]).toContain(
+          'sort=title&sortOrder=asc',
+        ),
+      )
+      expect(
+        screen.getByLabelText<HTMLSelectElement>('Sort overview items').value,
+      ).toBe('title.asc')
+      // The dialog would go on for no item at all.
+      expect(screen.queryByTestId('media-action-submit')).toBeNull()
+    })
+
+    // The start page cannot sort: it is what finds the library.
+    it.each([
+      ['Tracearr has no key', 'shows-library', { tracearr_url: 'http://t' }],
+      ['Tracearr has no URL', 'shows-library', { tracearr_api_key: 'key' }],
+      [
+        'there is no library',
+        undefined,
+        { tracearr_url: 'http://t', tracearr_api_key: 'key' },
+      ],
+    ])('is not offered while %s', async (_, libraryId, stored) => {
+      settings = stored
+      libraries = libraryId
+        ? [{ id: libraryId, title: 'Shows', type: 'show' } as MediaLibrary]
+        : []
+      render(
+        <SearchContextProvider>
+          <Overview />
+        </SearchContextProvider>,
+      )
+      await waitFor(() => expect(getApiHandlerMock).toHaveBeenCalledTimes(1))
+
+      expect(screen.queryByRole('option', { name: /Tracearr/ })).toBeNull()
+    })
   })
 
   it('clears selected items when changing the overview sort', async () => {

@@ -72,6 +72,21 @@ describe('EmailAgent', () => {
     expect(html.split('<img').length - 1).toBe(1);
   });
 
+  it('sends the message as text and as HTML that keeps its line breaks', async () => {
+    await createAgent().send(NotificationType.MEDIA_ADDED_TO_COLLECTION, {
+      subject: 'Media Added to Collection',
+      message: 'First & foremost\nSecond',
+    });
+
+    expect(sendMail).toHaveBeenCalledWith({
+      from: { name: 'Maintainerr', address: 'maintainerr@example.com' },
+      to: 'admin@example.com',
+      subject: '[Maintainerr] - Media Added to Collection',
+      text: 'Maintainerr\n\nFirst & foremost\nSecond',
+      html: expect.stringContaining('First &amp; foremost<br>Second</td>'),
+    });
+  });
+
   it('escapes HTML in the test notification body too', async () => {
     const agent = createAgent();
 

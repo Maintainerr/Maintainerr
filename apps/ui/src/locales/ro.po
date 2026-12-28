@@ -559,6 +559,10 @@ msgstr ""
 msgid "Artwork left out is restored on the next overlay run"
 msgstr ""
 
+#: src/components/Common/MediaLibrarySortControl.tsx
+msgid "As of the last rule run, or at most a day old"
+msgstr ""
+
 #: src/components/Collection/CollectionDetail/CollectionInfo/index.tsx
 msgid "Ascending"
 msgstr ""
@@ -2170,6 +2174,10 @@ msgstr ""
 msgid "Language"
 msgstr ""
 
+#: src/components/Settings/Main/NotificationLanguageSelector.tsx
+msgid "Language of the messages sent to your notification agents, for everyone who gets them. Untranslated text falls back to English."
+msgstr ""
+
 #: src/components/StorageMetrics/index.tsx
 msgid "Largest collections"
 msgstr ""
@@ -2189,6 +2197,14 @@ msgstr ""
 #: src/components/OverlayEditor/LayerPanel.tsx
 #: src/pages/OverlayTemplateEditorPage.tsx
 msgid "Layers"
+msgstr ""
+
+#: src/components/Common/MediaLibrarySortControl.tsx
+msgid "Least Played ({tracearr})"
+msgstr ""
+
+#: src/components/Common/MediaLibrarySortControl.tsx
+msgid "Least Watch Time ({tracearr})"
 msgstr ""
 
 #: src/components/Common/MediaLibrarySortControl.tsx
@@ -2504,6 +2520,14 @@ msgstr ""
 
 #: src/components/Calendar/index.tsx
 msgid "Month"
+msgstr ""
+
+#: src/components/Common/MediaLibrarySortControl.tsx
+msgid "Most Played ({tracearr})"
+msgstr ""
+
+#: src/components/Common/MediaLibrarySortControl.tsx
+msgid "Most Watch Time ({tracearr})"
 msgstr ""
 
 #: src/components/Common/MediaLibrarySortControl.tsx
@@ -2824,6 +2848,10 @@ msgstr ""
 msgid "Notification Agents"
 msgstr ""
 
+#: src/components/Settings/Main/NotificationLanguageSelector.tsx
+msgid "Notification language"
+msgstr ""
+
 #: src/components/Settings/Notifications/index.tsx
 msgid "Notification settings - Maintainerr"
 msgstr ""
@@ -2892,6 +2920,7 @@ msgid "Open Job Settings"
 msgstr ""
 
 #: src/components/Common/MediaCard/MediaModal/index.tsx
+#: src/components/Common/MediaCard/MediaModal/ServarrLinks.tsx
 #: src/components/Common/MediaCard/MediaModal/WatchStatsPanel/index.tsx
 msgid "Open on {provider}"
 msgstr ""
@@ -4313,6 +4342,10 @@ msgstr ""
 
 #: src/components/StorageMetrics/StorageUsageBar.tsx
 msgid "Total size not reported by this instance - only free space is accurate."
+msgstr ""
+
+#: src/components/Common/MediaLibrarySortControl.tsx
+msgid "Tracearr has no play history to sort by at the moment."
 msgstr ""
 
 #: src/components/Settings/Tracearr/index.tsx

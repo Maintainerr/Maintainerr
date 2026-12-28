@@ -290,6 +290,21 @@ describe('TracearrGetterService', () => {
     ).resolves.toEqual(new Date('2026-01-03T01:00:00.000Z'));
   });
 
+  it('dates a play that is still running by its start', async () => {
+    const { service } = createService([
+      historyItem('33333333-3333-4333-8333-333333333333', {
+        media_type: 'movie',
+        rating_key: 'movie-1',
+        started_at: '2026-01-03T01:00:00.000Z',
+        stopped_at: null,
+      }),
+    ]);
+
+    await expect(
+      service.get(LAST_VIEWED_AT, movie, ruleGroup),
+    ).resolves.toEqual(new Date('2026-01-03T01:00:00.000Z'));
+  });
+
   it('prefetches and reads a fresh index when no snapshot is held', async () => {
     const { service, tracearrApi } = createService([]);
     const freshIndex = createHistoryIndex([
@@ -349,11 +364,12 @@ describe('TracearrGetterService', () => {
   });
 
   it('ignores watched episodes without season or episode numbers for sw_lastWatched', async () => {
+    const unnumbered = historyItem('33333333-3333-4333-8333-333333333333', {
+      season_number: null,
+      episode_number: null,
+    });
     const { service } = createService([
-      historyItem('33333333-3333-4333-8333-333333333333', {
-        season_number: null,
-        episode_number: null,
-      }),
+      unnumbered,
       historyItem('44444444-4444-4444-8444-444444444444', {
         rating_key: 'episode-2',
         season_number: 2,
@@ -365,6 +381,11 @@ describe('TracearrGetterService', () => {
     await expect(service.get(LAST_WATCHED, show, ruleGroup)).resolves.toEqual(
       new Date('2026-01-03T01:00:00.000Z'),
     );
+
+    // Watched all the same: it must not read as never.
+    await expect(
+      createService([unnumbered]).service.get(LAST_WATCHED, show, ruleGroup),
+    ).resolves.toBeUndefined();
   });
 
   it('skips user IDs that no longer map to a media-server account', async () => {
@@ -609,6 +630,41 @@ describe('TracearrGetterService', () => {
       1,
     );
   });
+
+  it.each<[string, Partial<TracearrHistoryItem>, number | undefined]>([
+    // Its season's id, or its episode, says whose play it is.
+    ['one of its id', { parent_rating_key: 'season-2' }, 2],
+    ['one of its episode', { rating_key: 'episode-1' }, 2],
+    ['one of another season', { parent_rating_key: 'season-0' }, 1],
+    ['its episodes cannot be read', { rating_key: 'episode-1' }, undefined],
+  ])(
+    'counts a play without a season number for its own season: %s',
+    async (what, properties, views) => {
+      const season = createMediaItem({
+        type: 'season',
+        id: 'season-2',
+        parentId: 'show-1',
+        index: 2,
+      });
+      const { service, tracearrApi } = createService(
+        [
+          historyItem('33333333-3333-4333-8333-333333333333', {
+            season_number: 2,
+          }),
+          historyItem('44444444-4444-4444-8444-444444444444', {
+            season_number: null,
+            ...properties,
+          }),
+        ],
+        { episodeIds: ['episode-1'] },
+      );
+      if (what.includes('cannot')) {
+        tracearrApi.getEpisodeIds.mockRejectedValue(new Error('unreachable'));
+      }
+
+      expect(await service.get(AMOUNT_OF_VIEWS, season, ruleGroup)).toBe(views);
+    },
+  );
 
   it.each([
     ALL_EPISODES_SEEN_BY,

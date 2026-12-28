@@ -108,6 +108,7 @@ describe('CollectionsService.markRuleRemoved (real SQLite)', () => {
       {} as any, // collectionPosterService
       {} as any, // overlayProcessor
       {} as any, // servarrTagService
+      {} as any, // tracearrApi
       createMockLogger() as any,
     );
   });

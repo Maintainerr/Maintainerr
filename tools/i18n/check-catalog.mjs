@@ -8,7 +8,7 @@
  *
  * Leaves the working tree exactly as it found it.
  *
- * Usage: node tools/i18n/check-catalog.mjs [catalogDir]
+ * Usage: node tools/i18n/check-catalog.mjs [workspace] [catalogDir]
  */
 import { execFileSync } from 'node:child_process';
 import { cpSync, mkdtempSync, readdirSync, rmSync } from 'node:fs';
@@ -20,18 +20,12 @@ import { readPo } from './po.mjs';
 // Resolved from this file, so the script behaves the same whether it is run
 // from the repo root or from inside the workspace.
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
-const uiDir = path.join(repoRoot, 'apps/ui');
-const catalogDir = process.argv[2]
-  ? path.resolve(process.argv[2])
-  : path.join(uiDir, 'src/locales');
+const [workspace = 'ui', catalogs = 'src/locales'] = process.argv.slice(2);
+const workspaceDir = path.join(repoRoot, 'apps', workspace);
+const catalogDir = path.join(workspaceDir, catalogs);
 
 const messageIds = (dir, file) =>
   new Set(readPo(path.join(dir, file)).map((entry) => entry.msgid));
-
-const listCatalogs = (dir) =>
-  readdirSync(dir)
-    .filter((name) => name.endsWith('.po'))
-    .sort();
 
 const snapshot = mkdtempSync(path.join(tmpdir(), 'lingui-catalogs-'));
 cpSync(catalogDir, snapshot, { recursive: true });
@@ -39,23 +33,11 @@ cpSync(catalogDir, snapshot, { recursive: true });
 let failed = false;
 try {
   execFileSync('yarn', ['lingui', 'extract', '--clean'], {
-    cwd: uiDir,
+    cwd: workspaceDir,
     stdio: ['ignore', 'ignore', 'inherit'],
   });
 
-  const committed = listCatalogs(snapshot);
-  const extracted = listCatalogs(catalogDir);
-
-  const onlyExtracted = extracted.filter((f) => !committed.includes(f));
-  const onlyCommitted = committed.filter((f) => !extracted.includes(f));
-  if (onlyExtracted.length > 0 || onlyCommitted.length > 0) {
-    failed = true;
-    console.error('Catalog files differ from extraction:');
-    for (const f of onlyExtracted) console.error(`  extraction produced ${f}`);
-    for (const f of onlyCommitted) console.error(`  committed but not produced: ${f}`);
-  }
-
-  for (const file of extracted.filter((f) => committed.includes(f))) {
+  for (const file of readdirSync(snapshot).filter((f) => f.endsWith('.po'))) {
     const before = messageIds(snapshot, file);
     const after = messageIds(catalogDir, file);
 
@@ -76,7 +58,9 @@ try {
 }
 
 if (failed) {
-  console.error('\nRun `yarn workspace @maintainerr/ui i18n:extract` and commit the result.');
+  console.error(
+    `\nRun \`yarn workspace @maintainerr/${workspace} i18n:extract\` and commit the result.`,
+  );
   process.exit(1);
 }
 

@@ -489,7 +489,7 @@ describe('MediaModal', () => {
     expect(link.getAttribute('href')).toBe('/collections/20')
   })
 
-  it('shows the trigger rule action control for actionable collection items', async () => {
+  it.each([false, true])('offers the action, manual: %s', async (isManual) => {
     getApiHandlerMock.mockImplementation((path: string) => {
       if (path === '/media-server') {
         return Promise.resolve({})
@@ -517,6 +517,7 @@ describe('MediaModal', () => {
         mediaType="movie"
         title="Movie"
         summary="Movie summary"
+        isManual={isManual}
         collection={{
           id: 8,
           title: 'Collection',
@@ -879,7 +880,7 @@ describe('MediaModal', () => {
 
   it('cancels its pending reads when it closes', async () => {
     const pending = (path: string) =>
-      path.startsWith('/seerr/') || path.startsWith('/tracearr/')
+      ['/seerr/', '/tracearr/', '/servarr/'].some((s) => path.startsWith(s))
     getApiHandlerMock.mockImplementation((path: string) =>
       path === '/settings'
         ? Promise.resolve({
@@ -888,7 +889,11 @@ describe('MediaModal', () => {
           })
         : pending(path)
           ? new Promise(() => {})
-          : Promise.resolve({}),
+          : Promise.resolve(
+              path === '/media-server/meta/93'
+                ? { id: '93', type: 'movie' }
+                : {},
+            ),
     )
 
     const { unmount } = render(
@@ -902,7 +907,7 @@ describe('MediaModal', () => {
     )
     const pendingCalls = () =>
       getApiHandlerMock.mock.calls.filter(([path]) => pending(path))
-    await waitFor(() => expect(pendingCalls()).toHaveLength(2))
+    await waitFor(() => expect(pendingCalls()).toHaveLength(3))
     unmount()
 
     expect(pendingCalls().every(([, signal]) => signal?.aborted)).toBe(true)

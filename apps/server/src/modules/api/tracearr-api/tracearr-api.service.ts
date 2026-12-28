@@ -16,7 +16,7 @@ import {
   tracearrServersResponseSchema,
   tracearrUsersPageSchema,
 } from '@maintainerr/contracts';
-import { Injectable } from '@nestjs/common';
+import { BadGatewayException, Injectable } from '@nestjs/common';
 import { isAxiosError } from 'axios';
 import { assertApiKey, connectionTestConfig } from '../lib/connectionTest';
 import { SettingsDataService } from '../../settings/settings-data.service';
@@ -41,6 +41,7 @@ import {
   TRACEARR_SERVER_MATCH_THRESHOLD,
   TRACEARR_SERVER_PROBE_MINIMUM,
   TRACEARR_SERVER_PROBE_SIZE,
+  TRACEARR_SORT_HISTORY_MAX_AGE_MS,
 } from './tracearr-api.constants';
 import { TracearrApi } from './helpers/tracearr-api.helper';
 
@@ -53,14 +54,16 @@ const sameSecond = (left: Date | undefined, right: number): boolean =>
 
 /**
  * The plays of a show that belong to this show, or to this season of it.
- * Undefined when the item cannot be placed: a season is only told apart by
- * its show and its number, and one without either must not read as unwatched.
+ * Undefined when the item cannot be placed: a season is told apart by its show
+ * and its number, and one without either must not read as unwatched. Tracearr
+ * does not get the number of every play on Jellyfin; the season's id then does.
  */
 export const keepPlaysOfShowOrSeason = <
   T extends Pick<
     TracearrHistoryItem,
     'grandparent_rating_key' | 'season_number'
-  >,
+  > &
+    Partial<Pick<TracearrHistoryItem, 'parent_rating_key'>>,
 >(
   plays: T[],
   item: MediaItem,
@@ -73,7 +76,10 @@ export const keepPlaysOfShowOrSeason = <
   return plays.filter(
     (play) =>
       play.grandparent_rating_key === showRatingKey &&
-      (item.type === 'show' || play.season_number === item.index),
+      (item.type === 'show' ||
+        (play.season_number === null
+          ? play.parent_rating_key === item.id
+          : play.season_number === item.index)),
   );
 };
 
@@ -155,6 +161,39 @@ export const findPlaysOfOtherCopies = (
   );
 };
 
+/** Undefined when the item cannot be placed, see keepPlaysOfShowOrSeason. */
+export const getPlaysOfItem = (
+  historyIndex: TracearrHistoryIndex,
+  item: MediaItem,
+): TracearrHistoryItem[] | undefined => {
+  if (item.type === 'movie' || item.type === 'episode') {
+    return historyIndex.rowsByRatingKey.get(item.id) ?? [];
+  }
+
+  const showRatingKey = item.type === 'show' ? item.id : item.parentId;
+  return keepPlaysOfShowOrSeason(
+    historyIndex.rowsByShowRatingKey.get(showRatingKey ?? '') ?? [],
+    item,
+  );
+};
+
+/** Plays that may be of this season: Tracearr knows neither number nor id. */
+export const getPlaysWithoutSeason = (
+  historyIndex: TracearrHistoryIndex,
+  item: MediaItem,
+): TracearrHistoryItem[] =>
+  item.type === 'season'
+    ? (historyIndex.rowsByShowRatingKey.get(item.parentId ?? '') ?? []).filter(
+        (play) =>
+          play.season_number === null && play.parent_rating_key === null,
+      )
+    : [];
+
+export const isBeforeHistoryCoverage = (
+  item: MediaItem,
+  historyIndex: TracearrHistoryIndex,
+): boolean => !(item.addedAt?.getTime() >= historyIndex.earliestStartedAt);
+
 export interface TracearrHistoryIndex {
   rowsById: Map<string, TracearrHistoryItem>;
   rowsByRatingKey: Map<string, TracearrHistoryItem[]>;
@@ -163,6 +202,55 @@ export interface TracearrHistoryIndex {
   rowsByMovie: Map<string, TracearrHistoryItem[]>;
   earliestStartedAt: number;
   unfinishedChainIds: Set<string>;
+}
+
+/**
+ * The items with their totals, and the played copies of each unplayed movie.
+ * An item without a play only gets a total under the rule getter's conditions;
+ * without them it may have been played.
+ */
+const countPlays = (
+  historyIndex: TracearrHistoryIndex,
+  items: MediaItem[],
+): {
+  counted: MediaItem[];
+  playedCopies: Map<string, (string | null)[]>;
+} => {
+  const playedCopies = new Map<string, (string | null)[]>();
+  const counted = items.map((item) => {
+    const plays = getPlaysOfItem(historyIndex, item);
+    if (
+      !plays ||
+      getPlaysWithoutSeason(historyIndex, item).length > 0 ||
+      (plays.length === 0 && isBeforeHistoryCoverage(item, historyIndex))
+    ) {
+      return item;
+    }
+    if (plays.length === 0 && item.type === 'movie') {
+      playedCopies.set(
+        item.id,
+        findPlaysOfOtherCopies(historyIndex, item).map(
+          (play) => play.rating_key,
+        ),
+      );
+    }
+
+    return {
+      ...item,
+      tracearrPlays: plays.length,
+      tracearrWatchTimeMs: plays.reduce(
+        (total, play) => total + (play.duration_ms ?? 0),
+        0,
+      ),
+    };
+  });
+  return { counted, playedCopies };
+};
+
+interface TracearrSortRead {
+  readAt: number;
+  stop: AbortController;
+  index: Promise<TracearrHistoryIndex | undefined>;
 }
 
 @Injectable()
@@ -176,6 +264,7 @@ export class TracearrApiService {
     { serverId: Promise<string | undefined>; retryAt: number } | undefined;
   private historyGeneration = 0;
   private sweepPromise: Promise<void> | undefined;
+  private sortRead: TracearrSortRead | undefined;
 
   constructor(
     private readonly settings: SettingsDataService,
@@ -218,6 +307,7 @@ export class TracearrApiService {
     this.episodeIdsByItemId.clear();
     this.resolvedServerId = undefined;
     this.itemServer = undefined;
+    this.stopSortRead();
     // A sweep already in flight resolves after this, so mark its results stale
     // rather than let them repopulate what was just discarded.
     this.historyGeneration += 1;
@@ -258,6 +348,118 @@ export class TracearrApiService {
       this.sweepPromise = undefined;
     });
     return this.sweepPromise;
+  }
+
+  /**
+   * The items with their plays and watch time, counted as in the media popup,
+   * to sort by them.
+   */
+  public async withPlayTotals(items: MediaItem[]): Promise<MediaItem[]> {
+    // Nothing here holds the history while the media server is asked: a rule
+    // run that starts meanwhile needs the room.
+    const { counted, playedCopies } = countPlays(
+      await this.getHistoryForSort(),
+      items,
+    );
+    const mediaServer = await this.mediaServerFactory.getService();
+    const present = await mediaServer.getMetadataBatch(
+      [...playedCopies.values()].flat().filter((id) => id !== null),
+    );
+    const presentIds = new Set(
+      present.filter(({ trashed }) => !trashed).map(({ id }) => id),
+    );
+
+    // A movie of which a played copy is gone may be that copy under a new id
+    // (#4344), so it has no total.
+    return counted.map((item, index) =>
+      playedCopies.get(item.id)?.some((id) => !presentIds.has(id))
+        ? items[index]
+        : item,
+    );
+  }
+
+  /**
+   * The history the rules read last or, where they have none, one that is read
+   * for sorting. The rules never see that one, and it gives way as soon as they
+   * read their own: two do not fit in the memory of a small server.
+   */
+  private async getHistoryForSort(): Promise<TracearrHistoryIndex> {
+    const historyIndex =
+      (await this.getHistoryOfRules()) ??
+      (await this.getOwnHistoryOfSorts()) ??
+      // A rule run that stopped that read has its own by now.
+      (await this.getHistoryOfRules());
+    if (!historyIndex) {
+      throw new BadGatewayException('Tracearr has no play history to sort by');
+    }
+    return historyIndex;
+  }
+
+  private async getHistoryOfRules(): Promise<TracearrHistoryIndex | undefined> {
+    while (this.sweepPromise !== undefined) {
+      await this.sweepPromise;
+    }
+    return this.activeHistoryIndex;
+  }
+
+  /** Shared by all sorts for a day. */
+  private getOwnHistoryOfSorts():
+    Promise<TracearrHistoryIndex | undefined> | undefined {
+    if (this.sweepPromise !== undefined) {
+      return undefined;
+    }
+
+    const oldest = Date.now() - TRACEARR_SORT_HISTORY_MAX_AGE_MS;
+    if (!this.sortRead || this.sortRead.readAt < oldest) {
+      const stop = new AbortController();
+      const sortRead: TracearrSortRead = {
+        readAt: Date.now(),
+        stop,
+        index: this.readHistoryForSort(stop.signal),
+      };
+      this.sortRead = sortRead;
+      void sortRead.index.then((historyIndex) => {
+        if (!historyIndex && this.sortRead === sortRead) {
+          this.sortRead = undefined;
+        }
+      });
+    }
+    return this.sortRead.index;
+  }
+
+  private stopSortRead(): void {
+    this.sortRead?.stop.abort();
+    this.sortRead = undefined;
+  }
+
+  /** Confirms the server like the rule sweep, but keeps what it finds to itself. */
+  private async readHistoryForSort(
+    signal: AbortSignal,
+  ): Promise<TracearrHistoryIndex | undefined> {
+    try {
+      const params = {
+        url: this.settings.tracearr_url,
+        apiKey: this.settings.tracearr_api_key,
+      };
+      const serverId =
+        this.settings.tracearr_server_id ||
+        this.resolvedServerId ||
+        (await this.resolveServerId(params));
+      signal.throwIfAborted();
+      if (!serverId || !(await this.serverSharesLibrary(params, serverId))) {
+        return undefined;
+      }
+      signal.throwIfAborted();
+
+      const historyIndex = await this.refreshHistoryIndex(
+        this.historyGeneration,
+        { serverId, signal },
+      );
+      return historyIndex?.rowsByRatingKey.size ? historyIndex : undefined;
+    } catch (error) {
+      this.logger.debug(error);
+      return undefined;
+    }
   }
 
   /**
@@ -703,6 +905,7 @@ export class TracearrApiService {
 
   private async prefetchHistoryInternal(): Promise<void> {
     const generation = this.historyGeneration;
+    this.stopSortRead();
     this.activeHistoryIndex = undefined;
     this.activeUsernamesByTracearrUserId = undefined;
     this.episodeIdsByItemId.clear();
@@ -780,9 +983,10 @@ export class TracearrApiService {
    */
   private async refreshHistoryIndex(
     generation: number,
+    forSort?: { serverId: string; signal: AbortSignal },
   ): Promise<TracearrHistoryIndex | undefined> {
     const api = this.api;
-    const serverId = this.resolvedServerId;
+    const serverId = forSort?.serverId ?? this.resolvedServerId;
     const mediaServerType = this.settings.media_server_type;
     if (!api || !serverId) {
       return undefined;
@@ -805,6 +1009,7 @@ export class TracearrApiService {
           pageSize: TRACEARR_PAGE_SIZE,
           ...(cursor ? { cursor } : {}),
         },
+        signal: forSort?.signal,
       });
       const parsed = tracearrHistoryPageSchema.safeParse(raw);
       if (!parsed.success) {
@@ -873,7 +1078,9 @@ export class TracearrApiService {
     }
 
     const index = this.createHistoryIndex(rowsById);
-    if (generation === this.historyGeneration) {
+    // Not from a sort: a rule run resumes at the newest play stored here, and
+    // would miss an older one that Tracearr reports after the sort.
+    if (generation === this.historyGeneration && !forSort) {
       cache?.set(TRACEARR_HISTORY_CACHE_KEY, index);
     }
     return index;
@@ -1042,8 +1249,17 @@ export class TracearrApiService {
     const descendants = await resolveDescendants(libItem, (parentId, type) =>
       mediaServer.getChildrenMetadata(parentId, type, true),
     );
-    return descendants
-      .filter((item) => item.type === 'episode')
-      .map((item) => item.id);
+    return (
+      descendants
+        .filter((item) => item.type === 'episode')
+        // Jellyfin also lists the specials that aired during a season.
+        .filter(
+          (item) =>
+            libItem.type === 'show' ||
+            item.parentIndex !== 0 ||
+            libItem.index === 0,
+        )
+        .map((item) => item.id)
+    );
   }
 }

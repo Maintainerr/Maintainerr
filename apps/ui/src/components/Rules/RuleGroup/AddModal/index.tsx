@@ -562,6 +562,7 @@ const AddModal = (props: AddModal) => {
     mutateAsync: createRuleGroup,
     error: createError,
     isPending: isCreatePending,
+    isSuccess: isCreated,
   } = useCreateRuleGroup()
   const {
     mutateAsync: updateRuleGroup,
@@ -1155,6 +1156,9 @@ const AddModal = (props: AddModal) => {
   // the clone's values over the original, so the form closes instead.
   const [isClone, setIsClone] = useState(props.isCloneMode)
   const isSaving = isCreatePending || isUpdatePending
+  // The form stays until the list has loaded: another save would make a second
+  // group.
+  const cannotSave = isSaving || isCreated
   const leftItsPage = props.isCloneMode !== isClone
   if (leftItsPage && !isSaving) {
     if (isClone) {
@@ -2380,7 +2384,7 @@ const AddModal = (props: AddModal) => {
                 pendingLabel={t`Save`}
                 className="mr-3 ml-auto"
                 isPending={isCreatePending || isUpdatePending}
-                disabled={isCreatePending || isUpdatePending}
+                disabled={cannotSave}
                 type="submit"
               />
               <Button
@@ -2402,7 +2406,7 @@ const AddModal = (props: AddModal) => {
                 contentSize="compact"
                 className="w-full max-w-40"
                 isPending={isCreatePending || isUpdatePending}
-                disabled={isCreatePending || isUpdatePending}
+                disabled={cannotSave}
                 type="submit"
               />
 

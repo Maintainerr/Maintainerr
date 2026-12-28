@@ -794,6 +794,32 @@ describe('EmbyAdapterService', () => {
         }),
       );
     });
+
+    // Two pages, and the look-up of the collection that a folder in it asks for.
+    it.each([1, 2, 3])(
+      'stops during request %i when asked to',
+      async (during) => {
+        const stop = new AbortController();
+        http.get.mockImplementation(
+          async (_url: string, options?: { signal?: AbortSignal }) => {
+            if (http.get.mock.calls.length === during) stop.abort();
+            options?.signal?.throwIfAborted();
+            return {
+              data: {
+                Id: 'box-1',
+                Items: [{ Id: '1', Type: 'Folder', IsFolder: true }],
+                TotalRecordCount: 2,
+              },
+            };
+          },
+        );
+
+        await expect(
+          service.getCollectionChildren('box-1', { abortSignal: stop.signal }),
+        ).rejects.toThrow('aborted');
+        expect(http.get).toHaveBeenCalledTimes(during);
+      },
+    );
   });
 
   describe('getCollectionChildren', () => {
@@ -984,6 +1010,21 @@ describe('EmbyAdapterService', () => {
 
       const params = http.get.mock.calls.at(-1)?.[1]?.params;
       expect([params.SortBy, params.UserId]).toEqual([by, user]);
+    });
+
+    // A rule run reads its library through this too, and must not see another's.
+    it.each([
+      ['library-1', 'library-1'],
+      ['all', undefined],
+    ])('lists library %s below %s', async (id, ParentId) => {
+      http.get.mockResolvedValue({ data: { Items: [], TotalRecordCount: 0 } });
+
+      await service.getLibraryContents(id);
+
+      expect(http.get.mock.calls.at(-1)?.[1]?.params).toMatchObject({
+        ParentId,
+        IncludeItemTypes: 'Movie,Series',
+      });
     });
 
     // A rule run identifies an episode by its file in Sonarr (#3896), and an
@@ -1656,6 +1697,18 @@ describe('EmbyAdapterService', () => {
       });
 
       await expect(service.itemExists('3')).resolves.toBe(expected);
+    });
+
+    it.each([
+      ['no item', {}],
+      [
+        'a folder nobody asked for',
+        { Id: '3', Type: 'CollectionFolder', IsFolder: true },
+      ],
+    ])('throws when a 200 carries %s, as from a proxy', async (_name, data) => {
+      http.get.mockResolvedValueOnce({ data });
+
+      await expect(service.itemExists('42')).rejects.toThrow('item 42');
     });
 
     it('rethrows non-404 errors so overlay revert callers preserve backups', async () => {

@@ -19,6 +19,7 @@ import useLibrarySelection from '../../hooks/useLibrarySelection'
 import useMediaSelection from '../../hooks/useMediaSelection'
 import { useMediaServerType } from '../../hooks/useMediaServerType'
 import { useRequestGeneration } from '../../hooks/useRequestGeneration'
+import { useTracearrConfigured } from '../../hooks/useTracearrConfigured'
 import { reportBulkOutcome } from '../../utils/bulkOutcome'
 import GetApiHandler from '../../utils/ApiHandler'
 import { waitAfterFailedPage } from '../../utils/uiBehavior'
@@ -30,6 +31,7 @@ import PageControlRow from '../Common/PageControlRow'
 import {
   getMediaLibrarySortConfig,
   MediaLibrarySortControl,
+  reportMissingTracearrHistory,
   sortMediaItems,
   useMediaLibrarySort,
 } from '../Common/MediaLibrarySortControl'
@@ -111,21 +113,27 @@ const Overview = () => {
   const defaultLibraryId = libraries?.[0]?.id
   const effectiveSelectedLibraryId =
     selectedLibrary &&
-    libraries?.some((library) => library.id === selectedLibrary)
+    (selectedLibrary === 'all' ||
+      libraries?.some((library) => library.id === selectedLibrary))
       ? selectedLibrary
       : defaultLibraryId
-  const currentLibraryType = libraries?.find(
-    (library) => library.id === effectiveSelectedLibraryId,
+  const currentLibraryType = libraries?.find((library) =>
+    effectiveSelectedLibraryId === 'all'
+      ? libraries.every(({ type }) => type === library.type)
+      : library.id === effectiveSelectedLibraryId,
   )?.type
   const supportsStudioSort = supportsFeature(
     mediaServerType,
     MediaServerFeature.LIBRARY_STUDIO_SORT,
   )
+  const usesTracearr = useTracearrConfigured()
+  // Not before a library is known, which the start page finds and cannot sort.
+  const canSortByTracearr = !!effectiveSelectedLibraryId && usesTracearr
   const sortConfig = useMemo(
     () => getMediaLibrarySortConfig(currentLibraryType, supportsStudioSort),
     [currentLibraryType, supportsStudioSort],
   )
-  const { sortValue, sortParams, onSortChange } =
+  const { sortValue, sortParams, onSortChange, resetSort } =
     useMediaLibrarySort(sortConfig)
 
   const fetchAmount = 30
@@ -283,7 +291,16 @@ const Overview = () => {
           setLoading(false)
           setFetching(false)
         }
-      } catch {
+      } catch (error) {
+        if (reportMissingTracearrHistory(requestSortParams?.sort, error)) {
+          setFetching(false)
+          void fetchPage(libraryId, resetSort(), {
+            replaceExisting: true,
+            preservedPageCount: options?.preservedPageCount,
+          })
+          return
+        }
+
         const wait = await guardedFetch(waitAfterFailedPage)
         if (wait.status === 'stale') {
           return
@@ -305,6 +322,7 @@ const Overview = () => {
       effectiveSelectedLibraryId,
       guardedFetch,
       libraries,
+      resetSort,
       selectedLibraryRef,
       sortParams,
     ],
@@ -543,7 +561,8 @@ const Overview = () => {
   }, [SearchCtx.search.text, effectiveSelectedLibraryId, fetchBootstrapData])
 
   useEffect(() => {
-    if (!selectedLibraryRef.current) {
+    // "All" can be chosen before this has run for the libraries it came with.
+    if (!selectedLibraryRef.current || selectedLibraryRef.current === 'all') {
       return
     }
 
@@ -596,9 +615,13 @@ const Overview = () => {
               onToggleSelectionMode={toggleSelectionMode}
               selectedIds={selectedMediaIds}
               items={data}
-              // A search spans every library, so none of them can scope the
-              // collection picker.
-              libraryId={searchUsed ? undefined : effectiveSelectedLibraryId}
+              // A search and "All" span every library, so none of them can
+              // scope the collection picker.
+              libraryId={
+                searchUsed || effectiveSelectedLibraryId === 'all'
+                  ? undefined
+                  : effectiveSelectedLibraryId
+              }
               onSubmitted={handleBulkOutcome}
             />
           }
@@ -606,7 +629,7 @@ const Overview = () => {
             !searchUsed ? (
               <>
                 <LibrarySwitcher
-                  shouldShowAllOption={false}
+                  shouldShowAllOption={(libraries?.length ?? 0) > 1}
                   containerClassName="mb-0"
                   onLibraryChange={onSwitchLibrary}
                   selectedLibraryId={effectiveSelectedLibraryId}
@@ -619,6 +642,7 @@ const Overview = () => {
                   ariaLabel={t`Sort overview items`}
                   options={sortConfig.options}
                   value={sortValue}
+                  hasTracearr={canSortByTracearr}
                   onSortChange={handleSortChange}
                   isLoading={showRefreshing}
                 />

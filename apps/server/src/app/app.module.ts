@@ -9,6 +9,7 @@ import { join } from 'path';
 import { ExternalApiModule } from '../modules/api/external-api/external-api.module';
 import { GitHubApiModule } from '../modules/api/github-api/github-api.module';
 import { MediaServerFactory } from '../modules/api/media-server/media-server.factory';
+import { MediaServerApiModule } from '../modules/api/media-server/media-server-api.module';
 import { MediaServerModule } from '../modules/api/media-server/media-server.module';
 import { DownloadClientApiModule } from '../modules/api/download-client-api/download-client-api.module';
 import { DownloadClientApiService } from '../modules/api/download-client-api/download-client-api.service';
@@ -55,6 +56,7 @@ import { resolveUiRootPath } from './config/uiPath';
     SettingsModule,
     PlexApiModule,
     MediaServerModule,
+    MediaServerApiModule,
     ExternalApiModule,
     GitHubApiModule,
     MetadataModule,

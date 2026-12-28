@@ -179,10 +179,28 @@ export class PlexAdapterService implements IMediaServerService {
 
     return {
       items,
-      totalSize: response.totalSize ?? items.length,
+      totalSize:
+        libraryId === 'all'
+          ? await this.countAllLibraries(options?.type)
+          : (response.totalSize ?? items.length),
       offset: options?.offset ?? 0,
       limit: options?.limit ?? PLEX_PAGE_SIZE.DEFAULT,
     };
+  }
+
+  /** A list of all libraries ends where its page does, so it has no total. */
+  private async countAllLibraries(type?: MediaItemType): Promise<number> {
+    const libraries = await this.getLibraries();
+    // A failed read: a total of 0 would end the list with this page.
+    if (libraries.length === 0) {
+      throw new Error('The Plex libraries could not be read to count them');
+    }
+    const counts = await Promise.all(
+      libraries.map((library) =>
+        this.getLibraryContentCount(library.id, type ?? library.type),
+      ),
+    );
+    return counts.reduce((total, count) => total + count, 0);
   }
 
   async getLibraryContentCount(
@@ -653,13 +671,13 @@ export class PlexAdapterService implements IMediaServerService {
     collectionId: string,
     readOptions: MediaServerReadOptions = {},
   ): Promise<MediaItem[]> {
-    const { abortSignal, trashState } = readOptions;
+    const { abortSignal, trashState, fresh } = readOptions;
     // Throws on enumeration failure (plexApi rethrows) - [] would read as a
     // confirmed-empty collection downstream.
-    const children = await (trashState || abortSignal
+    const children = await (trashState || abortSignal || fresh
       ? this.plexApi.getCollectionChildren(
           collectionId,
-          !trashState,
+          !trashState && !fresh,
           abortSignal,
         )
       : this.plexApi.getCollectionChildren(collectionId));
@@ -675,7 +693,8 @@ export class PlexAdapterService implements IMediaServerService {
       .map((child) => child.id)
       .filter((id): id is string => Boolean(id));
 
-    if (idsWithoutProviderIds.length === 0) {
+    // What is resolved for them is cached, so a fresh read goes without.
+    if (idsWithoutProviderIds.length === 0 || fresh) {
       return mappedChildren;
     }
 

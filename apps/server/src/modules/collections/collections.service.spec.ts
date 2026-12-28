@@ -22,6 +22,7 @@ import {
   createCollectionMedia,
   createMediaItem,
 } from '../../../test/utils/data';
+import { TracearrApiService } from '../api/tracearr-api/tracearr-api.service';
 import { ServarrTagService } from '../actions/servarr-tag.service';
 import {
   ENRICHMENT_ID_CHUNK,
@@ -62,8 +63,11 @@ describe('CollectionsService', () => {
   let collectionPosterService: Mocked<CollectionPosterService>;
   let overlayProcessor: Mocked<OverlayProcessorService>;
   let servarrTagService: Mocked<ServarrTagService>;
+  let tracearrApi: Mocked<TracearrApiService>;
   let eventEmitter: Mocked<EventEmitter2>;
   let logger: Mocked<MaintainerrLogger>;
+
+  afterEach(() => jest.restoreAllMocks());
 
   beforeEach(async () => {
     const { unit, unitRef } =
@@ -72,6 +76,7 @@ describe('CollectionsService', () => {
     service = unit;
     mediaServerFactory = unitRef.get(MediaServerFactory);
     servarrTagService = unitRef.get(ServarrTagService);
+    tracearrApi = unitRef.get(TracearrApiService);
     dataSource = unitRef.get(DataSource);
     collectionRepo = unitRef.get(getRepositoryToken(Collection) as string);
     collectionMediaRepo = unitRef.get(
@@ -2047,32 +2052,171 @@ describe('CollectionsService', () => {
     );
   });
 
-  it('records an unconfirmed add as a marker and writes no membership row', async () => {
+  let outOfTime: AbortController;
+  it.each([
+    ['is not listed', async () => []],
+    // Its group could stay linked for the others, and its next run would drop
+    // the marker of the one that shows up later.
+    [
+      'is not listed with the others yet',
+      async () => [createMediaItem({ id: 'item-1' })],
+    ],
+    [
+      'cannot be looked up',
+      async () => {
+        throw new Error('timeout');
+      },
+    ],
+    [
+      'is not answered for in time',
+      () => {
+        setImmediate(() => outOfTime.abort());
+        return new Promise<never>(() => undefined);
+      },
+    ],
+  ])(
+    'records an unconfirmed add that %s as a marker and writes no membership row',
+    async (_name, children) => {
+      outOfTime = new AbortController();
+      jest.spyOn(AbortSignal, 'timeout').mockReturnValue(outOfTime.signal);
+      mediaServer.getCollectionChildren.mockImplementation(children);
+      const collection = createCollection({
+        id: 24,
+        mediaServerId: 'remote-collection',
+        manualCollection: false,
+        title: 'Slow Collection',
+      });
+
+      collectionRepo.findOne.mockResolvedValue(collection);
+      collectionMediaRepo.find.mockResolvedValue([]);
+      collectionRepo.save.mockImplementation(async (c) => c as Collection);
+      mediaServer.addBatchToCollection.mockResolvedValue({
+        refused: [],
+        unknown: ['item-1', 'item-2'],
+      });
+      jest
+        .spyOn(service as any, 'checkAutomaticMediaServerLink')
+        .mockResolvedValue(collection);
+      const markRuleRemoved = jest.spyOn(service, 'markRuleRemoved');
+
+      const added = await service.addToCollection(collection.id, [
+        { mediaServerId: 'item-1' },
+        { mediaServerId: 'item-2' },
+        { mediaServerId: 'answered' },
+      ]);
+
+      expect(added?.id).toBe(24);
+
+      // No row: the server never confirmed it. But the attempt is recorded, so the
+      // manual child import cannot read the resulting server child as a hand-add.
+      expect(
+        collectionMediaRepo.save.mock.calls.map(([row]) => row.mediaServerId),
+      ).toEqual(['answered']);
+      expect(markRuleRemoved).toHaveBeenCalledWith(
+        24,
+        ['item-1', 'item-2'],
+        'add',
+      );
+      // Kept, a list from before the items show up would drop their markers.
+      expect(mediaServer.getCollectionChildren).toHaveBeenCalledWith(
+        'remote-collection',
+        { fresh: true, abortSignal: outOfTime.signal },
+      );
+    },
+  );
+
+  // Its group would hold no row for it, and could give up a shared collection
+  // that another group then takes the item in from as added by hand.
+  it.each([
+    ['by an automatic group', false, false],
+    ['by a custom group', true, false],
+    ['by hand', false, true],
+  ])(
+    'takes unanswered adds %s for answered once they are all there',
+    async (_name, manualCollection, manual) => {
+      const collection = createCollection({
+        id: 27,
+        mediaServerId: 'remote-collection',
+        manualCollection,
+      });
+      collectionRepo.findOne.mockResolvedValue(collection);
+      collectionMediaRepo.find.mockResolvedValue([]);
+      mediaServer.addBatchToCollection.mockResolvedValue({
+        refused: ['refused'],
+        unknown: ['first', 'second'],
+      });
+      jest
+        .spyOn(service as any, 'checkAutomaticMediaServerLink')
+        .mockResolvedValue(collection);
+      jest
+        .spyOn(service, 'clearRuleRemovedMarker')
+        .mockResolvedValue(undefined);
+      const markRuleRemoved = jest.spyOn(service, 'markRuleRemoved');
+      const savedIds = () =>
+        collectionMediaRepo.save.mock.calls.map(([row]) => row.mediaServerId);
+      // A restart during the read must find the markers, and the other's row.
+      const marked = manual || manualCollection ? [] : ['first', 'second'];
+      mediaServer.getCollectionChildren.mockImplementation(async () => {
+        expect(markRuleRemoved.mock.calls.flatMap(([, ids]) => ids)).toEqual(
+          marked,
+        );
+        expect(savedIds()).toEqual(['answered']);
+        return ['refused', 'first', 'second'].map((id) =>
+          createMediaItem({ id }),
+        );
+      });
+
+      const result = await (service as any).addToCollectionInternal(
+        collection.id,
+        ['refused', 'first', 'answered', 'second'].map((mediaServerId) => ({
+          mediaServerId,
+        })),
+        manual,
+      );
+
+      expect(
+        collectionMediaRepo.save.mock.calls.map(([row]) => [
+          row.mediaServerId,
+          row.includedByRule,
+          row.manualMembershipSource,
+        ]),
+      ).toEqual(
+        ['answered', 'first', 'second'].map((id) => [
+          id,
+          !manual,
+          manual ? CollectionMediaManualMembershipSource.LOCAL : null,
+        ]),
+      );
+      expect(result).toMatchObject({
+        serverRejectedIds: ['refused'],
+        serverUnconfirmedIds: [],
+        unpersistedIds: [],
+      });
+    },
+  );
+
+  it('does not look for adds that got an answer', async () => {
     const collection = createCollection({
-      id: 24,
+      id: 28,
       mediaServerId: 'remote-collection',
       manualCollection: false,
-      title: 'Slow Collection',
     });
-
     collectionRepo.findOne.mockResolvedValue(collection);
     collectionMediaRepo.find.mockResolvedValue([]);
-    collectionRepo.save.mockImplementation(async (c) => c as Collection);
     mediaServer.addBatchToCollection.mockResolvedValue({
-      refused: [],
-      unknown: ['item-1'],
+      refused: ['refused'],
+      unknown: [],
     });
     jest
       .spyOn(service as any, 'checkAutomaticMediaServerLink')
       .mockResolvedValue(collection);
-    const markRuleRemoved = jest.spyOn(service, 'markRuleRemoved');
 
-    await service.addToCollection(collection.id, [{ mediaServerId: 'item-1' }]);
+    await service.addToCollection(collection.id, [
+      { mediaServerId: 'refused' },
+      { mediaServerId: 'added' },
+    ]);
 
-    // No row: the server never confirmed it. But the attempt is recorded, so the
-    // manual child import cannot read the resulting server child as a hand-add.
-    expect(collectionMediaRepo.save).not.toHaveBeenCalled();
-    expect(markRuleRemoved).toHaveBeenCalledWith(24, ['item-1'], 'add');
+    expect(mediaServer.getCollectionChildren).not.toHaveBeenCalled();
   });
 
   it('does not suppress adoption for a manual add the server never confirmed', async () => {
@@ -2863,7 +3007,7 @@ describe('CollectionsService', () => {
       expected: ['41 item-trashed local', '42 item-trashed shared'],
     },
     {
-      name: 'one whose add went unanswered',
+      name: 'one whose add went unanswered, and that is listed late',
       addedBefore: false,
       listedBefore: false,
       unanswered: true,
@@ -2917,6 +3061,9 @@ describe('CollectionsService', () => {
       mediaServer.getCollectionChildren
         .mockResolvedValueOnce(listedBefore ? [trashedItem] : [])
         .mockResolvedValue([trashedItem]);
+      if (unanswered) {
+        mediaServer.getCollectionChildren.mockResolvedValueOnce([]);
+      }
       mediaServer.addBatchToCollection.mockResolvedValue({
         refused: [],
         unknown: unanswered ? [trashedItem.id] : [],
@@ -3564,6 +3711,78 @@ describe('CollectionsService', () => {
       );
     },
   );
+
+  describe('sorted by Tracearr', () => {
+    const pages = [
+      ['media', 'getCollectionMediaWithServerDataAndPaging'],
+      ['exclusions', 'getCollectionExclusionsWithServerDataAndPaging'],
+    ] as const;
+    const played = {
+      often: { tracearrPlays: 9, tracearrWatchTimeMs: 90 },
+      long: { tracearrPlays: 1, tracearrWatchTimeMs: 6000 },
+    };
+
+    beforeEach(() => {
+      // By title in neither order what the two totals give.
+      const items = [
+        ['unknown', 'B'],
+        ['long', 'C'],
+        ['often', 'A'],
+      ].map(([id, title]) => createMediaItem({ id, type: 'movie', title }));
+      const entities = items.map(({ id }, index) => ({
+        id: index + 1,
+        mediaServerId: id,
+        type: 'movie',
+      }));
+      const queryBuilder: any = {
+        getCount: jest.fn().mockResolvedValue(entities.length),
+        getRawAndEntities: jest.fn().mockResolvedValue({ entities }),
+      };
+      for (const step of ['where', 'andWhere', 'orderBy', 'addOrderBy']) {
+        queryBuilder[step] = jest.fn().mockReturnValue(queryBuilder);
+      }
+      queryBuilder.clone = jest.fn().mockReturnValue(queryBuilder);
+      collectionMediaRepo.createQueryBuilder.mockReturnValue(queryBuilder);
+      exclusionRepo.createQueryBuilder.mockReturnValue(queryBuilder);
+      ruleGroupRepo.findOne.mockResolvedValue({
+        id: 10,
+        dataType: 'movie',
+      } as RuleGroup);
+      mediaServer.getMetadataBatch.mockResolvedValue(items);
+    });
+
+    it.each(
+      pages.flatMap(([page, read]) => [
+        [page, 'tracearrPlays', read, ['often', 'long', 'unknown']] as const,
+        [
+          page,
+          'tracearrWatchTime',
+          read,
+          ['long', 'often', 'unknown'],
+        ] as const,
+      ]),
+    )("sorts a collection's %s by %s", async (_, sort, read, expected) => {
+      tracearrApi.withPlayTotals.mockImplementation(async (items) =>
+        items.map((item) => ({ ...item, ...played[item.id] })),
+      );
+
+      const page = await service[read](22, { sort, sortOrder: 'desc' });
+
+      expect(page.items.map((item) => item.mediaServerId)).toEqual(expected);
+    });
+
+    // An empty page would end the list without a word.
+    it.each(pages)(
+      "fails for a collection's %s without a history",
+      async (_, read) => {
+        tracearrApi.withPlayTotals.mockRejectedValue(new BadGatewayException());
+
+        await expect(
+          service[read](22, { sort: 'tracearrPlays', sortOrder: 'desc' }),
+        ).rejects.toThrow(BadGatewayException);
+      },
+    );
+  });
 
   it('uses hydrated exclusion count for sorted exclusion totals', async () => {
     const exclusions = [

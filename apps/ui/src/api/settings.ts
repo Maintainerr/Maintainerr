@@ -157,7 +157,18 @@ export const usePatchSettings = (options?: UsePatchSettingsOptions) => {
   return useMutation<BasicResponseDto, Error, Partial<ISettings>>({
     mutationKey: ['settings', 'patch'],
     mutationFn: async (payload) => {
-      return await PatchApiHandler<BasicResponseDto>('/settings', payload)
+      const response = await PatchApiHandler<BasicResponseDto>(
+        '/settings',
+        payload,
+      )
+
+      // A refused save answers 2xx with code 0, so without this the page would
+      // report a save that did not happen.
+      if (response?.code !== 1) {
+        throw new Error(response?.message ?? 'Failed to update settings')
+      }
+
+      return response
     },
     onSuccess: () => {
       queryClient.invalidateQueries({

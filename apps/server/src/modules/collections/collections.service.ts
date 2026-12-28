@@ -1,3 +1,4 @@
+import { once } from 'node:events';
 import {
   additionalArrInstanceManager,
   BasicResponseDto,
@@ -11,6 +12,7 @@ import {
   ECollectionLogType,
   getCollectionDeleteDate,
   isMediaType,
+  isTracearrSort,
   MaintainerrEvent,
   MediaCollection,
   MediaItem,
@@ -43,6 +45,7 @@ import {
 } from '../api/media-server/media-item-enrichment.service';
 import { MediaServerFactory } from '../api/media-server/media-server.factory';
 import { IMediaServerService } from '../api/media-server/media-server.interface';
+import { TracearrApiService } from '../api/tracearr-api/tracearr-api.service';
 import {
   CollectionMediaAddedDto,
   CollectionMediaRemovedDto,
@@ -114,6 +117,8 @@ const BULK_COLLECTION_ACTION_CONCURRENCY = 5;
 // One bound parameter per id, so a collection with very many markers would
 // otherwise trip SQLite's 32766-variable cap (#3431).
 const RULE_REMOVAL_MARKER_CHUNK = 500;
+// As long as a media server gets for one answer.
+const ARRIVED_ADDS_TIMEOUT_MS = 30000;
 
 interface SharedManualCollectionReconciliationOptions {
   addedMediaServerIds?: Set<string>;
@@ -197,6 +202,7 @@ export class CollectionsService {
     private readonly collectionPosterService: CollectionPosterService,
     private readonly overlayProcessor: OverlayProcessorService,
     private readonly servarrTagService: ServarrTagService,
+    private readonly tracearrApi: TracearrApiService,
     private readonly logger: MaintainerrLogger,
   ) {
     logger.setContext(CollectionsService.name);
@@ -1368,9 +1374,10 @@ export class CollectionsService {
       return metadataByMediaServerId;
     }
 
-    const enrichedItems = await this.mediaItemEnrichmentService.enrichItems([
-      ...metadataByMediaServerId.values(),
-    ]);
+    const items = [...metadataByMediaServerId.values()];
+    const enrichedItems = isTracearrSort(sort)
+      ? await this.tracearrApi.withPlayTotals(items)
+      : await this.mediaItemEnrichmentService.enrichItems(items);
 
     return new Map(enrichedItems.map((item) => [item.id, item]));
   }
@@ -1791,6 +1798,7 @@ export class CollectionsService {
         ),
       };
     } catch (error) {
+      if (error instanceof BadGatewayException) throw error;
       this.logger.warn('An error occurred while performing collection actions');
       this.logger.debug(error);
       return undefined;
@@ -1928,17 +1936,24 @@ export class CollectionsService {
       );
 
       // A row without media data has nothing to sort by, so it goes last.
+      const sortableItems = entitiesWithMediaData.filter(
+        (item) => item.mediaData,
+      );
+      const sortMetadata = await this.withMaintainerrStatusForSort(
+        sort,
+        new Map(
+          sortableItems.map((item) => [item.mediaServerId, item.mediaData]),
+        ),
+      );
       const sortedItems = [
-        ...entitiesWithMediaData
-          .filter((item) => item.mediaData)
-          .sort((leftItem, rightItem) =>
-            compareMediaItemsBySort(
-              leftItem.mediaData,
-              rightItem.mediaData,
-              sort,
-              sortOrder,
-            ),
+        ...sortableItems.sort((leftItem, rightItem) =>
+          compareMediaItemsBySort(
+            sortMetadata.get(leftItem.mediaServerId),
+            sortMetadata.get(rightItem.mediaServerId),
+            sort,
+            sortOrder,
           ),
+        ),
         ...entitiesWithMediaData.filter((item) => !item.mediaData),
       ].slice(offset, offset + size);
 
@@ -1947,6 +1962,7 @@ export class CollectionsService {
         items: sortedItems ?? [],
       };
     } catch (error) {
+      if (error instanceof BadGatewayException) throw error;
       this.logger.warn('An error occurred while performing collection actions');
       this.logger.debug(error);
       return undefined;
@@ -4753,6 +4769,36 @@ export class CollectionsService {
   }
 
   /**
+   * Whether all of these are in the media server collection by now. Best-effort:
+   * a list that cannot be read leaves their adds unanswered.
+   */
+  private async haveArrived(
+    mediaServerCollectionId: string,
+    mediaServerIds: string[],
+  ): Promise<boolean> {
+    try {
+      const mediaServer = await this.getMediaServer();
+      const abortSignal = AbortSignal.timeout(ARRIVED_ADDS_TIMEOUT_MS);
+      const children = await Promise.race([
+        // Kept, a list from before they show up would answer the next read.
+        mediaServer.getCollectionChildren(mediaServerCollectionId, {
+          fresh: true,
+          abortSignal,
+        }),
+        once(abortSignal, 'abort').then(() => {
+          throw abortSignal.reason;
+        }),
+      ]);
+      const childIds = new Set(children.map((child) => child.id));
+
+      return mediaServerIds.every((id) => childIds.has(id));
+    } catch (error) {
+      this.logger.debug(error);
+      return false;
+    }
+  }
+
+  /**
    * Returns the ids the media server rejected (drives the empty-collection
    * heal) and the ids whose local membership was persisted (drives the
    * added notification). An item missing from both sets was accepted by
@@ -4832,7 +4878,29 @@ export class CollectionsService {
       }
     }
 
-    for (const childMedia of childrenMedia) {
+    // The unanswered ones last: a restart while they are looked for must find
+    // the rows of the others.
+    const unanswered = new Set(unconfirmedAddIds);
+    const answeredFirst = [
+      ...childrenMedia.filter((media) => !unanswered.has(media.mediaServerId)),
+      ...childrenMedia.filter((media) => unanswered.has(media.mediaServerId)),
+    ];
+    let looked = false;
+
+    for (const childMedia of answeredFirst) {
+      // Most unanswered adds did arrive. They go on as answered, all or none: a
+      // few of them would keep a collection linked whose next run then drops the
+      // markers of the rest. A row clears its marker.
+      if (!looked && unanswered.has(childMedia.mediaServerId)) {
+        looked = true;
+        if (
+          await this.haveArrived(collectionIds.mediaServerId, unconfirmedAddIds)
+        ) {
+          unconfirmedAddIds = [];
+          failedItemIds = refusedIds;
+        }
+      }
+
       if (failedItemIds.has(childMedia.mediaServerId)) {
         this.logger.warn(
           `Couldn't add media ${childMedia.mediaServerId} to collection`,

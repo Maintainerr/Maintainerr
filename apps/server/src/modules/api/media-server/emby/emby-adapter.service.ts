@@ -391,7 +391,7 @@ export class EmbyAdapterService implements IMediaServerService {
       const { data } = await this.http.get<EmbyItemsQueryResponse>('/Items', {
         params: {
           ...(userId ? { UserId: userId } : {}),
-          ParentId: libraryId,
+          ParentId: libraryId === 'all' ? undefined : libraryId,
           Recursive: true,
           IncludeItemTypes: includeItemTypes,
           // Path lets a rule run identify an episode by its file in Sonarr,
@@ -1462,7 +1462,10 @@ export class EmbyAdapterService implements IMediaServerService {
     }
   }
 
-  async getCollectionChildren(collectionId: string): Promise<MediaItem[]> {
+  async getCollectionChildren(
+    collectionId: string,
+    { abortSignal }: MediaServerReadOptions = {},
+  ): Promise<MediaItem[]> {
     if (!this.http) {
       throw new Error('Emby not initialized');
     }
@@ -1493,6 +1496,7 @@ export class EmbyAdapterService implements IMediaServerService {
             StartIndex: offset,
             EnableTotalRecordCount: true,
           },
+          signal: abortSignal,
         });
 
         const items = data.Items ?? [];
@@ -1508,8 +1512,11 @@ export class EmbyAdapterService implements IMediaServerService {
         throw new Error('The collection no longer exists on Emby');
       }
 
+      abortSignal?.throwIfAborted();
       return children;
     } catch (error) {
+      // A stopped read, not a failed one.
+      abortSignal?.throwIfAborted();
       this.logger.error(
         `Emby getCollectionChildren(${collectionId}) failed: ${formatConnectionFailureMessage(error, 'Connection failed')}`,
       );
@@ -2022,7 +2029,10 @@ export class EmbyAdapterService implements IMediaServerService {
     try {
       // A library that became a member that way goes with the items that are gone.
       const item = await this.fetchItem(itemId);
-      return Boolean(item) && !isPlainFolder(item);
+      if (item?.Id !== itemId) {
+        throw new Error(`Emby did not answer with item ${itemId}`);
+      }
+      return !isPlainFolder(item);
     } catch (error) {
       if (isAxiosError(error) && error.response?.status === 404) {
         return false;

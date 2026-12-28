@@ -6,6 +6,8 @@ import {
 } from '@nestjs/common';
 import { MaintainerrLogger } from '../../logging/logs.service';
 import { MediaItemEnrichmentService } from './media-item-enrichment.service';
+import { createMediaItem } from '../../../../test/utils/data';
+import { TracearrApiService } from '../tracearr-api/tracearr-api.service';
 import { MediaServerController } from './media-server.controller';
 import { MediaServerFactory } from './media-server.factory';
 import { IMediaServerService } from './media-server.interface';
@@ -26,6 +28,7 @@ describe('MediaServerController', () => {
   let mockMediaServerService: jest.Mocked<IMediaServerService>;
   let logger: jest.Mocked<MaintainerrLogger>;
   let mediaItemEnrichmentService: jest.Mocked<MediaItemEnrichmentService>;
+  let tracearrApiService: jest.Mocked<TracearrApiService>;
 
   beforeEach(() => {
     mockMediaServerService = {
@@ -63,10 +66,15 @@ describe('MediaServerController', () => {
       }),
     } as unknown as jest.Mocked<MediaItemEnrichmentService>;
 
+    tracearrApiService = {
+      withPlayTotals: jest.fn(),
+    } as unknown as jest.Mocked<TracearrApiService>;
+
     controller = new MediaServerController(
       mockMediaServerFactory,
       logger,
       mediaItemEnrichmentService,
+      tracearrApiService,
     );
   });
 
@@ -349,6 +357,44 @@ describe('MediaServerController', () => {
         limit: 2,
       });
     });
+
+    it.each([
+      ['tracearrPlays', 'desc', ['short', 'long', 'never', 'unknown']],
+      ['tracearrPlays', 'asc', ['never', 'long', 'short', 'unknown']],
+      ['tracearrWatchTime', 'desc', ['long', 'short', 'never', 'unknown']],
+    ] as const)(
+      'sorts a library by %s %s, an unknown total last',
+      async (sort, sortOrder, expected) => {
+        const items = ['never', 'short', 'long', 'unknown'].map((id) =>
+          createMediaItem({ id, title: id, type: 'movie' }),
+        );
+        const totals = {
+          never: { tracearrPlays: 0, tracearrWatchTimeMs: 0 },
+          short: { tracearrPlays: 9, tracearrWatchTimeMs: 90 },
+          long: { tracearrPlays: 1, tracearrWatchTimeMs: 6000 },
+        };
+        mockMediaServerService.getLibraryContents.mockResolvedValue({
+          items,
+          totalSize: 4,
+          offset: 0,
+          limit: 250,
+        });
+        tracearrApiService.withPlayTotals.mockImplementation(async (all) =>
+          all.map((item) => ({ ...item, ...totals[item.id] })),
+        );
+
+        const result = await controller.getLibraryContent(
+          'lib1',
+          1,
+          50,
+          'movie',
+          sort,
+          sortOrder,
+        );
+
+        expect(result.items.map(({ id }) => id)).toEqual(expected);
+      },
+    );
 
     // A page comes back short when the adapter drops a row of a kind the query
     // did not ask for (#3550), so the next page re-reads the difference.

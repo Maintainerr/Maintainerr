@@ -10,6 +10,7 @@ import { ICollection } from '../..'
 import useInfinitePaginatedList from '../../../../hooks/useInfinitePaginatedList'
 import useMediaSelection from '../../../../hooks/useMediaSelection'
 import { useMediaServerType } from '../../../../hooks/useMediaServerType'
+import { useTracearrConfigured } from '../../../../hooks/useTracearrConfigured'
 import GetApiHandler from '../../../../utils/ApiHandler'
 import { reportBulkOutcome } from '../../../../utils/bulkOutcome'
 import { invalidateMaintainerrStatusDetails } from '../../../Common/MediaCard/maintainerrStatus'
@@ -18,6 +19,7 @@ import type { MediaActionOutcome } from '../../../Common/MediaActionModal'
 import {
   getCollectionSortConfig,
   MediaLibrarySortControl,
+  reportMissingTracearrHistory,
   useMediaLibrarySort,
 } from '../../../Common/MediaLibrarySortControl'
 import PageControlRow from '../../../Common/PageControlRow'
@@ -58,7 +60,9 @@ const CollectionExcludions = (props: ICollectionExclusions) => {
     libraryType,
     undefined,
     supportsFeature(mediaServerType, MediaServerFeature.LIBRARY_STUDIO_SORT),
+    true,
   )
+  const hasTracearr = useTracearrConfigured()
   const { sortValue, sortParams, onSortChange } =
     useMediaLibrarySort(sortConfig)
 
@@ -116,6 +120,11 @@ const CollectionExcludions = (props: ICollectionExclusions) => {
     fetchAmount,
     fetchPage,
     mapPageItems: mapExclusionItems,
+    onPageError: (error) => {
+      if (reportMissingTracearrHistory(sortParams?.sort, error)) {
+        handleSortChange(sortConfig.defaultValue)
+      }
+    },
   })
 
   const handleSortChange = (nextSortValue: string) => {
@@ -179,6 +188,7 @@ const CollectionExcludions = (props: ICollectionExclusions) => {
             ariaLabel={t`Sort collection exclusions`}
             options={sortConfig.options}
             value={sortValue}
+            hasTracearr={hasTracearr}
             onSortChange={handleSortChange}
             isLoading={showRefreshing}
           />

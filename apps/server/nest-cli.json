@@ -12,7 +12,7 @@
     ],
     "assets": [
       {
-        "include": "modules/notifications/email/templates/**/*"
+        "include": "modules/notifications/locales/*.po"
       }
     ]
   }

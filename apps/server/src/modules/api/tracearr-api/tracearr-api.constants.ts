@@ -30,3 +30,6 @@ export const TRACEARR_SERVER_PROBE_MINIMUM = 5;
 // fails closed when this limit is exceeded rather than retaining an unbounded
 // Map that can exhaust the process heap.
 export const TRACEARR_HISTORY_MAX_RECORDS = 500_000;
+
+// Where no rule reads the history, the sorts read it again after this.
+export const TRACEARR_SORT_HISTORY_MAX_AGE_MS = 24 * 60 * 60 * 1000;

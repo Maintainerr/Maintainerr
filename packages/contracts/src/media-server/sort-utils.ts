@@ -1,5 +1,6 @@
 import {
   collectionMediaSortFields,
+  tracearrSortFields,
   type CollectionMediaSortField,
   type MediaLibrarySortField,
   type MediaLibrarySortKey,
@@ -213,6 +214,20 @@ export const compareMediaItemsBySort = (
         getStudio,
         direction,
       )
+    case 'tracearrPlays':
+      return compareNumericWithTitleFallback(
+        leftItem,
+        rightItem,
+        (item) => item.tracearrPlays,
+        direction,
+      )
+    case 'tracearrWatchTime':
+      return compareNumericWithTitleFallback(
+        leftItem,
+        rightItem,
+        (item) => item.tracearrWatchTimeMs,
+        direction,
+      )
     case 'manual':
       return compareMaintainerrState(
         leftItem,
@@ -238,6 +253,9 @@ export const compareMediaItemsBySort = (
       return 0
   }
 }
+
+export const isTracearrSort = (sort?: string): boolean =>
+  (tracearrSortFields as readonly string[]).includes(sort ?? '')
 
 export const parseCollectionSortKey = (
   key: string,
