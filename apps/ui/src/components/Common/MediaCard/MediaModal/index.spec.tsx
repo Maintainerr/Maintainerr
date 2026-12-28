@@ -890,7 +890,7 @@ describe('MediaModal', () => {
 
   it('cancels its pending reads when it closes', async () => {
     const pending = (path: string) =>
-      path.startsWith('/seerr/') || path.startsWith('/tracearr/')
+      ['/seerr/', '/tracearr/', '/servarr/'].some((s) => path.startsWith(s))
     getApiHandlerMock.mockImplementation((path: string) =>
       path === '/settings'
         ? Promise.resolve({
@@ -899,7 +899,11 @@ describe('MediaModal', () => {
           })
         : pending(path)
           ? new Promise(() => {})
-          : Promise.resolve({}),
+          : Promise.resolve(
+              path === '/media-server/meta/93'
+                ? { id: '93', type: 'movie' }
+                : {},
+            ),
     )
 
     const { unmount } = render(
@@ -913,7 +917,7 @@ describe('MediaModal', () => {
     )
     const pendingCalls = () =>
       getApiHandlerMock.mock.calls.filter(([path]) => pending(path))
-    await waitFor(() => expect(pendingCalls()).toHaveLength(2))
+    await waitFor(() => expect(pendingCalls()).toHaveLength(3))
     unmount()
 
     expect(pendingCalls().every(([, signal]) => signal?.aborted)).toBe(true)

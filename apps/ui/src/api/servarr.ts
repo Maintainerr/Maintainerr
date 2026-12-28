@@ -1,4 +1,4 @@
-import { QualityProfile } from '@maintainerr/contracts'
+import { QualityProfile, type ServarrMediaLink } from '@maintainerr/contracts'
 import { useQuery, UseQueryOptions } from '@tanstack/react-query'
 import GetApiHandler from '../utils/ApiHandler'
 
@@ -51,3 +51,19 @@ export const useQualityProfiles = (
 }
 
 export type UseQualityProfilesResult = ReturnType<typeof useQualityProfiles>
+
+/** Hook to fetch the pages an item has in the Radarr or Sonarr servers. */
+export const useServarrLinks = (type: 'radarr' | 'sonarr', mediaId?: string) =>
+  useQuery({
+    queryKey: ['servarr', 'links', type, mediaId],
+    // The signal cancels the read when the modal closes, as in useWatchStats.
+    queryFn: ({ signal }) =>
+      GetApiHandler<ServarrMediaLink[]>(
+        `/servarr/${type}/links/${mediaId}`,
+        signal,
+      ),
+    retry: false,
+    // Not kept for the next opening: a server can be edited or gone by then.
+    gcTime: 0,
+    enabled: !!mediaId,
+  })

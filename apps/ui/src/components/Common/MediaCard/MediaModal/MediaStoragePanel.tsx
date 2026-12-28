@@ -9,6 +9,7 @@ import { useMediaStorageSummary } from '../../../../api/media-server'
 import { copyToClipboard } from '../../../../utils/copyToClipboard'
 import { formatBytes } from '../../../../utils/formatBytes'
 import { SmallLoadingSpinner } from '../../LoadingSpinner'
+import ServarrLinks from './ServarrLinks'
 
 const termClassName = 'text-xs tracking-wide text-zinc-100/60 uppercase'
 
@@ -40,9 +41,16 @@ const MediaStoragePanel = ({ item }: { item: MediaItem | null }) => {
 
   return (
     <div className="mt-4 min-h-30 rounded-xl bg-zinc-900/70 p-3 text-sm">
-      <p className="font-semibold text-white">
-        <Trans>Files and Storage</Trans>
-      </p>
+      <div className="flex flex-wrap items-center gap-x-3">
+        <p className="font-semibold text-white">
+          <Trans>Files and Storage</Trans>
+        </p>
+        {/* There without links too, so those that arrive late move nothing. More
+            than fit are swiped into view, as the tabs are. */}
+        <div className="hide-scrollbar flex min-h-4 min-w-16 flex-1 justify-end-safe gap-3 overflow-x-auto">
+          {item ? <ServarrLinks item={item} /> : null}
+        </div>
+      </div>
       <dl className="mt-2 mb-3 grid grid-cols-2 gap-3 font-medium text-zinc-100">
         <div>
           <dt className={termClassName}>
