@@ -47,18 +47,6 @@ interface OverviewBootstrapResult {
   }
 }
 
-// What LibrarySwitcher's "All" option selects, and the API reads as every
-// library.
-const allLibrariesId = 'all'
-
-const isLibraryAvailable = (
-  libraries: MediaLibrary[] | undefined,
-  libraryId: string,
-) =>
-  libraryId === allLibrariesId
-    ? (libraries?.length ?? 0) > 1
-    : !!libraries?.some((library) => library.id === libraryId)
-
 export const buildLibraryContentQuery = ({
   page,
   limit,
@@ -124,11 +112,15 @@ const Overview = () => {
 
   const defaultLibraryId = libraries?.[0]?.id
   const effectiveSelectedLibraryId =
-    selectedLibrary && isLibraryAvailable(libraries, selectedLibrary)
+    selectedLibrary &&
+    (selectedLibrary === 'all' ||
+      libraries?.some((library) => library.id === selectedLibrary))
       ? selectedLibrary
       : defaultLibraryId
-  const currentLibraryType = libraries?.find(
-    (library) => library.id === effectiveSelectedLibraryId,
+  const currentLibraryType = libraries?.find((library) =>
+    effectiveSelectedLibraryId === 'all'
+      ? libraries.every(({ type }) => type === library.type)
+      : library.id === effectiveSelectedLibraryId,
   )?.type
   const supportsStudioSort = supportsFeature(
     mediaServerType,
@@ -569,11 +561,16 @@ const Overview = () => {
   }, [SearchCtx.search.text, effectiveSelectedLibraryId, fetchBootstrapData])
 
   useEffect(() => {
-    if (!selectedLibraryRef.current) {
+    // "All" can be chosen before this has run for the libraries it came with.
+    if (!selectedLibraryRef.current || selectedLibraryRef.current === 'all') {
       return
     }
 
-    if (isLibraryAvailable(libraries, selectedLibraryRef.current)) {
+    const isSelectedLibraryAvailable = libraries?.some(
+      (library) => library.id === selectedLibraryRef.current,
+    )
+
+    if (isSelectedLibraryAvailable) {
       return
     }
 
@@ -621,7 +618,7 @@ const Overview = () => {
               // A search and "All" span every library, so none of them can
               // scope the collection picker.
               libraryId={
-                searchUsed || effectiveSelectedLibraryId === allLibrariesId
+                searchUsed || effectiveSelectedLibraryId === 'all'
                   ? undefined
                   : effectiveSelectedLibraryId
               }
@@ -632,10 +629,7 @@ const Overview = () => {
             !searchUsed ? (
               <>
                 <LibrarySwitcher
-                  shouldShowAllOption={isLibraryAvailable(
-                    libraries,
-                    allLibrariesId,
-                  )}
+                  shouldShowAllOption={(libraries?.length ?? 0) > 1}
                   containerClassName="mb-0"
                   onLibraryChange={onSwitchLibrary}
                   selectedLibraryId={effectiveSelectedLibraryId}

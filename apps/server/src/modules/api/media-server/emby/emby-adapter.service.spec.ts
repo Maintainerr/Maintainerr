@@ -1012,6 +1012,21 @@ describe('EmbyAdapterService', () => {
       expect([params.SortBy, params.UserId]).toEqual([by, user]);
     });
 
+    // A rule run reads its library through this too, and must not see another's.
+    it.each([
+      ['library-1', 'library-1'],
+      ['all', undefined],
+    ])('lists library %s below %s', async (id, ParentId) => {
+      http.get.mockResolvedValue({ data: { Items: [], TotalRecordCount: 0 } });
+
+      await service.getLibraryContents(id);
+
+      expect(http.get.mock.calls.at(-1)?.[1]?.params).toMatchObject({
+        ParentId,
+        IncludeItemTypes: 'Movie,Series',
+      });
+    });
+
     // A rule run identifies an episode by its file in Sonarr (#3896), and an
     // item without a year gets one from the end of its title (#4379).
     it('requests each item path and year', async () => {

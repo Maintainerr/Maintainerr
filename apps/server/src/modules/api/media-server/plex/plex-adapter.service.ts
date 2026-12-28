@@ -179,10 +179,28 @@ export class PlexAdapterService implements IMediaServerService {
 
     return {
       items,
-      totalSize: response.totalSize ?? items.length,
+      totalSize:
+        libraryId === 'all'
+          ? await this.countAllLibraries(options?.type)
+          : (response.totalSize ?? items.length),
       offset: options?.offset ?? 0,
       limit: options?.limit ?? PLEX_PAGE_SIZE.DEFAULT,
     };
+  }
+
+  /** A list of all libraries ends where its page does, so it has no total. */
+  private async countAllLibraries(type?: MediaItemType): Promise<number> {
+    const libraries = await this.getLibraries();
+    // A failed read: a total of 0 would end the list with this page.
+    if (libraries.length === 0) {
+      throw new Error('The Plex libraries could not be read to count them');
+    }
+    const counts = await Promise.all(
+      libraries.map((library) =>
+        this.getLibraryContentCount(library.id, type ?? library.type),
+      ),
+    );
+    return counts.reduce((total, count) => total + count, 0);
   }
 
   async getLibraryContentCount(

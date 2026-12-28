@@ -873,7 +873,7 @@ export class JellyfinAdapterService implements IMediaServerService {
           await getLibraryApi(this.api!).getItems({
             ...JELLYFIN_LIBRARY_QUERY_DEFAULTS,
             userId,
-            parentId: libraryId,
+            parentId: libraryId === 'all' ? undefined : libraryId,
             recursive: true,
             startIndex: options?.offset || 0,
             limit: options?.limit || JELLYFIN_BATCH_SIZE.DEFAULT_PAGE_SIZE,

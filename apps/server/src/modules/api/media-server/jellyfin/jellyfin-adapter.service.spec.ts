@@ -505,6 +505,23 @@ describe('JellyfinAdapterService', () => {
       );
     });
 
+    // A rule run reads its library through this too, and must not see another's.
+    it.each([
+      ['library-1', 'library-1'],
+      ['all', undefined],
+    ])('lists library %s below %s', async (id, parentId) => {
+      jellyfinApiMocks.getItems.mockResolvedValue({
+        data: { Items: [], TotalRecordCount: 0 },
+      });
+
+      await service.getLibraryContents(id);
+
+      expect(jellyfinApiMocks.getItems.mock.lastCall?.[0]).toMatchObject({
+        parentId,
+        includeItemTypes: ['Movie', 'Series'],
+      });
+    });
+
     it('uses Jellyfin native studio sorting', async () => {
       jellyfinApiMocks.getItems.mockResolvedValue({
         data: { Items: [], TotalRecordCount: 0 },

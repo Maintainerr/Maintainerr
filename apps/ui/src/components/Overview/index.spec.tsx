@@ -60,13 +60,20 @@ vi.mock('react-toastify', () => ({
 vi.mock('../Common/LibrarySwitcher', () => ({
   default: ({
     onLibraryChange,
+    selectedLibraryId,
     shouldShowAllOption,
   }: {
     onLibraryChange: (libraryId: string) => void
+    selectedLibraryId?: string
     shouldShowAllOption?: boolean
   }) =>
     shouldShowAllOption ? (
-      <button onClick={() => onLibraryChange('all')}>All libraries</button>
+      <button
+        aria-pressed={selectedLibraryId === 'all'}
+        onClick={() => onLibraryChange('all')}
+      >
+        All libraries
+      </button>
     ) : null,
 }))
 
@@ -451,9 +458,12 @@ describe('Overview', () => {
     expect(url.searchParams.get('sortOrder')).toBeNull()
   })
 
-  it('shows every library as one list and stays on it', async () => {
+  it.each([
+    ['movie', 'Release Date Descending'],
+    ['show', 'First Air Date Descending'],
+  ])('shows a %s and a show library as one list', async (type, airDate) => {
     libraries = [
-      { id: 'movies-library', title: 'Movies', type: 'movie' } as MediaLibrary,
+      { id: 'movies-library', title: 'Movies', type } as MediaLibrary,
       { id: 'shows-library', title: 'Shows', type: 'show' } as MediaLibrary,
     ]
     getApiHandlerMock.mockImplementation(async (path: string) => {
@@ -479,22 +489,36 @@ describe('Overview', () => {
       throw new Error(`Unexpected API request: ${path}`)
     })
 
+    // Chosen the moment it is there, before the effects of that render ran.
+    const seen = new MutationObserver(() => {
+      const all = screen.queryByRole('button', { name: 'All libraries' })
+      if (all) {
+        seen.disconnect()
+        fireEvent.click(all)
+      }
+    })
+    seen.observe(document.body, { childList: true, subtree: true })
+
     render(
       <SearchContextProvider>
         <Overview />
       </SearchContextProvider>,
     )
 
-    fireEvent.click(
-      await screen.findByRole('button', { name: 'All libraries' }),
-    )
-
     expect(await screen.findByText('A Show')).toBeTruthy()
     expect(screen.getByText('A Movie')).toBeTruthy()
-    // One type would leave the other libraries' items out.
-    const lastPath = getApiHandlerMock.mock.lastCall?.[0] ?? ''
-    expect(lastPath).toContain('/media-server/library/all/content?')
-    expect(lastPath).not.toContain('type=')
+    expect(screen.getByRole('button', { pressed: true })).toBeTruthy()
+    expect(screen.getByRole('option', { name: airDate })).toBeTruthy()
+
+    // It stays on them.
+    fireEvent.change(screen.getByLabelText('Sort overview items'), {
+      target: { value: 'rating.desc' },
+    })
+    await waitFor(() =>
+      expect(getApiHandlerMock.mock.lastCall?.[0]).toMatch(
+        /library\/all\/content\?.*sort=rating/,
+      ),
+    )
   })
 
   it('refetches overview content with explicit title ascending params when switching back', async () => {

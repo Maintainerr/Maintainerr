@@ -133,6 +133,9 @@ export interface IMediaServerService {
 
   /**
    * Get contents of a specific library with optional pagination and filtering.
+   * `all` answers the movies and shows of every library as one list, which the
+   * server sorts and pages as it does for one.
+   *
    * An empty page means the server confirmed there are no (more) items -
    * never "the read failed".
    *

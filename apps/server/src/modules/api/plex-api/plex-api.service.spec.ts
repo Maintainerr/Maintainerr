@@ -11,6 +11,7 @@ import {
   WATCH_HISTORY_MAX_ENTRIES,
   watchHistoryCacheKey,
 } from './plex-api.constants';
+import { EPlexDataType } from './enums/plex-data-type-enum';
 import { PlexConnection } from './interfaces/server.interface';
 import { NO_TIMEOUT } from '../lib/httpTimeouts';
 import PlexApi from '../lib/plexApi';
@@ -347,6 +348,30 @@ describe('PlexApiService.getMetadata', () => {
     expect(await service.getLibraryContents('1')).toEqual({
       totalSize: 0,
       items: [],
+    });
+  });
+
+  // A rule run reads its library through this too, and must not see another's.
+  it.each([
+    [
+      '7',
+      EPlexDataType.EPISODES,
+      '/library/sections/7/all?includeGuids=1&type=4',
+    ],
+    ['all', EPlexDataType.SHOWS, '/library/all?includeGuids=1&type=2&limit=90'],
+    ['all', undefined, '/library/all?includeGuids=1&type=1,2&limit=90'],
+  ])('lists library %s, type %s, from %s', async (id, type, uri) => {
+    const query = jest.fn().mockResolvedValue({ MediaContainer: {} });
+    Object.assign(service, { plexClient: { query } });
+
+    await service.getLibraryContents(id, { offset: 60, size: 30 }, type);
+
+    expect(query.mock.calls[0][0]).toEqual({
+      uri,
+      extraHeaders: {
+        'X-Plex-Container-Start': '60',
+        'X-Plex-Container-Size': '30',
+      },
     });
   });
 
