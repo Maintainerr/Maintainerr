@@ -354,6 +354,24 @@ describe('CollectionWorkerService', () => {
       expect(isExcluded(under('show-2'))).toBe(false);
     });
 
+    it('answers for an action by hand as it does for a run', async () => {
+      exclusionRepository.find.mockResolvedValue([
+        { mediaServerId: 'show-1', ruleGroupId: 4, type: 'show' },
+        { mediaServerId: 'elsewhere', ruleGroupId: 5 },
+      ] as Exclusion[]);
+      ruleGroupRepository.find.mockResolvedValue([
+        { id: 4, collectionId: 7 },
+        { id: 5, collectionId: 8 },
+      ] as RuleGroup[]);
+
+      const isExcluded = await collectionWorkerService.getExclusionCheck(7);
+
+      expect(isExcluded(createMediaItem({ grandparentId: 'show-1' }))).toBe(
+        true,
+      );
+      expect(isExcluded(createMediaItem({ id: 'elsewhere' }))).toBe(false);
+    });
+
     // A batch read omits what it could not resolve, so an unread hierarchy
     // cannot show the member sits outside the cascade.
     it.each([
