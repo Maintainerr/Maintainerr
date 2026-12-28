@@ -489,7 +489,7 @@ describe('MediaModal', () => {
     expect(link.getAttribute('href')).toBe('/collections/20')
   })
 
-  it('shows the trigger rule action control for actionable collection items', async () => {
+  it.each([false, true])('offers the action, manual: %s', async (isManual) => {
     getApiHandlerMock.mockImplementation((path: string) => {
       if (path === '/media-server') {
         return Promise.resolve({})
@@ -517,6 +517,7 @@ describe('MediaModal', () => {
         mediaType="movie"
         title="Movie"
         summary="Movie summary"
+        isManual={isManual}
         collection={{
           id: 8,
           title: 'Collection',

@@ -117,6 +117,15 @@ export class CollectionWorkerService extends TaskBase {
     };
   }
 
+  /** Whether an item is excluded from the collection, for an action by hand. */
+  public async getExclusionCheck(
+    collectionId: number,
+  ): Promise<(item: MediaItem) => boolean> {
+    const exclusionsFor = await this.readExclusionsPerCollection();
+    const cascade = buildExclusionCascadeSets(exclusionsFor(collectionId));
+    return (item) => isMediaItemExcluded(cascade, item);
+  }
+
   /** The cascade a rule run applies, so a show or legacy row reaches its own
    * descendants (#2858). The hierarchy costs a request, so it is only read when
    * an exclusion can reach past its own id. */

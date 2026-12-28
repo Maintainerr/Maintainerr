@@ -70,6 +70,7 @@ import {
   PostponeCollectionMediaResult,
 } from './collections.service';
 import { Collection } from './entities/collection.entities';
+import { hasCollectionMediaOwnMembership } from './entities/collection_media.entities';
 
 // How long a postpone waits for an in-flight collection or rule run before
 // giving up. Long enough to ride out a run that is finishing, short enough to
@@ -554,6 +555,12 @@ export class CollectionsController {
       throw new NotFoundException('Media not found in collection');
     }
 
+    if (!hasCollectionMediaOwnMembership(collectionMedia)) {
+      throw new ConflictException(
+        'This collection only lists the item for another rule group',
+      );
+    }
+
     const release = this.executionLock.tryAcquire(
       RULES_COLLECTIONS_EXECUTION_LOCK_KEY,
     );
@@ -571,6 +578,8 @@ export class CollectionsController {
       const result = await this.collectionHandler.handleMedia(
         collection,
         collectionMedia,
+        undefined,
+        await this.collectionWorkerService.getExclusionCheck(collection.id),
       );
 
       // 'handled' and 'removed-missing' both leave the item resolved (acted on
