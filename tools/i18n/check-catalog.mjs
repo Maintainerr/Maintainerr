@@ -27,11 +27,6 @@ const catalogDir = path.join(workspaceDir, catalogs);
 const messageIds = (dir, file) =>
   new Set(readPo(path.join(dir, file)).map((entry) => entry.msgid));
 
-const listCatalogs = (dir) =>
-  readdirSync(dir)
-    .filter((name) => name.endsWith('.po'))
-    .sort();
-
 const snapshot = mkdtempSync(path.join(tmpdir(), 'lingui-catalogs-'));
 cpSync(catalogDir, snapshot, { recursive: true });
 
@@ -42,19 +37,7 @@ try {
     stdio: ['ignore', 'ignore', 'inherit'],
   });
 
-  const committed = listCatalogs(snapshot);
-  const extracted = listCatalogs(catalogDir);
-
-  const onlyExtracted = extracted.filter((f) => !committed.includes(f));
-  const onlyCommitted = committed.filter((f) => !extracted.includes(f));
-  if (onlyExtracted.length > 0 || onlyCommitted.length > 0) {
-    failed = true;
-    console.error('Catalog files differ from extraction:');
-    for (const f of onlyExtracted) console.error(`  extraction produced ${f}`);
-    for (const f of onlyCommitted) console.error(`  committed but not produced: ${f}`);
-  }
-
-  for (const file of extracted.filter((f) => committed.includes(f))) {
+  for (const file of readdirSync(snapshot).filter((f) => f.endsWith('.po'))) {
     const before = messageIds(snapshot, file);
     const after = messageIds(catalogDir, file);
 

@@ -1,31 +1,20 @@
 import { defineConfig } from '@lingui/cli'
 import { formatter } from '@lingui/format-po'
+import { readdirSync } from 'node:fs'
+
+// A language is a catalog on disk: Weblate adds the file and nothing else
+// lists it.
+export const localesIn = (folder) =>
+  readdirSync(folder)
+    .filter((file) => file.endsWith('.po'))
+    .map((file) => file.slice(0, -'.po'.length))
 
 // Catalogs are PO so Weblate can show translators the source file, line and
 // any developer comment. Extraction is scoped to src: nothing outside it is
 // ever offered for translation.
 export default defineConfig({
   sourceLocale: 'en',
-  // Keep in step with SUPPORTED_LOCALES in src/i18n.ts - a locale offered in
-  // the picker with no catalog on disk fails its dynamic import.
-  locales: [
-    'en',
-    'cs',
-    'da',
-    'de',
-    'es',
-    'fi',
-    'fr',
-    'it',
-    'nb',
-    'nl',
-    'pl',
-    'pt',
-    'ro',
-    'ru',
-    'sv',
-    'zh-Hant',
-  ],
+  locales: localesIn(new URL('src/locales', import.meta.url)),
   catalogs: [
     {
       path: '<rootDir>/src/locales/{locale}',
