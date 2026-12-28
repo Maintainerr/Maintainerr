@@ -8,6 +8,7 @@ import {
   triggerCollectionItemAction,
 } from '../../../../api/collections'
 import ConfirmActionButton from '../../../Common/ConfirmActionButton'
+import { invalidateMaintainerrStatusDetails } from '../../../Common/MediaCard/maintainerrStatus'
 import type { ICollection } from '../../index'
 
 interface TriggerRuleActionButtonProps {
@@ -79,6 +80,7 @@ const TriggerRuleActionButton = ({
 
     await triggerCollectionItemAction(collection.id, mediaServerId)
 
+    invalidateMaintainerrStatusDetails(mediaServerId)
     await invalidateCollectionQueries(queryClient)
 
     onHandled?.()

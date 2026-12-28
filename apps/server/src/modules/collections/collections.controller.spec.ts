@@ -25,6 +25,7 @@ import {
   InvalidCollectionPosterError,
 } from './collection-poster.service';
 import { CollectionsService } from './collections.service';
+import { CollectionMediaManualMembershipSource } from './entities/collection_media.entities';
 
 describe('CollectionsController', () => {
   let controller: CollectionsController;
@@ -52,6 +53,7 @@ describe('CollectionsController', () => {
     isRunning: jest.fn(),
     execute: jest.fn(),
     executeForCollection: jest.fn(),
+    getExclusionCheck: jest.fn(),
   } as unknown as jest.Mocked<CollectionWorkerService>;
 
   const executionLock = {
@@ -386,13 +388,28 @@ describe('CollectionsController', () => {
     expect(Number(movieAction.context.id)).toBe(12345);
   });
 
-  it('handles a collection item with the configured collection action', async () => {
+  it.each([
+    ['by a rule', {}],
+    [
+      'by hand',
+      {
+        isManual: true,
+        includedByRule: false,
+        manualMembershipSource: CollectionMediaManualMembershipSource.LOCAL,
+      },
+    ],
+  ])('handles a collection item added %s', async (_, membership) => {
     const collection = createCollection();
-    const media = createCollectionMedia(collection);
+    const media = createCollectionMedia(collection, membership);
 
     collectionsService.getCollectionRecord.mockResolvedValue(collection);
     collectionsService.getCollectionMediaRecord.mockResolvedValue(media);
     collectionHandler.handleMedia.mockResolvedValue('handled');
+    // The action refuses an item that is excluded, once it is told which are.
+    const isExcluded = jest.fn();
+    collectionWorkerService.getExclusionCheck.mockImplementation(async (id) =>
+      id === collection.id ? isExcluded : undefined,
+    );
 
     await expect(
       controller.handleCollectionMedia({
@@ -411,10 +428,33 @@ describe('CollectionsController', () => {
     expect(collectionHandler.handleMedia).toHaveBeenCalledWith(
       collection,
       media,
+      undefined,
+      isExcluded,
     );
     expect(executionLock.tryAcquire).toHaveBeenCalledWith(
       RULES_COLLECTIONS_EXECUTION_LOCK_KEY,
     );
+  });
+
+  it('rejects an item the collection only lists for another rule group', async () => {
+    const collection = createCollection();
+    collectionsService.getCollectionRecord.mockResolvedValue(collection);
+    collectionsService.getCollectionMediaRecord.mockResolvedValue(
+      createCollectionMedia(collection, {
+        isManual: true,
+        includedByRule: false,
+        manualMembershipSource: CollectionMediaManualMembershipSource.AUTOMATIC,
+      }),
+    );
+
+    await expect(
+      controller.handleCollectionMedia({
+        collectionId: collection.id,
+        mediaId: 'media-1',
+      }),
+    ).rejects.toThrow(ConflictException);
+
+    expect(collectionHandler.handleMedia).not.toHaveBeenCalled();
   });
 
   it('drops a former match before it handles a collection item', async () => {

@@ -489,65 +489,55 @@ describe('MediaModal', () => {
     expect(link.getAttribute('href')).toBe('/collections/20')
   })
 
-  it.each([
-    ['a rule added', false],
-    ['someone added by hand', true],
-  ])(
-    'shows the trigger rule action control for an item %s',
-    async (_, isManual) => {
-      getApiHandlerMock.mockImplementation((path: string) => {
-        if (path === '/media-server') {
-          return Promise.resolve({})
-        }
+  it.each([false, true])('offers the action, manual: %s', async (isManual) => {
+    getApiHandlerMock.mockImplementation((path: string) => {
+      if (path === '/media-server') {
+        return Promise.resolve({})
+      }
 
-        if (path === '/settings') {
-          return Promise.resolve({})
-        }
+      if (path === '/settings') {
+        return Promise.resolve({})
+      }
 
-        if (path === '/media-server/meta/91') {
-          return Promise.resolve({} as MediaItem)
-        }
+      if (path === '/media-server/meta/91') {
+        return Promise.resolve({} as MediaItem)
+      }
 
-        if (path === '/media-server/meta/91/maintainerr-status') {
-          return Promise.resolve({ excludedFrom: [], manuallyAddedTo: [] })
-        }
+      if (path === '/streamystats/info') {
+        return Promise.reject(new Error('404 Streamystats not configured'))
+      }
 
-        if (path === '/streamystats/info') {
-          return Promise.reject(new Error('404 Streamystats not configured'))
-        }
+      throw new Error(`Unexpected request: ${path}`)
+    })
 
-        throw new Error(`Unexpected request: ${path}`)
-      })
+    render(
+      <MediaModal
+        onClose={() => {}}
+        id={91}
+        mediaType="movie"
+        title="Movie"
+        summary="Movie summary"
+        isManual={isManual}
+        collection={{
+          id: 8,
+          title: 'Collection',
+          libraryId: '1',
+          type: 'movie',
+          isActive: true,
+          arrAction: 0,
+          media: [],
+          manualCollection: false,
+          manualCollectionName: '',
+          addDate: new Date(),
+          handledMediaAmount: 0,
+          lastDurationInSeconds: 0,
+          keepLogsForMonths: 6,
+        }}
+      />,
+    )
 
-      render(
-        <MediaModal
-          onClose={() => {}}
-          id={91}
-          mediaType="movie"
-          title="Movie"
-          summary="Movie summary"
-          isManual={isManual}
-          collection={{
-            id: 8,
-            title: 'Collection',
-            libraryId: '1',
-            type: 'movie',
-            isActive: true,
-            arrAction: 0,
-            media: [],
-            manualCollection: false,
-            manualCollectionName: '',
-            addDate: new Date(),
-            handledMediaAmount: 0,
-            lastDurationInSeconds: 0,
-            keepLogsForMonths: 6,
-          }}
-        />,
-      )
-
-      expect(await screen.findByText('trigger-rule-action')).toBeTruthy()
-    },
-  )
+    expect(await screen.findByText('trigger-rule-action')).toBeTruthy()
+  })
 
   it('renders the Emby badge with the shared external-logo footprint', async () => {
     useMediaServerTypeMock.mockReturnValue({

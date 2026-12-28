@@ -406,6 +406,10 @@ export class CollectionHandler {
     const show = showId ? await read(showId, true) : undefined;
     const item = await read(itemId, true);
 
+    // A gone one too: Radarr and Sonarr would still take it out.
+    if (isExcluded?.(item ?? cached ?? ({ id: itemId } as MediaItem))) {
+      return 'it is excluded by now';
+    }
     if (!item) {
       const exists = await mediaServer.itemExists(itemId).catch((error) => {
         this.logger.debug(error);
@@ -421,7 +425,6 @@ export class CollectionHandler {
     if (show === null || (throughSportarr && (show ?? item).type !== 'show')) {
       return 'its show could not be read';
     }
-    if (isExcluded?.(item)) return 'it is excluded by now';
     return isDeepStrictEqual(
       [actedOn(cached), actedOn(cachedShow)],
       [actedOn(item), actedOn(show)],
