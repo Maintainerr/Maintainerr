@@ -10,6 +10,7 @@ import {
 import { MaintainerrLogger } from '../../../logging/logs.service';
 import cacheManager from '../../lib/cache';
 import PlexApi from '../../lib/plexApi';
+import { EPlexDataType } from '../../plex-api/enums/plex-data-type-enum';
 import { PlexMetadata } from '../../plex-api/interfaces/media.interface';
 import { PlexApiService } from '../../plex-api/plex-api.service';
 import { PlexAdapterService } from './plex-adapter.service';
@@ -292,6 +293,38 @@ describe('PlexAdapterService', () => {
       const result = await service.getLibraryContents('');
       expect(result.items).toEqual([]);
       expect(result.totalSize).toBe(0);
+    });
+
+    // Plex answers no total for them, only for one library.
+    it('counts every movie and show library for a list of all', async () => {
+      plexApi.getLibraryContents.mockResolvedValue({ items: [], totalSize: 9 });
+      plexApi.getLibraries.mockResolvedValue([
+        createPlexLibrary({ key: '1', type: 'movie' }),
+        createPlexLibrary({ key: '2', type: 'show' }),
+        createPlexLibrary({ key: '3', type: 'artist' }),
+      ]);
+      plexApi.getLibraryContentCount.mockImplementation(async (id, type) =>
+        type === EPlexDataType.EPISODES ? 7 : +id * 10,
+      );
+
+      const all = await service.getLibraryContents('all');
+      const episodes = await service.getLibraryContents('all', {
+        type: 'episode',
+      });
+      const one = await service.getLibraryContents('1');
+
+      expect([all, episodes, one].map(({ totalSize }) => totalSize)).toEqual([
+        30, 14, 9,
+      ]);
+    });
+
+    it('fails a list of all when their total cannot be read', async () => {
+      plexApi.getLibraryContents.mockResolvedValue({ items: [], totalSize: 9 });
+      plexApi.getLibraries.mockResolvedValue(undefined);
+
+      await expect(service.getLibraryContents('all')).rejects.toThrow(
+        'could not be read',
+      );
     });
 
     it('propagates page read failures so callers never mistake a failed read for an empty library', async () => {

@@ -391,7 +391,7 @@ export class EmbyAdapterService implements IMediaServerService {
       const { data } = await this.http.get<EmbyItemsQueryResponse>('/Items', {
         params: {
           ...(userId ? { UserId: userId } : {}),
-          ParentId: libraryId,
+          ParentId: libraryId === 'all' ? undefined : libraryId,
           Recursive: true,
           IncludeItemTypes: includeItemTypes,
           // Path lets a rule run identify an episode by its file in Sonarr,

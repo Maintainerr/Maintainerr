@@ -615,7 +615,11 @@ export class PlexApiService {
       const sortQuery = sort ? `&sort=${encodeURIComponent(sort)}` : '';
       const response = await this.plexClient.query<PlexLibraryResponse>(
         {
-          uri: `/library/sections/${id}/all?includeGuids=1${type}${sortQuery}`,
+          // Without a limit Plex loads all items of all libraries for a page.
+          uri:
+            id === 'all'
+              ? `/library/all?includeGuids=1${type || `&type=${EPlexDataType.MOVIES},${EPlexDataType.SHOWS}`}&limit=${offset + size}${sortQuery}`
+              : `/library/sections/${id}/all?includeGuids=1${type}${sortQuery}`,
           extraHeaders: {
             'X-Plex-Container-Start': `${offset}`,
             'X-Plex-Container-Size': `${size}`,

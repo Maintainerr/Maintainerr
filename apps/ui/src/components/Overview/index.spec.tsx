@@ -58,7 +58,23 @@ vi.mock('react-toastify', () => ({
 }))
 
 vi.mock('../Common/LibrarySwitcher', () => ({
-  default: () => null,
+  default: ({
+    onLibraryChange,
+    selectedLibraryId,
+    shouldShowAllOption,
+  }: {
+    onLibraryChange: (libraryId: string) => void
+    selectedLibraryId?: string
+    shouldShowAllOption?: boolean
+  }) =>
+    shouldShowAllOption ? (
+      <button
+        aria-pressed={selectedLibraryId === 'all'}
+        onClick={() => onLibraryChange('all')}
+      >
+        All libraries
+      </button>
+    ) : null,
 }))
 
 vi.mock('../Common/LoadingSpinner', () => ({
@@ -440,6 +456,69 @@ describe('Overview', () => {
     expect(url.searchParams.get('type')).toBe('show')
     expect(url.searchParams.get('sort')).toBeNull()
     expect(url.searchParams.get('sortOrder')).toBeNull()
+  })
+
+  it.each([
+    ['movie', 'Release Date Descending'],
+    ['show', 'First Air Date Descending'],
+  ])('shows a %s and a show library as one list', async (type, airDate) => {
+    libraries = [
+      { id: 'movies-library', title: 'Movies', type } as MediaLibrary,
+      { id: 'shows-library', title: 'Shows', type: 'show' } as MediaLibrary,
+    ]
+    getApiHandlerMock.mockImplementation(async (path: string) => {
+      if (path.startsWith('/media-server/overview/bootstrap?')) {
+        return {
+          libraries,
+          selectedLibraryId: 'movies-library',
+          content: {
+            totalSize: 1,
+            items: [{ id: 'movie', title: 'A Movie', type: 'movie' }],
+          },
+        }
+      }
+      if (path.startsWith('/media-server/library/all/content?')) {
+        return {
+          totalSize: 2,
+          items: [
+            { id: 'movie', title: 'A Movie', type: 'movie' },
+            { id: 'show', title: 'A Show', type: 'show' },
+          ],
+        }
+      }
+      throw new Error(`Unexpected API request: ${path}`)
+    })
+
+    // Chosen the moment it is there, before the effects of that render ran.
+    const seen = new MutationObserver(() => {
+      const all = screen.queryByRole('button', { name: 'All libraries' })
+      if (all) {
+        seen.disconnect()
+        fireEvent.click(all)
+      }
+    })
+    seen.observe(document.body, { childList: true, subtree: true })
+
+    render(
+      <SearchContextProvider>
+        <Overview />
+      </SearchContextProvider>,
+    )
+
+    expect(await screen.findByText('A Show')).toBeTruthy()
+    expect(screen.getByText('A Movie')).toBeTruthy()
+    expect(screen.getByRole('button', { pressed: true })).toBeTruthy()
+    expect(screen.getByRole('option', { name: airDate })).toBeTruthy()
+
+    // It stays on them.
+    fireEvent.change(screen.getByLabelText('Sort overview items'), {
+      target: { value: 'rating.desc' },
+    })
+    await waitFor(() =>
+      expect(getApiHandlerMock.mock.lastCall?.[0]).toMatch(
+        /library\/all\/content\?.*sort=rating/,
+      ),
+    )
   })
 
   it('refetches overview content with explicit title ascending params when switching back', async () => {

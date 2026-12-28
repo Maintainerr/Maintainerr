@@ -113,11 +113,14 @@ const Overview = () => {
   const defaultLibraryId = libraries?.[0]?.id
   const effectiveSelectedLibraryId =
     selectedLibrary &&
-    libraries?.some((library) => library.id === selectedLibrary)
+    (selectedLibrary === 'all' ||
+      libraries?.some((library) => library.id === selectedLibrary))
       ? selectedLibrary
       : defaultLibraryId
-  const currentLibraryType = libraries?.find(
-    (library) => library.id === effectiveSelectedLibraryId,
+  const currentLibraryType = libraries?.find((library) =>
+    effectiveSelectedLibraryId === 'all'
+      ? libraries.every(({ type }) => type === library.type)
+      : library.id === effectiveSelectedLibraryId,
   )?.type
   const supportsStudioSort = supportsFeature(
     mediaServerType,
@@ -558,7 +561,8 @@ const Overview = () => {
   }, [SearchCtx.search.text, effectiveSelectedLibraryId, fetchBootstrapData])
 
   useEffect(() => {
-    if (!selectedLibraryRef.current) {
+    // "All" can be chosen before this has run for the libraries it came with.
+    if (!selectedLibraryRef.current || selectedLibraryRef.current === 'all') {
       return
     }
 
@@ -611,9 +615,13 @@ const Overview = () => {
               onToggleSelectionMode={toggleSelectionMode}
               selectedIds={selectedMediaIds}
               items={data}
-              // A search spans every library, so none of them can scope the
-              // collection picker.
-              libraryId={searchUsed ? undefined : effectiveSelectedLibraryId}
+              // A search and "All" span every library, so none of them can
+              // scope the collection picker.
+              libraryId={
+                searchUsed || effectiveSelectedLibraryId === 'all'
+                  ? undefined
+                  : effectiveSelectedLibraryId
+              }
               onSubmitted={handleBulkOutcome}
             />
           }
@@ -621,7 +629,7 @@ const Overview = () => {
             !searchUsed ? (
               <>
                 <LibrarySwitcher
-                  shouldShowAllOption={false}
+                  shouldShowAllOption={(libraries?.length ?? 0) > 1}
                   containerClassName="mb-0"
                   onLibraryChange={onSwitchLibrary}
                   selectedLibraryId={effectiveSelectedLibraryId}
