@@ -1,12 +1,13 @@
-import { MaintainerrEvent, ServarrAction } from '@maintainerr/contracts';
+import { MaintainerrEvent } from '@maintainerr/contracts';
 import { ServiceUnavailableException } from '@nestjs/common';
+import { EventEmitter2, EventEmitterModule } from '@nestjs/event-emitter';
+import { Test } from '@nestjs/testing';
 import fs from 'node:fs';
 import { createMediaItem, createMockLogger } from '../../../test/utils/data';
 import {
   ALL_COLLECTIONS,
   CollectionMediaAddedDto,
   CollectionMediaRemovedDto,
-  RuleGroupExecutedDto,
 } from '../events/events.dto';
 import {
   NotificationAgentKey,
@@ -821,99 +822,44 @@ describe('NotificationService', () => {
     });
   });
 
-  describe('rule run finished notification', () => {
-    const agentFor = (
-      id: number,
-      types = [NotificationType.RULE_RUN_FINISHED],
-    ) => ({
-      shouldSend: () => true,
-      getSettings: () => ({ types }),
-      getNotification: () => ({ id }),
-      send: jest.fn().mockResolvedValue('Success'),
-    });
-
-    const run = (
-      service: NotificationService,
-      executions: RuleGroupExecutedDto[],
-    ) => {
-      const setQueue = (processingQueue: boolean) =>
-        (service as any).ruleQueueStatusChanged({ data: { processingQueue } });
-      setQueue(true);
-      for (const execution of executions) {
-        (service as any).ruleGroupExecuted(execution);
-      }
-      setQueue(false);
+  it('says that a rule run has finished, unless no rule ran', async () => {
+    const { service } = createService();
+    const send = jest.fn();
+    const types = [NotificationType.RULE_RUN_FINISHED];
+    const module = await Test.createTestingModule({
+      imports: [EventEmitterModule.forRoot()],
+      providers: [{ provide: 'service', useValue: service }],
+    }).compile();
+    await module.init();
+    service.registerAgents(
+      [{ shouldSend: () => true, getSettings: () => ({ types }), send }] as any,
+      true,
+    );
+    const events = module.get(EventEmitter2);
+    const runQueue = async (...handlerEvents: MaintainerrEvent[]) => {
+      send.mockClear();
+      const status = MaintainerrEvent.RuleHandlerQueue_StatusUpdated;
+      await events.emitAsync(status, { data: { processingQueue: true } });
+      for (const event of handlerEvents) await events.emitAsync(event, {});
+      await events.emitAsync(status, { data: { processingQueue: false } });
+      return send.mock.calls.map(([, { message }]) => message);
     };
+    const { RuleHandler_Progressed, RuleHandler_Finished } = MaintainerrEvent;
 
-    const movies = new RuleGroupExecutedDto(
-      'Movies $& rule',
-      'success',
-      [1, 2],
-      'Old movies',
-      ServarrAction.DO_NOTHING,
-      { added: 0, removed: 0, total: 12 },
-    );
-    const shows = new RuleGroupExecutedDto(
-      'Shows rule',
-      'failed',
-      [1],
-      'Old shows',
-      ServarrAction.DELETE,
-      { added: 3, removed: 1, total: 5 },
-    );
+    // Cancelled, or the media server went away, before it began.
+    expect(await runQueue(RuleHandler_Finished)).toEqual([]);
+    expect(
+      await runQueue(
+        RuleHandler_Progressed,
+        RuleHandler_Finished,
+        RuleHandler_Progressed,
+        RuleHandler_Finished,
+      ),
+    ).toEqual(['🏁 The rule run has finished.']);
+    // The media server is away, and the queue is dropped.
+    expect(await runQueue()).toEqual([]);
 
-    it('sends each agent one summary of the rule groups it is connected to', () => {
-      const { service } = createService();
-      const both = agentFor(1);
-      const moviesOnly = agentFor(2);
-      const unconnected = agentFor(3);
-      const unsubscribed = agentFor(1, [NotificationType.MEDIA_HANDLED]);
-      service.registerAgents(
-        [both, moviesOnly, unconnected, unsubscribed] as any,
-        true,
-      );
-
-      run(service, [movies, shows]);
-
-      expect(both.send).toHaveBeenCalledTimes(1);
-      expect(both.send.mock.calls[0][1].message).toBe(
-        '🏁 Rule run finished: 3 added, 1 removed, 1 failed.\n\n' +
-          '* Movies $& rule: 0 added, 0 removed, 12 in the collection (Do nothing) \n' +
-          '* Shows rule: failed, 3 added, 1 removed, 5 in the collection (Delete)',
-      );
-      // Nothing changed for this one, which is exactly what it wants to know.
-      expect(moviesOnly.send).toHaveBeenCalledTimes(1);
-      const payload = moviesOnly.send.mock.calls[0][1];
-      expect(payload.message).toBe(
-        '🏁 Rule run finished: no changes.\n\n' +
-          '* Movies $& rule: 0 added, 0 removed, 12 in the collection (Do nothing)',
-      );
-      const rules = payload.extra.find((e: any) => e.name === 'rules').value;
-      expect(JSON.parse(rules)).toEqual([
-        {
-          name: 'Movies $& rule',
-          collectionName: 'Old movies',
-          status: 'success',
-          action: 'DO_NOTHING',
-          added: 0,
-          removed: 0,
-          total: 12,
-        },
-      ]);
-      expect(unconnected.send).not.toHaveBeenCalled();
-      expect(unsubscribed.send).not.toHaveBeenCalled();
-    });
-
-    it('sends nothing for a queue that ran no rule, nor repeats the last run', () => {
-      const { service } = createService();
-      const agent = agentFor(1);
-      service.registerAgents([agent as any], true);
-
-      run(service, [movies]);
-      run(service, []);
-
-      expect(agent.send).toHaveBeenCalledTimes(1);
-    });
+    await module.close();
   });
 
   describe('registerConfiguredAgents', () => {

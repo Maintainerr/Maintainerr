@@ -254,23 +254,6 @@ export class CollectionsService {
     }
   }
 
-  /** Just the member ids, for comparing membership; undefined if unreadable. */
-  async getCollectionMediaServerIds(
-    collectionId: number,
-  ): Promise<Set<string> | undefined> {
-    try {
-      const members = await this.CollectionMediaRepo.find({
-        select: { id: true, mediaServerId: true },
-        where: { collectionId },
-      });
-      return new Set(members.map((member) => member.mediaServerId));
-    } catch (error) {
-      this.logger.warn('Could not read the members of a collection');
-      this.logger.debug(error);
-      return undefined;
-    }
-  }
-
   async getCollectionMediaRecord(collectionId: number, mediaServerId: string) {
     return await this.CollectionMediaRepo.findOne({
       where: {

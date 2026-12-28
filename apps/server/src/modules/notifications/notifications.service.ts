@@ -3,7 +3,6 @@ import {
   MaintainerrEvent,
   MediaItem,
   RuleHandlerQueueStatusUpdatedEventDto,
-  ServarrAction,
 } from '@maintainerr/contracts';
 import {
   Injectable,
@@ -26,7 +25,6 @@ import {
   NotificationMediaItem,
   OverlayAppliedDto,
   OverlayRevertedDto,
-  RuleGroupExecutedDto,
   RuleHandlerFailedDto,
 } from '../events/events.dto';
 import {
@@ -92,8 +90,8 @@ export class NotificationService implements OnModuleInit {
   // *different* runs are never collapsed.
   private batchActive = false;
   private readonly batchSeenKeys = new Set<string>();
-  private batchStartedAt = new Date();
-  private batchExecutions: RuleGroupExecutedDto[] = [];
+  // Stays false when no rule group got as far as its library.
+  private batchRanRules = false;
 
   // Collection handling acts on one item at a time, so every removal emits its
   // own CollectionMedia_Removed - one webhook per item, which Discord answers
@@ -868,109 +866,6 @@ export class NotificationService implements OnModuleInit {
     return results.includes('Success');
   }
 
-  /**
-   * One summary per queue run. Each agent gets only the rule groups it is
-   * connected to, so the payload is built per agent instead of shared.
-   */
-  private async notifyRuleRunFinished(
-    executions: RuleGroupExecutedDto[],
-    startedAt: Date,
-  ): Promise<void> {
-    const type = NotificationType.RULE_RUN_FINISHED;
-    const finishedAt = new Date();
-
-    await Promise.allSettled(
-      this.activeAgents.map(async (agent) => {
-        const connected = executions.filter((execution) =>
-          execution.notificationIds.includes(agent.getNotification().id),
-        );
-        if (connected.length === 0) return;
-
-        await this.sendNotificationToAgent(
-          type,
-          this.buildRuleRunPayload(connected, startedAt, finishedAt),
-          agent,
-        );
-      }),
-    );
-  }
-
-  private buildRuleRunPayload(
-    executions: RuleGroupExecutedDto[],
-    startedAt: Date,
-    finishedAt: Date,
-  ): NotificationPayload {
-    const { subject, message } = this.getContent(
-      NotificationType.RULE_RUN_FINISHED,
-      false,
-    );
-
-    return {
-      subject,
-      // Replacer functions, as a rule name may hold a `$&` style pattern.
-      message: message
-        .replace('{summary}', () => this.summarizeRuleRun(executions))
-        .replace('{rules}', () =>
-          executions
-            .map((execution) => `* ${this.describeExecution(execution)}`)
-            .join(' \n'),
-        ),
-      extra: [
-        { name: 'startedAt', value: startedAt.toISOString() },
-        { name: 'finishedAt', value: finishedAt.toISOString() },
-        {
-          name: 'rules',
-          value: JSON.stringify(
-            executions.map(
-              ({ name, collectionName, status, action, members }) => ({
-                name,
-                collectionName,
-                status,
-                action: action == null ? undefined : ServarrAction[action],
-                ...members,
-              }),
-            ),
-          ),
-        },
-      ],
-    };
-  }
-
-  private summarizeRuleRun(executions: RuleGroupExecutedDto[]): string {
-    const count = (key: 'added' | 'removed') =>
-      executions.reduce((sum, { members }) => sum + (members?.[key] ?? 0), 0);
-    const added = count('added');
-    const removed = count('removed');
-    const failed = executions.filter(({ status }) => status === 'failed');
-
-    const changes =
-      added || removed ? `${added} added, ${removed} removed` : 'no changes';
-    return failed.length > 0 ? `${changes}, ${failed.length} failed` : changes;
-  }
-
-  private describeExecution(execution: RuleGroupExecutedDto): string {
-    const { name, status, action, members } = execution;
-    const parts: string[] = [];
-
-    if (status === 'failed') parts.push('failed');
-    if (status === 'aborted') parts.push('stopped');
-    if (members) {
-      parts.push(
-        `${members.added} added`,
-        `${members.removed} removed`,
-        `${members.total} in the collection`,
-      );
-    }
-
-    const actionName =
-      action == null ? undefined : ServarrAction[action].split('_').join(' ');
-    const suffix = actionName
-      ? ` (${actionName.charAt(0)}${actionName.slice(1).toLowerCase()})`
-      : '';
-
-    return `${name}: ${parts.join(', ') || 'finished'}${suffix}`;
-  }
-
   private getContent(
     type: NotificationType,
     multiple: boolean,
@@ -1031,8 +926,8 @@ export class NotificationService implements OnModuleInit {
             /*i18n*/ "📦 Maintainerr {new_version} is available. You're running {current_version}.{release_notes}\n\nHow to update: {docs_url}";
           break;
         case NotificationType.RULE_RUN_FINISHED:
-          subject = 'Rule Run Finished';
-          message = '🏁 Rule run finished: {summary}.\n\n{rules}';
+          subject = /*i18n*/ 'Rule Run Finished';
+          message = /*i18n*/ '🏁 The rule run has finished.';
           break;
       }
     } else {
@@ -1255,7 +1150,9 @@ export class NotificationService implements OnModuleInit {
   }
 
   @OnEvent(MaintainerrEvent.RuleHandlerQueue_StatusUpdated)
-  private ruleQueueStatusChanged(event: RuleHandlerQueueStatusUpdatedEventDto) {
+  private async ruleQueueStatusChanged(
+    event: RuleHandlerQueueStatusUpdatedEventDto,
+  ) {
     const nowActive = !!event.data?.processingQueue;
     if (nowActive === this.batchActive) {
       // Mid-batch progress update - nothing to do.
@@ -1265,19 +1162,19 @@ export class NotificationService implements OnModuleInit {
     // false→true edge also recovers from a missed prior false event.
     this.batchSeenKeys.clear();
     this.batchActive = nowActive;
+    const ranRules = this.batchRanRules;
+    this.batchRanRules = false;
 
-    const executions = this.batchExecutions;
-    this.batchExecutions = [];
-    if (nowActive) {
-      this.batchStartedAt = new Date();
-    } else if (executions.length > 0) {
-      void this.notifyRuleRunFinished(executions, this.batchStartedAt);
+    if (ranRules && !nowActive) {
+      await this.handleNotification(NotificationType.RULE_RUN_FINISHED);
     }
   }
 
-  @OnEvent(MaintainerrEvent.RuleGroup_Executed)
-  private ruleGroupExecuted(execution: RuleGroupExecutedDto) {
-    this.batchExecutions.push(execution);
+  // Not RuleHandler_Finished, which also comes for a group that was cancelled
+  // or found the media server away before it began.
+  @OnEvent(MaintainerrEvent.RuleHandler_Progressed)
+  private ruleHandlerProgressed() {
+    this.batchRanRules = true;
   }
 
   @OnEvent(MaintainerrEvent.CollectionMedia_Added)

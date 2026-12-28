@@ -17,7 +17,6 @@ export enum MaintainerrEvent {
   RuleGroup_Created = 'rulegroup.created',
   RuleGroup_Updated = 'rulegroup.updated',
   RuleGroup_Deleted = 'rulegroup.deleted',
-  RuleGroup_Executed = 'rulegroup.executed',
   Settings_Updated = 'settings.updated',
   RuleHandlerQueue_StatusUpdated = 'rule_handler_queue.status_updated',
   OverlayHandler_Started = 'overlay_handler.started',
