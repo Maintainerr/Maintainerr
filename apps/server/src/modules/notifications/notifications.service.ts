@@ -90,6 +90,8 @@ export class NotificationService implements OnModuleInit {
   // *different* runs are never collapsed.
   private batchActive = false;
   private readonly batchSeenKeys = new Set<string>();
+  // Stays false when no rule group got as far as its library.
+  private batchRanRules = false;
 
   // Collection handling acts on one item at a time, so every removal emits its
   // own CollectionMedia_Removed - one webhook per item, which Discord answers
@@ -923,6 +925,10 @@ export class NotificationService implements OnModuleInit {
           message =
             /*i18n*/ "📦 Maintainerr {new_version} is available. You're running {current_version}.{release_notes}\n\nHow to update: {docs_url}";
           break;
+        case NotificationType.RULE_RUN_FINISHED:
+          subject = /*i18n*/ 'Rule Run Finished';
+          message = /*i18n*/ '🏁 The rule run has finished.';
+          break;
       }
     } else {
       switch (type) {
@@ -1144,7 +1150,9 @@ export class NotificationService implements OnModuleInit {
   }
 
   @OnEvent(MaintainerrEvent.RuleHandlerQueue_StatusUpdated)
-  private ruleQueueStatusChanged(event: RuleHandlerQueueStatusUpdatedEventDto) {
+  private async ruleQueueStatusChanged(
+    event: RuleHandlerQueueStatusUpdatedEventDto,
+  ) {
     const nowActive = !!event.data?.processingQueue;
     if (nowActive === this.batchActive) {
       // Mid-batch progress update - nothing to do.
@@ -1154,6 +1162,19 @@ export class NotificationService implements OnModuleInit {
     // false→true edge also recovers from a missed prior false event.
     this.batchSeenKeys.clear();
     this.batchActive = nowActive;
+    const ranRules = this.batchRanRules;
+    this.batchRanRules = false;
+
+    if (ranRules && !nowActive) {
+      await this.handleNotification(NotificationType.RULE_RUN_FINISHED);
+    }
+  }
+
+  // Not RuleHandler_Finished, which also comes for a group that was cancelled
+  // or found the media server away before it began.
+  @OnEvent(MaintainerrEvent.RuleHandler_Progressed)
+  private ruleHandlerProgressed() {
+    this.batchRanRules = true;
   }
 
   @OnEvent(MaintainerrEvent.CollectionMedia_Added)

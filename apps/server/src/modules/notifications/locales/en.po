@@ -128,6 +128,16 @@ msgstr "📦 Maintainerr {new_version} is available. You're running {current_ver
 
 #. js-lingui-explicit-id
 #: src/modules/notifications/notifications.service.ts
+msgid "Rule Run Finished"
+msgstr "Rule Run Finished"
+
+#. js-lingui-explicit-id
+#: src/modules/notifications/notifications.service.ts
+msgid "🏁 The rule run has finished."
+msgstr "🏁 The rule run has finished."
+
+#. js-lingui-explicit-id
+#: src/modules/notifications/notifications.service.ts
 msgid "⏰ Reminder: These media items will be handled in {days, plural, one {{days} days} other {{days} days}}. If you want to keep them, make sure to take action before they're gone. Don’t miss out!\n"
 "\n"
 "{media_items}"

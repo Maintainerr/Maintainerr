@@ -1,5 +1,7 @@
 import { MaintainerrEvent } from '@maintainerr/contracts';
 import { ServiceUnavailableException } from '@nestjs/common';
+import { EventEmitter2, EventEmitterModule } from '@nestjs/event-emitter';
+import { Test } from '@nestjs/testing';
 import fs from 'node:fs';
 import { createMediaItem, createMockLogger } from '../../../test/utils/data';
 import {
@@ -818,6 +820,46 @@ describe('NotificationService', () => {
         service.handleUpdateAvailableNotification('3.18.0', '3.19.0'),
       ).resolves.toBe(false);
     });
+  });
+
+  it('says that a rule run has finished, unless no rule ran', async () => {
+    const { service } = createService();
+    const send = jest.fn();
+    const types = [NotificationType.RULE_RUN_FINISHED];
+    const module = await Test.createTestingModule({
+      imports: [EventEmitterModule.forRoot()],
+      providers: [{ provide: 'service', useValue: service }],
+    }).compile();
+    await module.init();
+    service.registerAgents(
+      [{ shouldSend: () => true, getSettings: () => ({ types }), send }] as any,
+      true,
+    );
+    const events = module.get(EventEmitter2);
+    const runQueue = async (...handlerEvents: MaintainerrEvent[]) => {
+      send.mockClear();
+      const status = MaintainerrEvent.RuleHandlerQueue_StatusUpdated;
+      await events.emitAsync(status, { data: { processingQueue: true } });
+      for (const event of handlerEvents) await events.emitAsync(event, {});
+      await events.emitAsync(status, { data: { processingQueue: false } });
+      return send.mock.calls.map(([, { message }]) => message);
+    };
+    const { RuleHandler_Progressed, RuleHandler_Finished } = MaintainerrEvent;
+
+    // Cancelled, or the media server went away, before it began.
+    expect(await runQueue(RuleHandler_Finished)).toEqual([]);
+    expect(
+      await runQueue(
+        RuleHandler_Progressed,
+        RuleHandler_Finished,
+        RuleHandler_Progressed,
+        RuleHandler_Finished,
+      ),
+    ).toEqual(['🏁 The rule run has finished.']);
+    // The media server is away, and the queue is dropped.
+    expect(await runQueue()).toEqual([]);
+
+    await module.close();
   });
 
   describe('registerConfiguredAgents', () => {
