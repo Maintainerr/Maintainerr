@@ -2909,7 +2909,7 @@ __metadata:
     "@types/node": "npm:^26"
     "@types/xml2js": "npm:^0.4.14"
     "@typescript-eslint/eslint-plugin": "npm:^8.77.0"
-    "@typescript-eslint/parser": "npm:^8.76.0"
+    "@typescript-eslint/parser": "npm:^8.77.0"
     axios: "npm:^1.22.0"
     better-sqlite3: "npm:^13.2.0"
     canvas: "npm:^3.2.5"
@@ -2975,7 +2975,7 @@ __metadata:
     "@types/react": "npm:^19.3.4"
     "@types/react-dom": "npm:^19.3.0"
     "@typescript-eslint/eslint-plugin": "npm:^8.77.0"
-    "@typescript-eslint/parser": "npm:^8.76.0"
+    "@typescript-eslint/parser": "npm:^8.77.0"
     "@vitejs/plugin-react": "npm:^6.4.0"
     axios: "npm:^1.22.0"
     bowser: "npm:^2.15.1"
@@ -5636,7 +5636,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@typescript-eslint/parser@npm:8.77.0":
+"@typescript-eslint/parser@npm:8.77.0, @typescript-eslint/parser@npm:^8.77.0":
   version: 8.77.0
   resolution: "@typescript-eslint/parser@npm:8.77.0"
   dependencies:
@@ -5649,22 +5649,6 @@ __metadata:
     eslint: ^8.57.0 || ^9.0.0 || ^10.0.0
     typescript: ">=4.8.4 <6.1.0"
   checksum: 10c0/d9128baea61d9900b990c4f165256dc2eafaa52b2bd57f301bdcc77587b4193b9adcdea77ce362b19809fdb20b8c08feb57eadfced1c9c12f3e3dd7f71e0631b
-  languageName: node
-  linkType: hard
-
-"@typescript-eslint/parser@npm:^8.76.0":
-  version: 8.76.0
-  resolution: "@typescript-eslint/parser@npm:8.76.0"
-  dependencies:
-    "@typescript-eslint/scope-manager": "npm:8.76.0"
-    "@typescript-eslint/types": "npm:8.76.0"
-    "@typescript-eslint/typescript-estree": "npm:8.76.0"
-    "@typescript-eslint/visitor-keys": "npm:8.76.0"
-    debug: "npm:^4.4.3"
-  peerDependencies:
-    eslint: ^8.57.0 || ^9.0.0 || ^10.0.0
-    typescript: ">=4.8.4 <6.1.0"
-  checksum: 10c0/5f2e1dd6868617a2ddede96a622d9ef2a7ad0a750553811174518ba35bdfa93c4309d19cb090e1c8b48ea219e99a207cf41f1b1378b25704f690f35af4b5dd7f
   languageName: node
   linkType: hard
 
