@@ -558,21 +558,28 @@ export class PlexGetterService {
         case 'sw_lastEpisodeAddedAt': {
           const seasons =
             metadata.type !== 'season'
-              ? (
-                  await this.plexApi.getChildrenMetadata(metadata.ratingKey)
-                ).sort((a, b) => a.index - b.index)
+              ? await this.plexApi.getChildrenMetadata(metadata.ratingKey)
               : [metadata];
 
-          const lastEpDate = await this.plexApi
-            .getChildrenMetadata(seasons[seasons.length - 1].ratingKey)
-            .then((eps) => {
-              eps.sort((a, b) => a.index - b.index);
-              return eps[eps.length - 1]?.addedAt
-                ? +eps[eps.length - 1].addedAt
-                : null;
-            });
+          let lastAddedAt: number | null = null;
 
-          return new Date(+lastEpDate * 1000);
+          for (const season of seasons) {
+            const episodes = await this.plexApi.getChildrenMetadata(
+              season.ratingKey,
+            );
+            for (const episode of episodes) {
+              const addedAt = Number(episode.addedAt);
+              if (
+                Number.isFinite(addedAt) &&
+                addedAt > 0 &&
+                (lastAddedAt === null || addedAt > lastAddedAt)
+              ) {
+                lastAddedAt = addedAt;
+              }
+            }
+          }
+
+          return lastAddedAt !== null ? new Date(lastAddedAt * 1000) : null;
         }
         case 'sw_lastEpisodeAiredAt': {
           const seasons =
