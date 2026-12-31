@@ -2919,7 +2919,7 @@ __metadata:
     date-fns: "npm:^4.4.0"
     eslint: "npm:^10.17.0"
     eslint-config-prettier: "npm:^10.2.0"
-    eslint-plugin-jest: "npm:^29.18.8"
+    eslint-plugin-jest: "npm:^29.18.14"
     jest: "npm:^30.5.2"
     lodash: "npm:^4.18.1"
     mime-types: "npm:^3.0.2"
@@ -7591,9 +7591,9 @@ __metadata:
   languageName: node
   linkType: hard
 
-"eslint-plugin-jest@npm:^29.18.8":
-  version: 29.18.8
-  resolution: "eslint-plugin-jest@npm:29.18.8"
+"eslint-plugin-jest@npm:^29.18.14":
+  version: 29.18.14
+  resolution: "eslint-plugin-jest@npm:29.18.14"
   dependencies:
     "@typescript-eslint/utils": "npm:^8.0.0"
   peerDependencies:
@@ -7608,7 +7608,7 @@ __metadata:
       optional: true
     typescript:
       optional: true
-  checksum: 10c0/9cbe937fb529cb94e876d7cfc89672829d1d5cc5273ab1bf66f0e95c1dc359d12ef5ca2d2741a293edf33a146c409eb76aebb9c94e3b5ea08553721fce6a9064
+  checksum: 10c0/af0d51e397e1ca44e69afce1121c01e72886c3ca51d5c3a866d41323fc4e648901ef3ddd58ab122139f80aa076852720ab5336b77f884b38ee7066c698c3829c
   languageName: node
   linkType: hard
 
