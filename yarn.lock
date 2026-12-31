@@ -1270,9 +1270,9 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@hookform/resolvers@npm:^7.0.34":
-  version: 7.0.34
-  resolution: "@hookform/resolvers@npm:7.0.34"
+"@hookform/resolvers@npm:^7.0.37":
+  version: 7.0.37
+  resolution: "@hookform/resolvers@npm:7.0.37"
   dependencies:
     "@standard-schema/utils": "npm:^0.3.0"
   peerDependencies:
@@ -1347,7 +1347,7 @@ __metadata:
       optional: true
     zod:
       optional: true
-  checksum: 10c0/ffc2be4134a2fe3f655afa1bf18eadfd0a4db863b97c1037e9a776eb7fc04ffe06cfa4777a2d28be972c797ecb892a80e36e1edabbce61a99a0d7f5a196dfbdb
+  checksum: 10c0/4af68ccbb0adc2a7694c9f7acb912160a56401574fa406a13c349b8ee6591eacc46a5c2a3f9881213db88ac7ca73cc6bd70da52f05e70f438fc947af0caa7994
   languageName: node
   linkType: hard
 
@@ -2953,7 +2953,7 @@ __metadata:
     "@eslint/js": "npm:^10.0.1"
     "@headlessui/react": "npm:^2.2.10"
     "@heroicons/react": "npm:^1.0.6"
-    "@hookform/resolvers": "npm:^7.0.34"
+    "@hookform/resolvers": "npm:^7.0.37"
     "@lingui/babel-plugin-lingui-macro": "npm:^6.13.0"
     "@lingui/cli": "npm:^6.13.0"
     "@lingui/core": "npm:^6.13.0"
