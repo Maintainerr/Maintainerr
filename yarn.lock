@@ -4983,44 +4983,44 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@turbo/darwin-64@npm:2.11.17":
-  version: 2.11.17
-  resolution: "@turbo/darwin-64@npm:2.11.17"
+"@turbo/darwin-64@npm:2.11.18":
+  version: 2.11.18
+  resolution: "@turbo/darwin-64@npm:2.11.18"
   conditions: os=darwin & cpu=x64
   languageName: node
   linkType: hard
 
-"@turbo/darwin-arm64@npm:2.11.17":
-  version: 2.11.17
-  resolution: "@turbo/darwin-arm64@npm:2.11.17"
+"@turbo/darwin-arm64@npm:2.11.18":
+  version: 2.11.18
+  resolution: "@turbo/darwin-arm64@npm:2.11.18"
   conditions: os=darwin & cpu=arm64
   languageName: node
   linkType: hard
 
-"@turbo/linux-64@npm:2.11.17":
-  version: 2.11.17
-  resolution: "@turbo/linux-64@npm:2.11.17"
+"@turbo/linux-64@npm:2.11.18":
+  version: 2.11.18
+  resolution: "@turbo/linux-64@npm:2.11.18"
   conditions: (os=android | os=linux) & cpu=x64
   languageName: node
   linkType: hard
 
-"@turbo/linux-arm64@npm:2.11.17":
-  version: 2.11.17
-  resolution: "@turbo/linux-arm64@npm:2.11.17"
+"@turbo/linux-arm64@npm:2.11.18":
+  version: 2.11.18
+  resolution: "@turbo/linux-arm64@npm:2.11.18"
   conditions: (os=android | os=linux) & cpu=arm64
   languageName: node
   linkType: hard
 
-"@turbo/windows-64@npm:2.11.17":
-  version: 2.11.17
-  resolution: "@turbo/windows-64@npm:2.11.17"
+"@turbo/windows-64@npm:2.11.18":
+  version: 2.11.18
+  resolution: "@turbo/windows-64@npm:2.11.18"
   conditions: os=win32 & cpu=x64
   languageName: node
   linkType: hard
 
-"@turbo/windows-arm64@npm:2.11.17":
-  version: 2.11.17
-  resolution: "@turbo/windows-arm64@npm:2.11.17"
+"@turbo/windows-arm64@npm:2.11.18":
+  version: 2.11.18
+  resolution: "@turbo/windows-arm64@npm:2.11.18"
   conditions: os=win32 & cpu=arm64
   languageName: node
   linkType: hard
@@ -10188,7 +10188,7 @@ __metadata:
     "@types/node": "npm:^26.6.12"
     knip: "npm:^6.59.0"
     pofile-ts: "npm:^4.0.3"
-    turbo: "npm:^2.11.17"
+    turbo: "npm:^2.11.18"
     typescript: "npm:^6.0.3"
     yaml: "npm:^2.9.1"
   languageName: unknown
@@ -13383,16 +13383,16 @@ __metadata:
   languageName: node
   linkType: hard
 
-"turbo@npm:^2.11.17":
-  version: 2.11.17
-  resolution: "turbo@npm:2.11.17"
+"turbo@npm:^2.11.18":
+  version: 2.11.18
+  resolution: "turbo@npm:2.11.18"
   dependencies:
-    "@turbo/darwin-64": "npm:2.11.17"
-    "@turbo/darwin-arm64": "npm:2.11.17"
-    "@turbo/linux-64": "npm:2.11.17"
-    "@turbo/linux-arm64": "npm:2.11.17"
-    "@turbo/windows-64": "npm:2.11.17"
-    "@turbo/windows-arm64": "npm:2.11.17"
+    "@turbo/darwin-64": "npm:2.11.18"
+    "@turbo/darwin-arm64": "npm:2.11.18"
+    "@turbo/linux-64": "npm:2.11.18"
+    "@turbo/linux-arm64": "npm:2.11.18"
+    "@turbo/windows-64": "npm:2.11.18"
+    "@turbo/windows-arm64": "npm:2.11.18"
   dependenciesMeta:
     "@turbo/darwin-64":
       optional: true
@@ -13408,7 +13408,7 @@ __metadata:
       optional: true
   bin:
     turbo: bin/turbo
-  checksum: 10c0/6f9204f8ca26645e6f08ad5a270c1cde73f90b226d4c45cdfc547bd304199d55017a9801d6d3f49f93ddf66a4241c79136e45e94bf855437e612cfeab96d5489
+  checksum: 10c0/de04ac79865fd6b0b98ec976106186ab68125be9dd05c5f52f93380024b85212e45ad985c9b52dbec9cc3649ee8bc2ad45c6340eecb51597cdaf1a2f61a1c7ac
   languageName: node
   linkType: hard
 
