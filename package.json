@@ -44,7 +44,7 @@
     "knip": "^6.59.0",
     "pofile-ts": "^4.0.3",
     "turbo": "^2.11.18",
-    "typescript": "^6.0.3",
+    "typescript": "^7.1.2",
     "yaml": "^2.9.1"
   },
   "release": {
