@@ -1980,4 +1980,110 @@ describe('PlexGetterService', () => {
       },
     );
   });
+
+  describe('sw_lastEpisodeAddedAt (id 16) - Last episode added at', () => {
+    const ruleGroup = createRuleGroupDto({ dataType: 'show' });
+
+    it('returns the newest episode added date across all seasons', async () => {
+      plexApi.getMetadata.mockResolvedValue(
+        makeMetadata({ ratingKey: 'show-1', type: 'show' }),
+      );
+      plexApi.getChildrenMetadata.mockImplementation(async (ratingKey) => {
+        if (ratingKey === 'show-1') {
+          return [
+            makeMetadata({ ratingKey: 'season-1', type: 'season', index: 1 }),
+            makeMetadata({ ratingKey: 'season-2', type: 'season', index: 2 }),
+          ];
+        }
+        if (ratingKey === 'season-1') {
+          return [
+            makeMetadata({
+              ratingKey: 'episode-1',
+              type: 'episode',
+              index: 1,
+              addedAt: 1_768_000_000,
+            }),
+          ];
+        }
+        if (ratingKey === 'season-2') {
+          return [
+            makeMetadata({
+              ratingKey: 'episode-2',
+              type: 'episode',
+              index: 1,
+              addedAt: 1_700_000_000,
+            }),
+          ];
+        }
+        return [];
+      });
+
+      await expect(
+        service.get(
+          16,
+          createMediaItem({ id: 'show-1', type: 'show' }),
+          'show',
+          ruleGroup,
+        ),
+      ).resolves.toEqual(new Date(1_768_000_000 * 1000));
+    });
+
+    it('returns the newest added date when an earlier episode in a season was added last', async () => {
+      const season = makeMetadata({
+        ratingKey: 'season-1',
+        type: 'season',
+        index: 1,
+      });
+      plexApi.getMetadata.mockResolvedValue(season);
+      plexApi.getChildrenMetadata.mockResolvedValue([
+        makeMetadata({
+          ratingKey: 'episode-1',
+          type: 'episode',
+          index: 1,
+          addedAt: 1_768_000_000,
+        }),
+        makeMetadata({
+          ratingKey: 'episode-2',
+          type: 'episode',
+          index: 2,
+          addedAt: 1_700_000_000,
+        }),
+      ]);
+
+      await expect(
+        service.get(
+          16,
+          createMediaItem({ id: 'season-1', type: 'season' }),
+          'season',
+          ruleGroup,
+        ),
+      ).resolves.toEqual(new Date(1_768_000_000 * 1000));
+    });
+
+    it('returns null when no episode has an added date', async () => {
+      const season = makeMetadata({
+        ratingKey: 'season-1',
+        type: 'season',
+        index: 1,
+      });
+      plexApi.getMetadata.mockResolvedValue(season);
+      plexApi.getChildrenMetadata.mockResolvedValue([
+        makeMetadata({
+          ratingKey: 'episode-1',
+          type: 'episode',
+          index: 1,
+          addedAt: undefined,
+        }),
+      ]);
+
+      await expect(
+        service.get(
+          16,
+          createMediaItem({ id: 'season-1', type: 'season' }),
+          'season',
+          ruleGroup,
+        ),
+      ).resolves.toBeNull();
+    });
+  });
 });
