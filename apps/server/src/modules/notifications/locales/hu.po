@@ -6,119 +6,120 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "X-Generator: @lingui/cli\n"
 "Language: hu\n"
-"Last-Translator: Automatically generated\n"
-"Language-Team: none\n"
+"Last-Translator: Koch Norbert <hunternorbii@users.noreply.hosted.weblate.org>\n"
+"Language-Team: Hungarian <https://hosted.weblate.org/projects/maintainerr/notifications/hu/>\n"
 "Plural-Forms: nplurals=2; plural=n != 1;\n"
+"PO-Revision-Date: 2026-12-28 22:43+0000\n"
 
 #. js-lingui-explicit-id
 #: src/modules/notifications/notifications.service.ts
 msgid "⚠️ Couldn't finish handling one or more items in ''{collection_name}''. Check the Maintainerr logs for details."
-msgstr ""
+msgstr "⚠️ Nem sikerült befejezni egy vagy több elem kezelését itt: ''{collection_name}''. A részletekért nézd meg a Maintainerr naplóit."
 
 #. js-lingui-explicit-id
 #: src/modules/notifications/notifications.service.ts
 msgid "⚠️ Couldn't finish handling one or more items. Check the Maintainerr logs for details."
-msgstr ""
+msgstr "⚠️ Nem sikerült befejezni egy vagy több elem kezelését. A részletekért nézd meg a Maintainerr naplóit."
 
 #. js-lingui-explicit-id
 #: src/modules/notifications/notifications.service.ts
 msgid "All Collections"
-msgstr ""
+msgstr "Minden gyűjtemény"
 
 #. js-lingui-explicit-id
 #: src/modules/notifications/notifications.service.ts
 msgid "Release notes: {url}"
-msgstr ""
+msgstr "Kiadási megjegyzések: {url}"
 
 #. js-lingui-explicit-id
 #: src/modules/notifications/notifications.service.ts
 msgid "Test Notification"
-msgstr ""
+msgstr "Tesztértesítés"
 
 #. js-lingui-explicit-id
 #: src/modules/notifications/notifications.service.ts
 msgid "🔍 Just checking if this thing works... if you're seeing this, success! If not, well... we have a problem!"
-msgstr ""
+msgstr "🔍 Csak megnézem, működik-e ez a dolog... ha ezt látod, siker! Ha nem, hát... akkor gond van!"
 
 #. js-lingui-explicit-id
 #: src/modules/notifications/notifications.service.ts
 msgid "Collection Handling Failed"
-msgstr ""
+msgstr "A gyűjtemény kezelése sikertelen"
 
 #. js-lingui-explicit-id
 #: src/modules/notifications/notifications.service.ts
 msgid "Rule Handling Failed"
-msgstr ""
+msgstr "A szabálykezelés sikertelen"
 
 #. js-lingui-explicit-id
 #: src/modules/notifications/notifications.service.ts
 msgid "⚠️ Oops! Something went wrong while processing your rules."
-msgstr ""
+msgstr "⚠️ Hoppá! Valami hiba történt a szabályaid feldolgozása közben."
 
 #. js-lingui-explicit-id
 #: src/modules/notifications/notifications.service.ts
 msgid "Media About to be Handled"
-msgstr ""
+msgstr "Hamarosan sorra kerülő média"
 
 #. js-lingui-explicit-id
 #: src/modules/notifications/notifications.service.ts
 msgid "⏰ Reminder: ''{media_title}''{requested_by} will be handled in {days, plural, one {{days} days} other {{days} days}}. If you want to keep it, make sure to take action before it's gone. Don’t miss out!"
-msgstr ""
+msgstr "⏰ Emlékeztető: ''{media_title}''{requested_by} kezelése {days, plural, one {{days} nap} other {{days} nap}} múlva esedékes. Ha meg szeretnéd tartani, lépj, mielőtt eltűnik. Ne maradj le róla!"
 
 #. js-lingui-explicit-id
 #: src/modules/notifications/notifications.service.ts
 msgid "Media Added to Collection"
-msgstr ""
+msgstr "Média hozzáadva a gyűjteményhez"
 
 #. js-lingui-explicit-id
 #: src/modules/notifications/notifications.service.ts
 msgid "📂 ''{media_title}'' has been added to ''{collection_name}''."
-msgstr ""
+msgstr "📂 ''{media_title}'' bekerült ide: ''{collection_name}''."
 
 #. js-lingui-explicit-id
 #: src/modules/notifications/notifications.service.ts
 msgid "Media Removed from Collection"
-msgstr ""
+msgstr "Média eltávolítva a gyűjteményből"
 
 #. js-lingui-explicit-id
 #: src/modules/notifications/notifications.service.ts
 msgid "📂 ''{media_title}'' has been removed from ''{collection_name}''."
-msgstr ""
+msgstr "📂 ''{media_title}'' kikerült innen: ''{collection_name}''."
 
 #. js-lingui-explicit-id
 #: src/modules/notifications/notifications.service.ts
 msgid "Media Handled"
-msgstr ""
+msgstr "Média kezelve"
 
 #. js-lingui-explicit-id
 #: src/modules/notifications/notifications.service.ts
 msgid "✅ ''{media_title}'' has been handled by ''{collection_name}''."
-msgstr ""
+msgstr "✅ ''{media_title}'' kezelése megtörtént (''{collection_name}'')."
 
 #. js-lingui-explicit-id
 #: src/modules/notifications/notifications.service.ts
 msgid "Overlay Applied"
-msgstr ""
+msgstr "Átfedés alkalmazva"
 
 #. js-lingui-explicit-id
 #: src/modules/notifications/notifications.service.ts
 msgid "🖼️ Overlay has been applied to ''{media_title}'' in ''{collection_name}''."
-msgstr ""
+msgstr "🖼️ Átfedés került erre: ''{media_title}'', gyűjtemény: ''{collection_name}''."
 
 #. js-lingui-explicit-id
 #: src/modules/notifications/notifications.service.ts
 msgid "Overlay Reverted"
-msgstr ""
+msgstr "Átfedés visszavonva"
 
 #. js-lingui-explicit-id
 #: src/modules/notifications/notifications.service.ts
 msgid "↩️ Overlay has been reverted for ''{media_title}'' in ''{collection_name}''."
-msgstr ""
+msgstr "↩️ Átfedés visszavonva erről: ''{media_title}'', gyűjtemény: ''{collection_name}''."
 
 #. js-lingui-explicit-id
 #: src/modules/notifications/notifications.service.ts
 msgid "Update Available"
-msgstr ""
+msgstr "Frissítés érhető el"
 
 #. js-lingui-explicit-id
 #: src/modules/notifications/notifications.service.ts
@@ -126,16 +127,19 @@ msgid "📦 Maintainerr {new_version} is available. You're running {current_vers
 "\n"
 "How to update: {docs_url}"
 msgstr ""
+"📦 Elérhető a Maintainerr {new_version}. Nálad a {current_version} fut.{release_notes}\n"
+"\n"
+"A frissítés módja: {docs_url}"
 
 #. js-lingui-explicit-id
 #: src/modules/notifications/notifications.service.ts
 msgid "Rule Run Finished"
-msgstr ""
+msgstr "A szabályfuttatás befejeződött"
 
 #. js-lingui-explicit-id
 #: src/modules/notifications/notifications.service.ts
 msgid "🏁 The rule run has finished."
-msgstr ""
+msgstr "🏁 A szabályfuttatás befejeződött."
 
 #. js-lingui-explicit-id
 #: src/modules/notifications/notifications.service.ts
@@ -143,6 +147,9 @@ msgid "⏰ Reminder: These media items will be handled in {days, plural, one {{d
 "\n"
 "{media_items}"
 msgstr ""
+"⏰ Emlékeztető: ezeknek a médiaelemeknek a kezelése {days, plural, one {{days} nap} other {{days} nap}} múlva esedékes. Ha meg szeretnéd tartani őket, lépj, mielőtt eltűnnek. Ne maradj le róla!\n"
+"\n"
+"{media_items}"
 
 #. js-lingui-explicit-id
 #: src/modules/notifications/notifications.service.ts
@@ -150,6 +157,9 @@ msgid "📂 These media items have been added to ''{collection_name}''.\n"
 "\n"
 "{media_items}"
 msgstr ""
+"📂 Ezek a médiaelemek bekerültek ide: ''{collection_name}''.\n"
+"\n"
+"{media_items}"
 
 #. js-lingui-explicit-id
 #: src/modules/notifications/notifications.service.ts
@@ -157,6 +167,9 @@ msgid "📂 These media items have been removed from ''{collection_name}''.\n"
 "\n"
 "{media_items}"
 msgstr ""
+"📂 Ezek a médiaelemek kikerültek innen: ''{collection_name}''.\n"
+"\n"
+"{media_items}"
 
 #. js-lingui-explicit-id
 #: src/modules/notifications/notifications.service.ts
@@ -164,6 +177,9 @@ msgid "✅ These media items have been handled by ''{collection_name}''.\n"
 "\n"
 "{media_items}"
 msgstr ""
+"✅ Ezeknek a médiaelemeknek a kezelése megtörtént (''{collection_name}'').\n"
+"\n"
+"{media_items}"
 
 #. js-lingui-explicit-id
 #: src/modules/notifications/notifications.service.ts
@@ -171,6 +187,9 @@ msgid "🖼️ Overlays have been applied to these media items in ''{collection_
 "\n"
 "{media_items}"
 msgstr ""
+"🖼️ Átfedés került ezekre a médiaelemekre, gyűjtemény: ''{collection_name}''.\n"
+"\n"
+"{media_items}"
 
 #. js-lingui-explicit-id
 #: src/modules/notifications/notifications.service.ts
@@ -178,23 +197,26 @@ msgid "↩️ Overlays have been reverted for these media items in ''{collection
 "\n"
 "{media_items}"
 msgstr ""
+"↩️ Az átfedés visszavonva ezekről a médiaelemekről, gyűjtemény: ''{collection_name}''.\n"
+"\n"
+"{media_items}"
 
 #. js-lingui-explicit-id
 #: src/modules/notifications/notifications.service.ts
 msgid "(requested by {names})"
-msgstr ""
+msgstr "(kérte: {names})"
 
 #. js-lingui-explicit-id
 #: src/modules/notifications/notifications.service.ts
 msgid "{count, plural, one {{count} item that no longer exists in the media server} other {{count} items that no longer exist in the media server}}"
-msgstr ""
+msgstr "{count, plural, one {{count} elem, amely már nincs a médiaszerveren} other {{count} elem, amely már nincs a médiaszerveren}}"
 
 #. js-lingui-explicit-id
 #: src/modules/notifications/notifications.service.ts
 msgid "{show} - season {season} - episode {episode}"
-msgstr ""
+msgstr "{show} - {season}. évad - {episode}. epizód"
 
 #. js-lingui-explicit-id
 #: src/modules/notifications/notifications.service.ts
 msgid "{show} - season {season}"
-msgstr ""
+msgstr "{show} - {season}. évad"
