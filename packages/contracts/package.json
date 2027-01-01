@@ -32,8 +32,8 @@
     "typescript-eslint": "^8.77.0"
   },
   "dependencies": {
-    "@nestjs/common": "^12.7.6",
-    "@nestjs/core": "^12.7.6",
+    "@nestjs/common": "^12.8.0",
+    "@nestjs/core": "^12.8.0",
     "@nestjs/swagger": "^12.2.0",
     "class-transformer": "^0.5.1",
     "class-validator": "^0.15.1",
