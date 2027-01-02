@@ -105,6 +105,10 @@ msgid "{count, plural, one {# item could not be excluded{why}; the failed items 
 msgstr ""
 
 #: src/utils/bulkOutcome.ts
+msgid "{count, plural, one {# item could not be handled{why}; the failed items stay selected.} other {# items could not be handled{why}; the failed items stay selected.}}"
+msgstr ""
+
+#: src/utils/bulkOutcome.ts
 msgid "{count, plural, one {# item could not be removed from every collection{why}; the failed items stay selected.} other {# items could not be removed from every collection{why}; the failed items stay selected.}}"
 msgstr ""
 
@@ -122,6 +126,10 @@ msgstr ""
 
 #: src/utils/bulkOutcome.ts
 msgid "{count, plural, one {# item excluded.} other {# items excluded.}}"
+msgstr ""
+
+#: src/utils/bulkOutcome.ts
+msgid "{count, plural, one {# item handled.} other {# items handled.}}"
 msgstr ""
 
 #: src/utils/bulkOutcome.ts
@@ -1375,6 +1383,10 @@ msgstr ""
 
 #: src/components/Rules/RuleGroup/AddModal/index.tsx
 msgid "e.g., {sortPrefixExample} My Collection"
+msgstr ""
+
+#: src/components/Collection/CollectionDetail/TriggerSelectedRuleActionButton/index.tsx
+msgid "Each item whose action succeeds will be removed from the collection right away instead of waiting for the normal schedule."
 msgstr ""
 
 #: src/components/Rules/RuleGroup/index.tsx
@@ -4264,6 +4276,10 @@ msgstr ""
 msgid "This server is currently being used by the following rules:"
 msgstr ""
 
+#: src/components/Collection/CollectionDetail/TriggerSelectedRuleActionButton/index.tsx
+msgid "This will immediately run the collection action for each selected item:<0> {actionSummary}</0>."
+msgstr ""
+
 #: src/components/Collection/CollectionDetail/TriggerRuleActionButton/index.tsx
 msgid "This will immediately run the collection action for this item:<0> {actionSummary}</0>."
 msgstr ""
@@ -4365,14 +4381,17 @@ msgid "Transform"
 msgstr ""
 
 #: src/components/Collection/CollectionDetail/TriggerRuleActionButton/index.tsx
+#: src/components/Collection/CollectionDetail/TriggerSelectedRuleActionButton/index.tsx
 msgid "Trigger now"
 msgstr ""
 
 #: src/components/Collection/CollectionDetail/TriggerRuleActionButton/index.tsx
+#: src/components/Collection/CollectionDetail/TriggerSelectedRuleActionButton/index.tsx
 msgid "Trigger Rule Action"
 msgstr ""
 
 #: src/components/Collection/CollectionDetail/TriggerRuleActionButton/index.tsx
+#: src/components/Collection/CollectionDetail/TriggerSelectedRuleActionButton/index.tsx
 msgid "Triggering..."
 msgstr ""
 

@@ -111,6 +111,10 @@ msgid "{count, plural, one {# item could not be excluded{why}; the failed items 
 msgstr "{count, plural, one {Не удалось исключить # элемент{why}; неудачные элементы остаются выбранными.} other {Не удалось исключить # элементов{why}; неудачные элементы остаются выбранными.}}"
 
 #: src/utils/bulkOutcome.ts
+msgid "{count, plural, one {# item could not be handled{why}; the failed items stay selected.} other {# items could not be handled{why}; the failed items stay selected.}}"
+msgstr ""
+
+#: src/utils/bulkOutcome.ts
 msgid "{count, plural, one {# item could not be removed from every collection{why}; the failed items stay selected.} other {# items could not be removed from every collection{why}; the failed items stay selected.}}"
 msgstr "{count, plural, one {Не удалось удалить # элемент из всех коллекций{why}; неудачные элементы остаются выбранными.} other {Не удалось удалить # элементов из всех коллекций{why}; неудачные элементы остаются выбранными.}}"
 
@@ -129,6 +133,10 @@ msgstr "{count, plural, one {# элемент исключён везде.} othe
 #: src/utils/bulkOutcome.ts
 msgid "{count, plural, one {# item excluded.} other {# items excluded.}}"
 msgstr "{count, plural, one {# элемент исключён.} other {# элементов исключено.}}"
+
+#: src/utils/bulkOutcome.ts
+msgid "{count, plural, one {# item handled.} other {# items handled.}}"
+msgstr ""
 
 #: src/utils/bulkOutcome.ts
 msgid "{count, plural, one {# item removed from every collection.} other {# items removed from every collection.}}"
@@ -1382,6 +1390,10 @@ msgstr "Количество дней, в течение которых меди
 #: src/components/Rules/RuleGroup/AddModal/index.tsx
 msgid "e.g., {sortPrefixExample} My Collection"
 msgstr "например, {sortPrefixExample} Моя коллекция"
+
+#: src/components/Collection/CollectionDetail/TriggerSelectedRuleActionButton/index.tsx
+msgid "Each item whose action succeeds will be removed from the collection right away instead of waiting for the normal schedule."
+msgstr ""
 
 #: src/components/Rules/RuleGroup/index.tsx
 #: src/components/Settings/Notifications/NotificationAgentCard.tsx
@@ -4270,6 +4282,10 @@ msgstr "Этот элемент исключён <0>глобально</0>. Сн
 msgid "This server is currently being used by the following rules:"
 msgstr "Этот сервер сейчас используется следующими правилами:"
 
+#: src/components/Collection/CollectionDetail/TriggerSelectedRuleActionButton/index.tsx
+msgid "This will immediately run the collection action for each selected item:<0> {actionSummary}</0>."
+msgstr ""
+
 #: src/components/Collection/CollectionDetail/TriggerRuleActionButton/index.tsx
 msgid "This will immediately run the collection action for this item:<0> {actionSummary}</0>."
 msgstr "Это немедленно выполнит действие коллекции для этого элемента:<0> {actionSummary}</0>."
@@ -4371,14 +4387,17 @@ msgid "Transform"
 msgstr "Трансформация"
 
 #: src/components/Collection/CollectionDetail/TriggerRuleActionButton/index.tsx
+#: src/components/Collection/CollectionDetail/TriggerSelectedRuleActionButton/index.tsx
 msgid "Trigger now"
 msgstr "Запустить сейчас"
 
 #: src/components/Collection/CollectionDetail/TriggerRuleActionButton/index.tsx
+#: src/components/Collection/CollectionDetail/TriggerSelectedRuleActionButton/index.tsx
 msgid "Trigger Rule Action"
 msgstr "Запустить действие правила"
 
 #: src/components/Collection/CollectionDetail/TriggerRuleActionButton/index.tsx
+#: src/components/Collection/CollectionDetail/TriggerSelectedRuleActionButton/index.tsx
 msgid "Triggering..."
 msgstr "Запуск..."
 

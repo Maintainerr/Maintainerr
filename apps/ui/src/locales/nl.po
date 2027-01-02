@@ -111,6 +111,10 @@ msgid "{count, plural, one {# item could not be excluded{why}; the failed items 
 msgstr "{count, plural, one {# item kon niet worden uitgesloten{why}; de mislukte items blijven geselecteerd.} other {# items konden niet worden uitgesloten{why}; de mislukte items blijven geselecteerd.}}"
 
 #: src/utils/bulkOutcome.ts
+msgid "{count, plural, one {# item could not be handled{why}; the failed items stay selected.} other {# items could not be handled{why}; the failed items stay selected.}}"
+msgstr ""
+
+#: src/utils/bulkOutcome.ts
 msgid "{count, plural, one {# item could not be removed from every collection{why}; the failed items stay selected.} other {# items could not be removed from every collection{why}; the failed items stay selected.}}"
 msgstr "{count, plural, one {# item kon niet uit elke collectie worden verwijderd{why}; de mislukte items blijven geselecteerd.} other {# items konden niet uit elke collectie worden verwijderd{why}; de mislukte items blijven geselecteerd.}}"
 
@@ -129,6 +133,10 @@ msgstr "{count, plural, one {# item overal uitgesloten.} other {# items overal u
 #: src/utils/bulkOutcome.ts
 msgid "{count, plural, one {# item excluded.} other {# items excluded.}}"
 msgstr "{count, plural, one {# item uitgesloten.} other {# items uitgesloten.}}"
+
+#: src/utils/bulkOutcome.ts
+msgid "{count, plural, one {# item handled.} other {# items handled.}}"
+msgstr ""
 
 #: src/utils/bulkOutcome.ts
 msgid "{count, plural, one {# item removed from every collection.} other {# items removed from every collection.}}"
@@ -1382,6 +1390,10 @@ msgstr "Aantal dagen dat media in de collectie blijft voor verwijdering/ontvolge
 #: src/components/Rules/RuleGroup/AddModal/index.tsx
 msgid "e.g., {sortPrefixExample} My Collection"
 msgstr "bijv. {sortPrefixExample} Mijn collectie"
+
+#: src/components/Collection/CollectionDetail/TriggerSelectedRuleActionButton/index.tsx
+msgid "Each item whose action succeeds will be removed from the collection right away instead of waiting for the normal schedule."
+msgstr ""
 
 #: src/components/Rules/RuleGroup/index.tsx
 #: src/components/Settings/Notifications/NotificationAgentCard.tsx
@@ -4270,6 +4282,10 @@ msgstr "Dit item is <0>globaal</0> uitgesloten. Het verwijderen van deze uitslui
 msgid "This server is currently being used by the following rules:"
 msgstr "Deze server wordt momenteel gebruikt door de volgende regels:"
 
+#: src/components/Collection/CollectionDetail/TriggerSelectedRuleActionButton/index.tsx
+msgid "This will immediately run the collection action for each selected item:<0> {actionSummary}</0>."
+msgstr ""
+
 #: src/components/Collection/CollectionDetail/TriggerRuleActionButton/index.tsx
 msgid "This will immediately run the collection action for this item:<0> {actionSummary}</0>."
 msgstr "Dit voert de collectie actie direct uit voor dit item: <0> {actionSummary}</0>."
@@ -4371,14 +4387,17 @@ msgid "Transform"
 msgstr "Transformeren"
 
 #: src/components/Collection/CollectionDetail/TriggerRuleActionButton/index.tsx
+#: src/components/Collection/CollectionDetail/TriggerSelectedRuleActionButton/index.tsx
 msgid "Trigger now"
 msgstr "Direct starten"
 
 #: src/components/Collection/CollectionDetail/TriggerRuleActionButton/index.tsx
+#: src/components/Collection/CollectionDetail/TriggerSelectedRuleActionButton/index.tsx
 msgid "Trigger Rule Action"
 msgstr "Regelactie direct starten"
 
 #: src/components/Collection/CollectionDetail/TriggerRuleActionButton/index.tsx
+#: src/components/Collection/CollectionDetail/TriggerSelectedRuleActionButton/index.tsx
 msgid "Triggering..."
 msgstr "Bezig met starten..."
 

@@ -109,6 +109,10 @@ msgid "{count, plural, one {# item could not be excluded{why}; the failed items 
 msgstr "{count, plural, other {有 # 個項目無法排除{why}；失敗的項目會維持選取。}}"
 
 #: src/utils/bulkOutcome.ts
+msgid "{count, plural, one {# item could not be handled{why}; the failed items stay selected.} other {# items could not be handled{why}; the failed items stay selected.}}"
+msgstr ""
+
+#: src/utils/bulkOutcome.ts
 msgid "{count, plural, one {# item could not be removed from every collection{why}; the failed items stay selected.} other {# items could not be removed from every collection{why}; the failed items stay selected.}}"
 msgstr "{count, plural, other {有 # 個項目無法從所有收藏集中移除{why}；失敗的項目會維持選取。}}"
 
@@ -127,6 +131,10 @@ msgstr "{count, plural, other {已從所有收藏集中排除 # 個項目。}}"
 #: src/utils/bulkOutcome.ts
 msgid "{count, plural, one {# item excluded.} other {# items excluded.}}"
 msgstr "{count, plural, other {已排除 # 個項目。}}"
+
+#: src/utils/bulkOutcome.ts
+msgid "{count, plural, one {# item handled.} other {# items handled.}}"
+msgstr ""
 
 #: src/utils/bulkOutcome.ts
 msgid "{count, plural, one {# item removed from every collection.} other {# items removed from every collection.}}"
@@ -1380,6 +1388,10 @@ msgstr "媒體保留在收藏集至刪除／取消監控前的天數"
 #: src/components/Rules/RuleGroup/AddModal/index.tsx
 msgid "e.g., {sortPrefixExample} My Collection"
 msgstr "例如：{sortPrefixExample} 我的收藏集"
+
+#: src/components/Collection/CollectionDetail/TriggerSelectedRuleActionButton/index.tsx
+msgid "Each item whose action succeeds will be removed from the collection right away instead of waiting for the normal schedule."
+msgstr ""
 
 #: src/components/Rules/RuleGroup/index.tsx
 #: src/components/Settings/Notifications/NotificationAgentCard.tsx
@@ -4268,6 +4280,10 @@ msgstr "此項目已被<0>全域</0>排除，取消排除將影響所有收藏�
 msgid "This server is currently being used by the following rules:"
 msgstr "此伺服器目前正由下列規則使用："
 
+#: src/components/Collection/CollectionDetail/TriggerSelectedRuleActionButton/index.tsx
+msgid "This will immediately run the collection action for each selected item:<0> {actionSummary}</0>."
+msgstr ""
+
 #: src/components/Collection/CollectionDetail/TriggerRuleActionButton/index.tsx
 msgid "This will immediately run the collection action for this item:<0> {actionSummary}</0>."
 msgstr "這將立即執行此項目的收藏集動作：<0> {actionSummary}</0>。"
@@ -4369,14 +4385,17 @@ msgid "Transform"
 msgstr "變形"
 
 #: src/components/Collection/CollectionDetail/TriggerRuleActionButton/index.tsx
+#: src/components/Collection/CollectionDetail/TriggerSelectedRuleActionButton/index.tsx
 msgid "Trigger now"
 msgstr "立即觸發"
 
 #: src/components/Collection/CollectionDetail/TriggerRuleActionButton/index.tsx
+#: src/components/Collection/CollectionDetail/TriggerSelectedRuleActionButton/index.tsx
 msgid "Trigger Rule Action"
 msgstr "觸發規則動作"
 
 #: src/components/Collection/CollectionDetail/TriggerRuleActionButton/index.tsx
+#: src/components/Collection/CollectionDetail/TriggerSelectedRuleActionButton/index.tsx
 msgid "Triggering..."
 msgstr "正在觸發……"
 

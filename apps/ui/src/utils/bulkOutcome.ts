@@ -2,7 +2,12 @@ import { plural } from '@lingui/core/macro'
 import { toast } from 'react-toastify'
 import type { MediaActionOutcome } from '../components/Common/MediaActionModal'
 
-type BulkAction = MediaActionOutcome['action']
+/** An outcome of the modal, or of the rule action run on a selection. */
+export type BulkOutcome = Omit<MediaActionOutcome, 'action'> & {
+  action: MediaActionOutcome['action'] | 'rule-action'
+}
+
+type BulkAction = BulkOutcome['action']
 
 /** The server prefixes its per-item messages; the count already says it failed. */
 const withoutFailedPrefix = (reason: string) =>
@@ -58,6 +63,11 @@ const successMessage = (
         one: '# item un-excluded.',
         other: '# items un-excluded.',
       })
+    case 'rule-action':
+      return plural(count, {
+        one: '# item handled.',
+        other: '# items handled.',
+      })
     default:
       throw new Error(unhandledAction(action))
   }
@@ -100,19 +110,24 @@ const failureMessage = (
         one: `# item could not be un-excluded${why}; the failed items stay selected.`,
         other: `# items could not be un-excluded${why}; the failed items stay selected.`,
       })
+    case 'rule-action':
+      return plural(count, {
+        one: `# item could not be handled${why}; the failed items stay selected.`,
+        other: `# items could not be handled${why}; the failed items stay selected.`,
+      })
     default:
       throw new Error(unhandledAction(action))
   }
 }
 
-/** Takes the modal's outcome as-is, so no caller restates its counts. */
+/** Takes the outcome as-is, so no caller restates its counts. */
 export const reportBulkOutcome = ({
   action,
   collectionId,
   succeededIds,
   failedIds,
   failureReasons = [],
-}: MediaActionOutcome): void => {
+}: BulkOutcome): void => {
   const everyCollection = collectionId === undefined
   const success = successMessage(action, everyCollection, succeededIds.length)
 

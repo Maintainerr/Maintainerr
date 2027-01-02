@@ -26,7 +26,8 @@ interface MediaSelectionActionsProps {
  * and a full-height tap target. The app's normal button size from `sm`, where
  * each button takes its own width.
  */
-const compactOnMobile = 'h-9 min-w-36 sm:h-auto sm:px-4 sm:py-2 sm:text-sm'
+export const compactOnMobile =
+  'h-9 min-w-36 sm:h-auto sm:px-4 sm:py-2 sm:text-sm'
 
 /**
  * Both buttons hold a fixed width so toggling selection mode or the live count

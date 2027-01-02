@@ -111,6 +111,10 @@ msgid "{count, plural, one {# item could not be excluded{why}; the failed items 
 msgstr "{count, plural, one {Impossibile escludere # elemento{why}; l'elemento rimane selezionato.} other {Impossibile escludere # elementi{why}; gli elementi rimangono selezionati.}}"
 
 #: src/utils/bulkOutcome.ts
+msgid "{count, plural, one {# item could not be handled{why}; the failed items stay selected.} other {# items could not be handled{why}; the failed items stay selected.}}"
+msgstr ""
+
+#: src/utils/bulkOutcome.ts
 msgid "{count, plural, one {# item could not be removed from every collection{why}; the failed items stay selected.} other {# items could not be removed from every collection{why}; the failed items stay selected.}}"
 msgstr "{count, plural, one {Impossibile rimuovere # elemento da tutte le raccolte{why}; l'elemento rimane selezionato.} other {Impossibile rimuovere # elementi da tutte le raccolte{why}; gli elementi rimangono selezionati.}}"
 
@@ -129,6 +133,10 @@ msgstr "{count, plural, one {# elemento escluso ovunque.} other {# elementi escl
 #: src/utils/bulkOutcome.ts
 msgid "{count, plural, one {# item excluded.} other {# items excluded.}}"
 msgstr "{count, plural, one {# elemento escluso.} other {# elementi esclusi.}}"
+
+#: src/utils/bulkOutcome.ts
+msgid "{count, plural, one {# item handled.} other {# items handled.}}"
+msgstr ""
 
 #: src/utils/bulkOutcome.ts
 msgid "{count, plural, one {# item removed from every collection.} other {# items removed from every collection.}}"
@@ -1382,6 +1390,10 @@ msgstr "Numero di giorni in cui i contenuti restano nella raccolta prima dell'el
 #: src/components/Rules/RuleGroup/AddModal/index.tsx
 msgid "e.g., {sortPrefixExample} My Collection"
 msgstr "Es.: {sortPrefixExample} La mia raccolta"
+
+#: src/components/Collection/CollectionDetail/TriggerSelectedRuleActionButton/index.tsx
+msgid "Each item whose action succeeds will be removed from the collection right away instead of waiting for the normal schedule."
+msgstr ""
 
 #: src/components/Rules/RuleGroup/index.tsx
 #: src/components/Settings/Notifications/NotificationAgentCard.tsx
@@ -4270,6 +4282,10 @@ msgstr "Questo elemento è escluso <0>globalmente</0>. La rimozione dell'esclusi
 msgid "This server is currently being used by the following rules:"
 msgstr "Questo server è attualmente utilizzato dalle seguenti regole:"
 
+#: src/components/Collection/CollectionDetail/TriggerSelectedRuleActionButton/index.tsx
+msgid "This will immediately run the collection action for each selected item:<0> {actionSummary}</0>."
+msgstr ""
+
 #: src/components/Collection/CollectionDetail/TriggerRuleActionButton/index.tsx
 msgid "This will immediately run the collection action for this item:<0> {actionSummary}</0>."
 msgstr "Questa operazione eseguirà immediatamente l'azione della raccolta per l'elemento:<0> {actionSummary}</0>."
@@ -4371,14 +4387,17 @@ msgid "Transform"
 msgstr "Trasformazione"
 
 #: src/components/Collection/CollectionDetail/TriggerRuleActionButton/index.tsx
+#: src/components/Collection/CollectionDetail/TriggerSelectedRuleActionButton/index.tsx
 msgid "Trigger now"
 msgstr "Attiva ora"
 
 #: src/components/Collection/CollectionDetail/TriggerRuleActionButton/index.tsx
+#: src/components/Collection/CollectionDetail/TriggerSelectedRuleActionButton/index.tsx
 msgid "Trigger Rule Action"
 msgstr "Attiva azione della regola"
 
 #: src/components/Collection/CollectionDetail/TriggerRuleActionButton/index.tsx
+#: src/components/Collection/CollectionDetail/TriggerSelectedRuleActionButton/index.tsx
 msgid "Triggering..."
 msgstr "Attivazione in corso..."
 
