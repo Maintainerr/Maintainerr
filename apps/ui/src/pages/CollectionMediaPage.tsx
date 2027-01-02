@@ -8,9 +8,9 @@ import {
 import { useCallback, useRef, useState } from 'react'
 import { useOutletContext, useParams } from 'react-router-dom'
 import type { ICollectionMedia } from '../components/Collection'
+import TriggerSelectedRuleActionButton from '../components/Collection/CollectionDetail/TriggerSelectedRuleActionButton'
 import { invalidateMaintainerrStatusDetails } from '../components/Common/MediaCard/maintainerrStatus'
 import MediaSelectionActions from '../components/Common/MediaSelectionActions'
-import type { MediaActionOutcome } from '../components/Common/MediaActionModal'
 import {
   getCollectionMediaSortConfig,
   MediaLibrarySortControl,
@@ -24,7 +24,7 @@ import useInfinitePaginatedList from '../hooks/useInfinitePaginatedList'
 import useMediaSelection from '../hooks/useMediaSelection'
 import { useMediaServerType } from '../hooks/useMediaServerType'
 import { useTracearrConfigured } from '../hooks/useTracearrConfigured'
-import { reportBulkOutcome } from '../utils/bulkOutcome'
+import { reportBulkOutcome, type BulkOutcome } from '../utils/bulkOutcome'
 import type { CollectionDetailOutletContext } from './CollectionDetailPage'
 import GetApiHandler from '../utils/ApiHandler'
 
@@ -186,7 +186,7 @@ const CollectionMediaPage = () => {
     )
   }
 
-  const handleBulkOutcome = (outcome: MediaActionOutcome) => {
+  const handleBulkOutcome = (outcome: BulkOutcome) => {
     const { action, collectionId, succeededIds, failedIds } = outcome
     applyBulkOutcome(new Set(failedIds))
 
@@ -194,11 +194,13 @@ const CollectionMediaPage = () => {
       invalidateMaintainerrStatusDetails(mediaServerId)
     }
 
-    // Removing and excluding both drop membership, but only from the collection
-    // they were aimed at: an undefined id means every collection, so it reaches
+    // Removing, excluding and the rule action drop membership, but only from the
+    // collection they were aimed at: an undefined id means every collection, so it reaches
     // this one too. Aimed elsewhere, this grid is unchanged.
     const leavesThisCollection =
-      (action === 'exclusion-add' || action === 'collection-remove') &&
+      (action === 'exclusion-add' ||
+        action === 'collection-remove' ||
+        action === 'rule-action') &&
       (collectionId === undefined || collectionId === collection.id)
 
     if (leavesThisCollection) {
@@ -218,15 +220,22 @@ const CollectionMediaPage = () => {
         sticky
         actionsClassName="justify-center sm:justify-start"
         actions={
-          <MediaSelectionActions
-            selectionMode={selectionMode}
-            onToggleSelectionMode={toggleSelectionMode}
-            selectedIds={selectedIds}
-            items={data}
-            libraryId={collection.libraryId}
-            defaultCollectionId={collection.id}
-            onSubmitted={handleBulkOutcome}
-          />
+          <>
+            <MediaSelectionActions
+              selectionMode={selectionMode}
+              onToggleSelectionMode={toggleSelectionMode}
+              selectedIds={selectedIds}
+              items={data}
+              libraryId={collection.libraryId}
+              defaultCollectionId={collection.id}
+              onSubmitted={handleBulkOutcome}
+            />
+            <TriggerSelectedRuleActionButton
+              collection={collection}
+              selectedIds={selectedIds}
+              onSubmitted={handleBulkOutcome}
+            />
+          </>
         }
         controls={
           <MediaLibrarySortControl

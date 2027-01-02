@@ -8,6 +8,7 @@ import type {
 import axios from 'axios'
 import { chunk } from 'lodash-es'
 import { PostApiHandler } from '../utils/ApiHandler'
+import { triggerCollectionItemAction } from './collections'
 
 // Kept well below BULK_MEDIA_ACTION_MAX_ITEMS: each item fans out server-side
 // (an excluded show cascades to all of its seasons and episodes, a collection
@@ -123,3 +124,29 @@ export const postBulkCollectionMedia = async ({
       ...(context ? { context } : {}),
     }),
   )
+
+/**
+ * Runs the collection's action on one item per request: an action can wait on
+ * an *arr and the media server, so a batch could outlast a reverse proxy. One
+ * at a time, as the server refuses a second while it holds the execution lock.
+ * An item that fails says nothing about the next, so the rest still run.
+ */
+export const triggerCollectionItemActions = async (
+  collectionId: number,
+  mediaIds: string[],
+  onProgress?: (done: number) => void,
+): Promise<BulkMediaResponse> => {
+  const results: BulkMediaItemResult[] = []
+
+  for (const mediaId of mediaIds) {
+    try {
+      await triggerCollectionItemAction(collectionId, mediaId)
+      results.push({ mediaId, code: 1 })
+    } catch (error) {
+      results.push({ mediaId, code: 0, message: failureReason(error) })
+    }
+    onProgress?.(results.length)
+  }
+
+  return { results }
+}

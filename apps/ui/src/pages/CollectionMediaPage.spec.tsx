@@ -1,14 +1,15 @@
 import { AxiosError, type AxiosResponse } from 'axios'
 import type { ReactElement } from 'react'
 import { act, fireEvent, render, screen, waitFor } from '../test-utils/render'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { toast } from 'react-toastify'
 import { type ISettings, useSettings } from '../api/settings'
+import { ServarrAction } from '@maintainerr/contracts'
 import type { ICollection } from '../components/Collection'
 import type { MediaActionOutcome } from '../components/Common/MediaActionModal'
 import { useMediaServerType } from '../hooks/useMediaServerType'
 import { buildQuerySuccessResult } from '../test-utils/queryResults'
-import GetApiHandler from '../utils/ApiHandler'
+import GetApiHandler, { PostApiHandler } from '../utils/ApiHandler'
 import CollectionMediaPage, {
   mapCollectionMediaItemsToMediaData,
 } from './CollectionMediaPage'
@@ -19,6 +20,7 @@ const outletContext = {
     libraryId: 'library-1',
     title: 'Test Collection',
     type: 'movie',
+    arrAction: ServarrAction.DELETE,
   } as ICollection,
   canTestMedia: true,
   openMediaTestModal: vi.fn(),
@@ -28,6 +30,12 @@ vi.mock('../api/settings', () => ({ useSettings: vi.fn() }))
 
 vi.mock('../utils/ApiHandler', () => ({
   default: vi.fn(),
+  PostApiHandler: vi.fn(),
+}))
+
+vi.mock('@tanstack/react-query', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@tanstack/react-query')>()),
+  useQueryClient: () => ({ invalidateQueries: vi.fn() }),
 }))
 
 // The shared modal has its own spec; this only hands back an outcome.
@@ -436,6 +444,68 @@ describe('CollectionMediaPage', () => {
       expect(toast.error).toHaveBeenCalledWith(
         "1 item excluded. 1 item could not be excluded (not in this collection's library); the failed items stay selected.",
       )
+    })
+
+    describe('Trigger Rule Action', () => {
+      const postMock = vi.mocked(PostApiHandler)
+      const trigger = (name: string) => screen.getByRole('button', { name })
+
+      beforeEach(() => {
+        postMock.mockReset()
+      })
+      afterEach(() => {
+        outletContext.collection.arrAction = ServarrAction.DELETE
+      })
+
+      it('runs only once confirmed, and keeps what failed selected', async () => {
+        postMock.mockImplementation(async (_path, body) => {
+          if ((body as { mediaId: string }).mediaId === 'movie-1') {
+            throw new AxiosError('', undefined, undefined, undefined, {
+              status: 409,
+              data: { message: 'already running' },
+            } as AxiosResponse)
+          }
+        })
+        render(<CollectionMediaPage />)
+        await screen.findByText('Item movie-1')
+        expect(trigger('Trigger Rule Action')).toHaveProperty('disabled', true)
+
+        fireEvent.click(trigger('Select items'))
+        fireEvent.click(screen.getByTestId('select-movie-1'))
+        fireEvent.click(screen.getByTestId('select-movie-2'))
+        fireEvent.click(trigger('Trigger Rule Action (2)'))
+        expect(screen.getByText('Delete this movie')).toBeTruthy()
+        expect(postMock).not.toHaveBeenCalled()
+
+        fireEvent.click(trigger('Trigger now'))
+
+        // The first one's failure does not keep the second from its action.
+        await waitFor(() =>
+          expect(screen.queryByText('Item movie-2')).toBeNull(),
+        )
+        expect(postMock.mock.calls).toEqual(
+          ['movie-1', 'movie-2'].map((mediaId) => [
+            '/collections/media/handle',
+            { collectionId: 42, mediaId },
+          ]),
+        )
+        expect(screen.getByText('Item movie-1')).toBeTruthy()
+        expect(trigger('Trigger Rule Action (1)')).toBeTruthy()
+        expect(screen.queryByText('Trigger now')).toBeNull()
+        expect(toast.error).toHaveBeenCalledWith(
+          '1 item handled. 1 item could not be handled (already running); the failed items stay selected.',
+        )
+      })
+
+      it('is not offered for a collection that does nothing', async () => {
+        outletContext.collection.arrAction = ServarrAction.DO_NOTHING
+        render(<CollectionMediaPage />)
+        await screen.findByText('Item movie-1')
+
+        expect(
+          screen.queryByRole('button', { name: 'Trigger Rule Action' }),
+        ).toBeNull()
+      })
     })
   })
 })
